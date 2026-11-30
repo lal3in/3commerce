@@ -37,6 +37,8 @@
       <a href="scheduled-jobs.html"><span class="idx">⏱</span>Scheduled jobs</a>
       <a href="selling-information.html"><span class="idx">$</span>Selling information</a>
       <a href="pricing-and-promotions.html"><span class="idx">%</span>Pricing &amp; promotions</a>
+      <a href="supplier-functionality.html" class="active"><span class="idx">⚙</span>Supplier functionality</a>
+      <a href="ship-to-country-rules.html"><span class="idx">⚑</span>Ship-to country rules</a>
       <a href="project-analysis.html"><span class="idx">★</span>Project analysis</a>
     </nav>
     <div class="sidebar-foot">Rendered from supplier-functionality.md — keep the two in sync.</div>
@@ -62,7 +64,7 @@
 <p><code>src/Services/Entity/Domain/SupplierOnboarding.cs</code> · <code>src/Services/Catalog/Domain/Offer.cs</code></p>
 <h2 id="lifecycle">Lifecycle</h2>
 <p>A supplier is onboarded through the Entity <code>SupplierOnboarding</code> state machine. The tenant admin's <strong>Approve</strong> action is the activation step — it is the gate that makes the supplier's offers sellable (see <a href="#approval-gated-availability-decision-a">Approval-gated availability</a>).</p>
-<p class="eyebrow">Diagram source (Mermaid)</p><pre><code>stateDiagram-v2
+<p class="eyebrow">Diagram</p><pre class="mermaid">stateDiagram-v2
     [*] --&gt; Draft: Start onboarding
     Draft --&gt; PendingVerification: SubmitForVerification (readiness passes)
     PendingVerification --&gt; PendingApproval: MarkVerificationComplete (verify ABN/ACN)
@@ -82,7 +84,7 @@
       Not yet approved.
       Supplier may self-edit details.
       Offers do NOT count.
-    end note</code></pre>
+    end note</pre>
 <div class="table-wrap"><table><thead><tr><th>State</th><th>Approved?</th><th>Supplier may self-edit details?</th><th>Offers sellable?</th></tr></thead><tbody><tr><td><code>Draft</code></td><td>No</td><td>Yes (direct)</td><td>No</td></tr><tr><td><code>PendingVerification</code></td><td>No</td><td>Yes (direct)</td><td>No</td></tr><tr><td><code>PendingApproval</code></td><td>No</td><td>Yes (direct)</td><td>No</td></tr><tr><td><code>Active</code></td><td><strong>Yes</strong></td><td>No — via change request</td><td><strong>Yes</strong></td></tr><tr><td><code>Suspended</code></td><td>No (revoked)</td><td>No — via change request</td><td>No</td></tr><tr><td><code>Archived</code></td><td>No (revoked)</td><td>No</td><td>No</td></tr></tbody></table></div>
 <p><strong>Readiness</strong> to submit for verification (<code>SupplierOnboarding.CheckReadiness</code>): an active supplier profile, a <strong>verified</strong> ABN or ACN identifier, a primary/operations <strong>email</strong> contact, and a current registered-office or warehouse <strong>address</strong>. Suspending requires a reason of <strong>8–500 characters</strong>.</p>
 <h2 id="admin-the-suppliers-management-page">Admin: the Suppliers management page</h2>
@@ -103,7 +105,7 @@
 <div class="table-wrap"><table><thead><tr><th>Field</th><th>Meaning</th><th>Edited where</th></tr></thead><tbody><tr><td><code>SupplierCostMinor</code></td><td><strong>COGS</strong> — what the platform pays the supplier per unit</td><td>Admin <strong>Suppliers</strong> page only (read-only elsewhere)</td></tr><tr><td><code>PriceMinor</code></td><td><strong>Sell price</strong> — what the shopper pays per unit</td><td><code>/offers</code> Offer form</td></tr></tbody></table></div>
 <p><strong>Storefront-scoped, active-window sell price (ADR-0047 — shipped).</strong> The Offer gains nullable <code>StorefrontId</code> (null = all storefronts of its currency) and nullable <code>ActiveFrom</code> / <code>ActiveUntil</code> (UTC, inclusive; null = open-ended). When an offer is <strong>active, in-window, and matches a line's storefront + currency</strong>, its <code>PriceMinor</code> is the <strong>authoritative charge at checkout</strong> <em>and</em> the <strong>price shown on the storefront</strong> — shown == charged. Because a storefront's currency is 1:1 (ADR-0038), "per currency + per storefront" collapses to per-storefront.</p>
 <p>Resolution precedence (both at checkout and on the storefront): a <strong>variant-specific</strong> offer beats a product-level one → a <strong>storefront-scoped</strong> offer beats an all-storefront one → lowest <code>Priority</code> wins. The offer price overrides the catalog shelf price <strong>without</strong> tripping checkout's price-drift 409 (the shopper saw exactly that price). When no offer is effective, checkout keeps the catalog <code>SellingPriceMinor</code> / per-currency <code>VariantPrice</code> (ADR-0038).</p>
-<p class="eyebrow">Diagram source (Mermaid)</p><pre><code>flowchart TD
+<p class="eyebrow">Diagram</p><pre class="mermaid">flowchart TD
     subgraph Catalog
       OFF[&quot;Offer\n(SupplierCostMinor, PriceMinor,\nStorefrontId, ActiveFrom/Until)&quot;]
       LIST[&quot;Storefront listing + detail\n(ProductsEndpoints: EffectiveOfferPrice)&quot;]
@@ -115,7 +117,7 @@
     OFF -- OfferChanged --&gt; OC
     OFF -- shown price --&gt; LIST
     OC --&gt; CHK
-    LIST -. &quot;shown == charged&quot; .- CHK</code></pre>
+    LIST -. &quot;shown == charged&quot; .- CHK</pre>
 <p>Charged: <code>src/Services/Ordering/Api/Endpoints/CheckoutEndpoints.cs</code> + <code>src/Services/Ordering/Domain/OfferCopy.cs</code> (<code>ResolvePricingOffer</code>). Shown: <code>src/Services/Catalog/Api/Endpoints/ProductsEndpoints.cs</code> (<code>EffectiveOfferPrice</code>). Projection: <code>OfferChanged</code> (<code>src/BuildingBlocks/Contracts/Catalog/OfferChanged.cs</code>).</p>
 <h2 id="approval-gated-availability-decision-a">Approval-gated availability (Decision A)</h2>
 <p><strong>ADR-0048, Decision A (strict) — shipped.</strong> An offer backed by an <strong>unapproved</strong> supplier (any state other than <code>Active</code>) <strong>never counts</strong> — no storefront price, no availability, no checkout — <strong>regardless of fulfilment type or on-hand stock</strong>. Even owned-warehouse stock behind an unapproved supplier's offer does not sell. A variant is <strong>unavailable unless another <em>approved</em> offer covers it</strong>. A product/variant with <strong>no</strong> covering offer keeps its normal catalog behaviour — there is no supplier to gate (the offerless scope guard).</p>
@@ -146,5 +148,20 @@
   </div>
 </div>
 <script src="assets/wiki.js"></script>
+<script type="module">
+  // Mermaid diagrams render client-side from the <pre class="mermaid"> source; if the CDN is unreachable
+  // the readable source stays on the page. Re-rendered on theme toggle.
+  import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs";
+  const nodes = [...document.querySelectorAll("pre.mermaid")];
+  nodes.forEach((n) => n.setAttribute("data-src", n.textContent));
+  const draw = async () => {
+    const dark = document.documentElement.getAttribute("data-theme") === "dark";
+    mermaid.initialize({ startOnLoad: false, theme: dark ? "dark" : "default", securityLevel: "strict" });
+    nodes.forEach((n) => { n.removeAttribute("data-processed"); n.textContent = n.getAttribute("data-src"); });
+    await mermaid.run({ nodes });
+  };
+  draw().catch(() => {});
+  new MutationObserver(() => draw().catch(() => {})).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+</script>
 </body>
 </html>
