@@ -16,7 +16,9 @@ import { capture } from "../e2e-support/screenshots";
  *      the cart, the checkout page and GET /cart/summary (which the money tests prove equals the charge)
  *      all show the same thing.
  *
- * Both promotions are deactivated in a finally block: a leftover promotion silently changes every other
+ * Both promotions are tracked by the `promotionJanitor` fixture (e2e-support/fixtures.ts), which deactivates
+ * them in fixture teardown even when the test times out (a finally on the test's own `request` does not
+ * survive a timeout): a leftover promotion silently changes every other
  * spec's totals. Requires dev-up --data full (demo stores); skips otherwise.
  */
 const GATEWAY = process.env.GATEWAY_URL ?? "http://localhost:8080";
@@ -45,22 +47,25 @@ type Summary = {
 };
 
 test.describe("Free-shipping preview parity (ADR-0051)", () => {
-  test("a cart with no address is provisional, and an entered address settles it on the real rate", async ({ page, request }) => {
+  test("a cart with no address is provisional, and an entered address settles it on the real rate", async ({ page, request, promotionJanitor }) => {
     const store = await resolveDemo(request);
     test.skip(!store, "no demo storefront published (needs dev-up --data full)");
     const { slug, id: storefrontId, currency } = store!;
 
     await adminLogin(request);
+    await promotionJanitor.sweepStale(); // leftovers of an earlier crashed run (e2e-named only)
     const stamp = Date.now();
     const freeShipName = `E2E free ship ${stamp}`;
     const cashName = `E2E cash off ${stamp}`;
     const freeShipId = await createPromotion(request, {
       name: freeShipName, currency, storefrontId, grantsFreeShipping: true, discountAmountMinor: 0,
     });
+    promotionJanitor.track(freeShipId);
     const cashId = await createPromotion(request, {
       name: cashName, currency, storefrontId, grantsFreeShipping: false, discountAmountMinor: CASH_DISCOUNT_MINOR,
     });
 
+    promotionJanitor.track(cashId);
     try {
       await page.goto(`/${slug}`);
       await addFirstInStockProduct(page); // lands on /cart

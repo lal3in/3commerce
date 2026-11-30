@@ -254,6 +254,15 @@ you are touching before you push.
 
 ## Browser E2E (Playwright)
 
+- **A spec that mutates shared storefront state must clean up in fixture teardown, not just a `finally`.**
+  When a test times out, Playwright disposes the test's `request`/`page` while the body is still suspended, so
+  a `finally { await request.put(…) }` fails or never runs. The promotion specs once left two promotions ACTIVE
+  on the EUR store (2026-11-30), which broke `storefront-coupons`/`storefront-promotions` later in the run.
+  Use the `promotionJanitor` fixture (`e2e-support/fixtures.ts`): `track(id)` right after each create (its own
+  API context deactivates them in teardown, idempotently, pass/fail/timeout), and `sweepStale()` at the start
+  clears earlier crashed runs' `E2E promo|free ship|cash off|coupon ` leftovers. New mutating specs get the same
+  treatment (a fixture with its own context), never an inline finally alone.
+
 - **A seed POST gated by an async cross-service projection must retry until accepted.**
   `POST /api/support/rma` returns 404 until Support's `OrderSnapshot` projection lands, which lags
   when an earlier spec floods the bus. Fire-and-forget silently drops it and a later poll times out —

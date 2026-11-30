@@ -14,12 +14,13 @@ const TENANT_ID = "00000000-0000-0000-0000-000000000001";
 const ADMIN = { email: "admin@3commerce.local", password: "dev-admin-password-1" };
 
 test.describe("Threshold promotions (ADR-0051)", () => {
-  test("cart shows the promotion row, the discounted items total and free shipping", async ({ page, request }) => {
+  test("cart shows the promotion row, the discounted items total and free shipping", async ({ page, request, promotionJanitor }) => {
     const store = await resolveDemo(request);
     test.skip(!store, "no demo storefront published (needs dev-up --data full)");
     const { slug, id: storefrontId, currency } = store!;
 
     await adminLogin(request);
+    await promotionJanitor.sweepStale(); // leftovers of an earlier crashed run (e2e-named only)
 
     // A 1-unit quantity threshold so ANY cart on this store qualifies — the point of the spec is the
     // display, not the threshold arithmetic (that is covered exhaustively by the unit + money-flow tests).
@@ -33,6 +34,7 @@ test.describe("Threshold promotions (ADR-0051)", () => {
       grantsFreeShipping: true,
     });
 
+    promotionJanitor.track(promotionId);
     try {
       await page.goto(`/${slug}`);
       await addFirstInStockProduct(page); // lands on /cart

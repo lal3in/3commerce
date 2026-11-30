@@ -15,12 +15,13 @@ const TENANT_ID = "00000000-0000-0000-0000-000000000001";
 const ADMIN = { email: "admin@3commerce.local", password: "dev-admin-password-1" };
 
 test.describe("Coupon codes at checkout (ADR-0052)", () => {
-  test("a code applies its discount, and an unknown code says why", async ({ page, request }) => {
+  test("a code applies its discount, and an unknown code says why", async ({ page, request, promotionJanitor }) => {
     const store = await resolveDemo(request);
     test.skip(!store, "no demo storefront published (needs dev-up --data full)");
     const { slug, id: storefrontId, currency } = store!;
 
     await adminLogin(request);
+    await promotionJanitor.sweepStale(); // leftovers of an earlier crashed run (e2e-named only)
 
     // A unique code per run so a re-run can never collide with the tenant-unique index, and a 1-unit
     // quantity threshold so ANY cart on this store qualifies — the point of the spec is the coupon gate,
@@ -29,6 +30,7 @@ test.describe("Coupon codes at checkout (ADR-0052)", () => {
     const promotionName = `E2E coupon ${code}`;
     const promotionId = await createCoupon(request, { name: promotionName, code, currency, storefrontId });
 
+    promotionJanitor.track(promotionId);
     try {
       await page.goto(`/${slug}`);
       await addFirstInStockProduct(page); // lands on /cart

@@ -80,11 +80,66 @@ export async function abortExternalImages(page: Page, onAbort?: (url: string) =>
   });
 }
 
-export const test = base.extend({
+/**
+ * Janitor for specs that create PROMOTIONS on a shared storefront. A leftover active promotion silently
+ * changes every later spec's totals, and an in-test `finally` is not enough: when a test times out,
+ * Playwright disposes the test's own `request` context while the test body is still suspended, so the
+ * `finally` cleanup call fails (or never runs) and the promotion stays ACTIVE on a long-lived dev database.
+ *
+ * This fixture owns a SEPARATE API context, and fixture teardown always runs (pass, fail or timeout):
+ *  - `track(id)` right after each create; teardown deactivates every tracked id (idempotent PUT, errors
+ *    swallowed so teardown never masks the test's own failure);
+ *  - `sweepStale()` at the start deactivates leftovers from earlier crashed runs — ONLY promotions whose
+ *    name starts with an e2e prefix this suite generates (`E2E promo|free ship|cash off|coupon `).
+ */
+export type PromotionJanitor = {
+  track: (promotionId: string) => void;
+  sweepStale: () => Promise<number>;
+};
+
+const JANITOR_GATEWAY = process.env.GATEWAY_URL ?? "http://localhost:8080";
+const JANITOR_TENANT = "00000000-0000-0000-0000-000000000001";
+const JANITOR_ADMIN = { email: "admin@3commerce.local", password: "dev-admin-password-1" };
+const E2E_PROMOTION_NAME = /^E2E (promo|free ship|cash off|coupon) /;
+
+export const test = base.extend<{ promotionJanitor: PromotionJanitor }>({
   // Overrides the built-in context fixture, so the page (and any context.newPage()) inherits the routes.
   // Not a React hook: Playwright's fixture callback is named `use`.
   context: async ({ context }, use) => {
     await routeExternalImagesToStandIn(context);
     await use(context);
+  },
+
+  promotionJanitor: async ({ playwright }, use) => {
+    const api = await playwright.request.newContext();
+    const tracked = new Set<string>();
+    let loggedIn = false;
+    const login = async () => {
+      if (loggedIn) return true;
+      const r = await api.post(`${JANITOR_GATEWAY}/api/identity/login`, { data: JANITOR_ADMIN }).catch(() => null);
+      loggedIn = r?.ok() ?? false;
+      return loggedIn;
+    };
+    const deactivate = async (id: string) => {
+      await api.put(`${JANITOR_GATEWAY}/api/catalog/admin/promotions/${id}`, { data: { active: false } }).catch(() => undefined);
+    };
+    try {
+      await use({
+        track: (id) => void tracked.add(id),
+        sweepStale: async () => {
+          if (!(await login())) return 0;
+          const list = await api.get(`${JANITOR_GATEWAY}/api/catalog/admin/promotions?tenantId=${JANITOR_TENANT}`).catch(() => null);
+          if (!list?.ok()) return 0;
+          const stale = ((await list.json()) as { id: string; name: string }[]).filter((p) => E2E_PROMOTION_NAME.test(p.name));
+          for (const p of stale) await deactivate(p.id);
+          return stale.length;
+        },
+      });
+    } finally {
+      if (tracked.size > 0 && (await login())) {
+        for (const id of tracked) await deactivate(id);
+      }
+      await api.dispose();
+    }
   },
 });

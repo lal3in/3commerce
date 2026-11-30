@@ -221,6 +221,8 @@ pre {
   background: var(--surface); border: 1px solid var(--line); border-left: 2px solid var(--brass);
   border-radius: 10px; line-height: 1.6;
 }
+pre.mermaid { background: transparent; border: 0; text-align: center; font-size: 0.83rem; white-space: pre; }
+pre.mermaid[data-processed] { white-space: normal; }
 pre code { background: none; color: var(--ink-soft); padding: 0; white-space: pre; font-size: 0.83rem; }
 pre .cmt { color: var(--faint); font-style: italic; }
 .copy-btn {
