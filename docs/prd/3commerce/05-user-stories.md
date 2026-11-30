@@ -26,7 +26,7 @@
 
 ### US-6: Approve refunds safely
 **As an** operator, **I want to** approve an RMA and have the refund execute across Stripe, the ledger, and Xero automatically, **so that** money out is always accounted for and never double-issued.
-> Example: clicking "Approve & refund €34.99" triggers the refund saga; the order shows "refunded", the ledger holds a balanced reversal entry, Xero receives the posting. Clicking twice does nothing (idempotent).
+> Example: clicking "Approve & refund €34.99" triggers the refund saga; the order shows "refunded", the ledger holds a balanced reversal entry, Xero receives the posting (via the `IXeroClient` seam — `LoggingXeroClient` until the real OAuth2 client is connected, launch gate). Clicking twice does nothing (idempotent).
 
 ### US-7: Monitor catalog imports
 **As an** operator, **I want to** see each supplier import run (rows read, accepted, rejected, orphaned products), **so that** bad feed data never silently corrupts the storefront.
@@ -36,8 +36,8 @@
 
 ### US-8: Survive a dead service mid-checkout
 **As the** builder, **I want** checkout modeled as a saga with a transactional outbox, **so that** killing the Payments service mid-checkout leaves no order stuck or charged-but-unconfirmed once it restarts.
-> Example: integration test kills Payments after PaymentIntent creation; on restart, the saga resumes from the outbox and the order reaches a terminal state.
+> Example: integration test restarts Ordering (the saga host) while the payment succeeds; the queued `PaymentSucceeded` is consumed on restart and the order reaches Confirmed with a balanced ledger (`Checkout_saga_survives_an_ordering_outage_during_payment`).
 
-### US-9: Trace a request across six services
+### US-9: Trace a request across services
 **As the** builder, **I want** OpenTelemetry trace propagation through gateway → services → RabbitMQ consumers, **so that** I can see one checkout as a single distributed trace.
 > Example: a trace ID from the storefront request appears in Ordering, Payments, and the email worker spans.
