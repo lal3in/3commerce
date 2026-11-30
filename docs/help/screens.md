@@ -12,7 +12,9 @@ Regenerate after a UI change:
 cd src/Storefront
 GATEWAY_URL=http://localhost:8080 pnpm test:e2e --project=storefront -g screenshots
 GATEWAY_URL=http://localhost:8080 pnpm test:e2e --project=admin -g screenshots
-# images land in docs/help/assets/screenshots/
+# the specs archive each run into test-artifacts/screenshots/runs/<runId>/ (capture());
+# they do NOT write the wiki folder. Review with: node scripts/screenshots/shots.cjs compare --diff
+# wiki images change only via: node scripts/screenshots/shots.cjs promote <runId>  (-> docs/help/assets/screenshots/)
 ```
 
 - **Storefront** (`:3000`): home, search, product detail, cart (with discount / promotion /

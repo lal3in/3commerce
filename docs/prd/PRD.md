@@ -1,10 +1,11 @@
 # PRD: 3commerce — Distributed E-Commerce Platform
 
 - **PRD:** 3commerce — microservices e-commerce platform (storefront, custom auth, ledger-backed payments, RMA support, Xero sync)
-- **Status:** MVP on dev/test rails — conformance A−→A (16/21 FR/NFR met after FR-7; see `docs/reviews/prd-vs-implementation.md`). Known gaps tracked as backlog (admin catalog CRUD, NFR-2/5/7 tests). Pending external review & launch gates.
+- **Status:** MVP on dev/test rails, since extended into a multi-tenant platform (see [Delivered beyond MVP](./3commerce/12-implementation-phases.md#delivered-beyond-mvp)) — conformance A (21/21 original FR/NFR met — `docs/reviews/prd-vs-implementation.md`, refresh 2026-07-11; FR-14–17 / NFR-9–11 (tax invoicing, ADR-0063) not met yet). Pending external review & launch gates (see [Appendix B](./3commerce/15-appendix.md#b-open-business-blockers-launch-gates-not-build-gates)).
 - **Scope change 2026-11-15 (owner approval):** customer tax invoices + credit notes are in post-MVP scope ([ADR-0063](../adr/0063-customer-tax-invoices-and-credit-notes.md) § 14) — §§ 4, 6, 11 (FR-14–17, NFR-9–11, not met yet), 13 and 15 updated. Phase-0 prerequisites delivered; the Invoicing service (phase 1) is not built yet.
 - **Owner:** lehn
-- **Last updated:** 2026-11-15
+- **PRD refresh 2026-11-30 (owner approval):** the original MVP scope lists are kept as a historical record; items shipped since are annotated inline and summarised in [Delivered beyond MVP](./3commerce/12-implementation-phases.md#delivered-beyond-mvp). The decision log (Appendix A) gained a "Superseded / extended by" column. Appendix B gained launch gates (reconciliation job, guest signed order links, real Xero client, alert recipient, TEDB verification, Invoicing phase 1, carrier clients).
+- **Last updated:** 2026-11-30 (owner-approved PRD refresh: facts fixed, shipped scope annotated, launch gates added)
 
 ---
 
@@ -82,7 +83,7 @@ Read when validating a milestone — numbered FR/NFR requirements with measurabl
 Path: `docs/prd/3commerce/11-success-criteria.md`
 
 ### 12. Implementation Phases
-Read when planning the next chunk of work — build order, deliverables, validation per phase.
+Read when planning the next chunk of work — build order, deliverables, validation per phase; also the "Delivered beyond MVP" summary of the platform expansion.
 Path: `docs/prd/3commerce/12-implementation-phases.md`
 
 ### 13. Future Considerations

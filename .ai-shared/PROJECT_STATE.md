@@ -78,7 +78,9 @@ Last updated: 2026-11-27 (`develop` = `test` = `main` = `6c290572`, #354 — eve
 Non-code gates from `docs/prd/3commerce/15-appendix.md` Appendix B: company registration (live
 Stripe keys, Xero production org + the real OAuth2 Xero client, home EU Member State), supplier
 contract, operator MFA enrollment, external pen test, live carrier/provider credentials + rotated
-secrets, and a managed cloud cluster. Plus the real alert-email recipient (above).
+secrets, and a managed cloud cluster. Plus the real alert-email recipient (above), Invoicing phase 1
+before invoice-requiring jurisdictions, and the two code gates added 2026-11-30: the daily reconciliation
+job (R-3) and guest signed order/ticket links (see Open work).
 
 Note: `docs/prd/3commerce/13-future-considerations.md` lags the code — MFA, the Polar adapter,
 Kubernetes (Helm) and promotions are listed there but have shipped. Check the ADR index before
@@ -87,7 +89,12 @@ treating a §13 item as unbuilt.
 ## Open work
 
 `grep -nE '\| (pending|in_progress|blocked) \|' .ai-shared/plans/plan_status_executions.md` — as of
-2026-11-27 only the EU cross-border B2C tax items, all waiting on the owner's tax adviser:
+2026-11-30 two owner-decided pre-launch items (PRD Appendix B.6/B.7) plus the EU cross-border B2C tax items waiting on the owner's tax adviser:
+
+- `reconciliation_job_r3` (pending) — launch gate: daily ledger vs Stripe vs Xero reconciliation job
+  (PRD risk R-3); not built.
+- `guest_signed_order_links` (pending) — launch gate: signed links for guests to view an order/ticket; not
+  built (guests have only the anonymous order-status page; support self-service needs an account).
 
 - `eu_vat_rate_table_tedb_verification` (pending) — launch gate before EU cross-border B2C: verify every
   `EuVatRateTable.Current` row against the Commission's TEDB as of the EU go-live date.
