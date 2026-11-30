@@ -23,7 +23,9 @@ public static class WorkflowEndpoints
     }
 
     /// <summary>The cross-service Scheduled-Job Manager view: every registered job (schedule + state) merged
-    /// with its latest run. Feeds Mission Control's job manager; control actions route to the owning service.</summary>
+    /// with its latest run. Mission Control does NOT call this endpoint today: it reads each owning service's
+    /// job-control endpoint directly from its own hard-coded <c>JobServices</c> list (MissionControl.razor).
+    /// Control actions route to the owning service.</summary>
     public static IEndpointRouteBuilder MapWorkflowJobs(this IEndpointRouteBuilder app)
     {
         app.MapGet("/admin/workflow/jobs", async (WorkflowDbContext db, CancellationToken ct) =>

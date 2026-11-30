@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ship-to countries &amp; per-country ship rules — 3commerce Operations Wiki</title>
+<meta name="description" content="Where a storefront ships (the ship-to allowlist) and how tax and shipping vary per product per destination.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="assets/wiki.css">
+</head>
+<body>
+<div class="progress" id="progress"></div>
+<a class="skip" href="#main">Skip to content</a>
+<div class="layout">
+  <div class="scrim"></div>
+  <aside class="sidebar">
+    <a class="brand" href="index.html"><span class="brand-mark">3c</span><span class="brand-name">3commerce<small>Operations Wiki</small></span></a>
+    <nav class="nav">
+      <span class="nav-label">Guide</span>
+      <a href="index.html"><span class="idx">00</span>Overview</a>
+      <a href="getting-started.html"><span class="idx">01</span>Getting started</a>
+      <a href="storefront-operations.html"><span class="idx">02</span>Storefront</a>
+      <a href="admin-operations.html"><span class="idx">03</span>Admin</a>
+      <a href="testing.html"><span class="idx">04</span>Testing</a>
+      <a href="deployment.html"><span class="idx">05</span>Deployment</a>
+      <span class="nav-label">Reference</span>
+      <a href="runtime-architecture.html"><span class="idx">⬡</span>Runtime architecture</a>
+      <a href="order-workflow.html"><span class="idx">⑂</span>Order workflow</a>
+      <a href="checkout-sequence.html"><span class="idx">⇅</span>Checkout sequence</a>
+      <a href="readcopy-dataflow.html"><span class="idx">⇶</span>Read-copy dataflow</a>
+      <a href="order-lifecycle.html"><span class="idx">⭮</span>Order lifecycle</a>
+      <a href="services.html"><span class="idx">◆</span>Platform services</a>
+      <a href="roles-permissions.html"><span class="idx">◆</span>Roles &amp; permissions</a>
+      <a href="screens.html"><span class="idx">▣</span>UI screens</a>
+      <a href="currencies.html"><span class="idx">¤</span>Currencies</a>
+      <a href="scheduled-jobs.html"><span class="idx">⏱</span>Scheduled jobs</a>
+      <a href="selling-information.html"><span class="idx">$</span>Selling information</a>
+      <a href="pricing-and-promotions.html"><span class="idx">%</span>Pricing &amp; promotions</a>
+      <a href="project-analysis.html"><span class="idx">★</span>Project analysis</a>
+    </nav>
+    <div class="sidebar-foot">Rendered from ship-to-country-rules.md — keep the two in sync.</div>
+  </aside>
+  <div class="shell">
+    <header class="topbar">
+      <button class="btn icon-btn menu-btn" aria-label="Menu">☰</button>
+      <div class="crumb"><b>Reference</b><span class="sep">/</span>Ship-to countries &amp; per-country ship rules</div>
+      <span class="spacer"></span>
+      <button class="btn" data-open-palette>Search <kbd>/</kbd></button>
+      <button class="btn icon-btn" data-theme-toggle aria-label="Toggle theme">☾</button>
+    </header>
+    <main id="main" class="content"><div class="content-inner">
+      <p class="eyebrow">Reference · Shipping and tax</p>
+      <h1>Ship-to countries &amp; per-country ship rules</h1>
+<p>Where a storefront <strong>ships</strong>, and how <strong>tax and shipping</strong> vary <strong>per product per destination</strong> — plus the country/region fields on the checkout and address forms that feed it. Accurate to the code. Two independent, tenant-scoped layers, both authored in <strong>Catalog</strong> and applied at checkout in <strong>Ordering</strong> from local read copies (ADR-0008 — no cross-service reads). See ADR-0050.</p>
+<h2 id="contents">Contents</h2>
+<ul><li><a href="#the-two-layers-at-a-glance">The two layers at a glance</a></li><li><a href="#ship-to-allowlist-storefront-wide">Ship-to allowlist (storefront-wide)</a></li><li><a href="#per-product-ship-rules">Per-product ship rules</a></li><li><a href="#mandatory-rules-tenant-switch">Mandatory-rules tenant switch</a></li><li><a href="#how-checkout-applies-them-money-math">How checkout applies them (money math)</a></li><li><a href="#country--region-stateprovince-fields">Country &amp; region (State/Province) fields</a></li><li><a href="#endpoints--contracts">Endpoints &amp; contracts</a></li><li><a href="#related-adrs-and-pages">Related ADRs and pages</a></li></ul>
+<h2 id="the-two-layers-at-a-glance">The two layers at a glance</h2>
+<div class="table-wrap"><table><thead><tr><th>Layer</th><th>Scope</th><th>Question it answers</th><th>Effect at checkout</th></tr></thead><tbody><tr><td><strong>Ship-to allowlist</strong></td><td>Storefront-wide, all-or-nothing</td><td><em>Can this store ship here at all?</em></td><td>Rejects an out-of-allowlist destination before any payment</td></tr><tr><td><strong>Per-product ship rules</strong></td><td>Per product, per destination</td><td><em>For this product to this country, is destination tax charged? Is shipping already covered?</em></td><td>Excludes exempt lines from the tax base; waives shipping when every line is covered</td></tr></tbody></table></div>
+<p>The allowlist is a <strong>reachability guardrail</strong>; ship rules are <strong>tax/shipping modifiers</strong>. They are independent — <strong>a ship rule never widens the allowlist</strong>; a destination must pass the allowlist first.</p>
+<h2 id="ship-to-allowlist-storefront-wide">Ship-to allowlist (storefront-wide)</h2>
+<p>Each storefront carries <code>Storefront.ShipToCountries</code>, a list of <strong>ISO 3166-1 alpha-2</strong> codes.</p>
+<ul><li><strong>Empty = ships worldwide</strong> (no restriction). A non-empty list is an <strong>allowlist</strong>.</li><li>Set it on the Admin <strong>Commerce ops</strong> storefront <strong>Manage</strong> form.</li><li>The list rides <strong><code>StorefrontConfigChanged</code></strong> into Ordering's <strong><code>StorefrontTaxCopy.ShipToCountries</code></strong>.</li><li><strong>Checkout rejects</strong>, before authorizing any payment, an order whose ship-to country is outside a non-empty allowlist: <em>"This storefront does not ship to XX."</em> The storefront checkout country picker is limited to served countries.</li><li>Codes are validated (2 letters A–Z), upper-cased and de-duplicated. Passing <strong>null</strong> leaves the current list untouched, so an older admin client that doesn't send the field can't silently wipe it (<code>Storefront.SetShipToCountries</code>).</li></ul>
+<h2 id="per-product-ship-rules">Per-product ship rules</h2>
+<p>Each product carries <code>Product.ShipRules</code>, a list of <strong><code>ProductShipRule(CountryCode, ChargeDestinationTax, ShippingCovered)</code></strong>. A rule targets one destination — an <strong>ISO-2 country code</strong>, or the <strong><code>*</code> whole-world default</strong> — and declares two booleans:</p>
+<div class="table-wrap"><table><thead><tr><th>Field</th><th>When</th><th>Effect</th></tr></thead><tbody><tr><td><code>ChargeDestinationTax</code></td><td><strong>false</strong></td><td>That product's line is <strong>excluded from the destination tax base</strong> for that country (the shopper still pays the full line — only the tax portion shrinks).</td></tr><tr><td><code>ShippingCovered</code></td><td><strong>true</strong></td><td>Shipping is already covered for that product to that country. When <strong>every</strong> line in the cart resolves to a covered rule, the order's shipping is <strong>waived</strong> to 0.</td></tr></tbody></table></div>
+<p><strong>Precedence (<code>ProductCopy.RuleFor</code>)</strong>: a <strong>specific-country</strong> rule wins over the <strong><code>*</code></strong> default; if neither matches, the line is taxed and shipped normally. Rules are normalized on save (upper-cased ISO or <code>*</code>, de-duplicated by country, last rule wins). On the wire, <strong>null</strong> means "no per-country overrides carried" — the projection <strong>leaves existing rules as-is</strong> (so a CSV re-import that omits the field can't wipe Ordering's copy); an <strong>explicit empty list clears</strong> them.</p>
+<p>Shipping waiver is <strong>all-or-nothing at order level</strong> — order-flat shipping can't be partially attributed to some lines, so it drops to 0 only when <em>every</em> line is covered.</p>
+<h2 id="mandatory-rules-tenant-switch">Mandatory-rules tenant switch</h2>
+<p><code>TenantCatalogSettings.RequireProductShipRules</code> (a tenant-scoped feature switch) makes at least one rule <strong>mandatory</strong> at product create/update.</p>
+<ul><li><strong>ON</strong> — a product write that would leave the product with <strong>no</strong> rules returns <strong>400</strong> (<code>ValidationProblem</code>, key <code>ShipRules</code>). A write that <strong>omits</strong> the field on a product that already has rules keeps them and passes — the gate fires only when the product would end up with none (a new product with null/empty, or an explicit empty list that clears them).</li><li>A <strong>malformed</strong> country code (e.g. <code>&quot;USA&quot;</code>, <code>&quot;1X&quot;</code>) returns a 400 <code>ValidationProblem</code>, not a 500.</li><li>Toggle it and edit the per-product rule rows (country <code>&lt;select&gt;</code> incl. "All countries" <code>*</code>, the two checkboxes, add/remove) on the Admin <strong>Catalog</strong> editor (<code>Components/Pages/Catalog.razor</code>).</li></ul>
+<p><strong>Operator flow</strong>: Admin → Catalog → toggle <em>Require per-country ship rules</em> → a new product with no rule ⇒ save blocked → add a <code>*</code> rule with <code>ChargeDestinationTax=false</code> ⇒ saves → that product at storefront checkout shows a <strong>0 tax</strong> line for the destination.</p>
+<h2 id="how-checkout-applies-them-money-math">How checkout applies them (money math)</h2>
+<p>At checkout Ordering loads the storefront's <code>StorefrontTaxCopy</code> (allowlist + tax rate/inclusiveness) and each cart product's <code>ProductCopy.ShipRules</code>, then:</p>
+<ol><li><strong>Allowlist guard</strong> (before payment) — reject an unserved destination.</li><li><strong>Taxable subtotal</strong> — sum only the lines whose resolved rule is <strong>not</strong> <code>ChargeDestinationTax=false</code>. The <strong>full subtotal is still charged</strong>; only the tax base shrinks.</li><li><strong>Shipping waiver</strong> — if every line's rule marks <code>ShippingCovered=true</code>, set <code>shippingMinor = 0</code> (after the selected-shipping quote guards, so a covered order still validates its quote).</li><li><strong>Tax</strong> — apply the storefront rate (ADR-0038 inclusive vs exclusive) to the taxable base. Shipping follows the goods' taxability: when no goods are destination-taxable (<code>taxableSubtotal == 0</code>), shipping is not destination-taxed either, so a fully-exempt cart yields <strong>tax = 0</strong> while the shopper still pays goods + shipping.</li></ol>
+<p>Money stays <strong>integer minor units</strong> and <strong>trial-balanced</strong> — the payment-intent total is unchanged; only the tax base and shipping charge inputs are recomputed, so the per-storefront ledger (ADR-0045) still nets</p>
+<ol><li>Verified by <code>tests/3commerce.IntegrationTests/MoneyFlowTests.cs</code> (<code>TrialBalance == 0</code>).</li></ol>
+<h2 id="country--region-stateprovince-fields">Country &amp; region (State/Province) fields</h2>
+<p>Country is a full <strong>ISO 3166 dropdown</strong> everywhere an address is captured — Admin entity addresses and supplier bank country (<code>CountrySelect</code> over the 249-country <code>Countries</code> vocabulary) and the storefront checkout + account address forms (shared <code>src/Storefront/lib/countries.ts</code>) — not a 2-char text box.</p>
+<p>The <strong>region</strong> field's <em>label</em> adapts to the selected country — <strong>AU→State, CA→Province, UK→County, CO→Department, JP→Prefecture</strong>, … — via <code>Countries.RegionLabel</code> (Admin) / <code>regionLabel()</code> (storefront). Region is stored <strong>end-to-end</strong>: <code>Order.ShipRegion</code> and <code>CheckoutAttempt.ShipRegion</code> (and <code>ShipToInfo</code> so Fulfillment gets it for shipping labels), and Identity <code>Address.Region</code>.</p>
+<h2 id="endpoints--contracts">Endpoints &amp; contracts</h2>
+<div class="table-wrap"><table><thead><tr><th>Surface</th><th>Detail</th></tr></thead><tbody><tr><td><code>GET/PUT /api/catalog/admin/settings</code></td><td><code>CatalogSettingsResponse</code>/<code>Request</code> <code>{ tenantId, requireProductShipRules }</code> — the mandatory-rules switch</td></tr><tr><td>Product writes (<code>/api/catalog/admin/products</code>)</td><td>accept a trailing <code>shipRules: [{ countryCode, chargeDestinationTax, shippingCovered }]</code></td></tr><tr><td>Storefront config writes</td><td>accept <code>shipToCountries: string[]</code></td></tr><tr><td><code>ProductUpserted.ShipRules</code></td><td><code>ProductShipRuleContract(CountryCode, ChargeDestinationTax, ShippingCovered)?</code> — optional/back-compatible (null = a publisher predating the field, "no overrides") → Ordering <code>ProductCopy.ShipRules</code></td></tr><tr><td><code>StorefrontConfigChanged.ShipToCountries</code></td><td><code>string[]?</code> (null = no restriction) → Ordering <code>StorefrontTaxCopy.ShipToCountries</code></td></tr></tbody></table></div>
+<p>Both jsonb collections use an explicit <code>ValueComparer&lt;List&lt;record&gt;&gt;</code> in <code>CatalogDbContext</code> and <code>OrderingDbContext</code> so EF tracks them structurally. See <code>docs/api/api_contracts_index.md</code>.</p>
+<h2 id="related-adrs-and-pages">Related ADRs and pages</h2>
+<div class="table-wrap"><table><thead><tr><th>Reference</th><th>Why it matters here</th></tr></thead><tbody><tr><td><a href="../adr/0050-per-country-ship-rules-and-ship-to-allowlist.md">ADR-0050</a></td><td>The decision — both layers, projection, and money math</td></tr><tr><td><a href="../adr/0016-global-shipping-dap-tax-at-home.md">ADR-0016</a></td><td>Baseline "ship worldwide DAP, tax at home" that the allowlist and rules refine</td></tr><tr><td><a href="../adr/0038-per-currency-shelf-prices-and-tax-entry.md">ADR-0038</a></td><td>Per-currency shelf prices + inclusive/exclusive tax convention the tax base plugs into</td></tr><tr><td><a href="../adr/0042-physical-shipping-carriers-and-product-type-policy.md">ADR-0042</a></td><td>Only shippable carts pay shipping — the gate the <code>ShippingCovered</code> waiver sits alongside</td></tr><tr><td><a href="../adr/0008-database-per-service-single-postgres.md">ADR-0008</a></td><td>Read-copy projections (Catalog → Ordering), no cross-service reads</td></tr><tr><td><a href="admin-operations.html">Admin operations</a></td><td>The Catalog editor (rules + switch) and Commerce ops (allowlist) screens</td></tr></tbody></table></div>
+
+      <footer class="page-nav">
+        <a class="prev" href="supplier-functionality.html">
+          <div class="dir">← Previous</div>
+          <div class="ttl">Supplier functionality</div>
+        </a>
+        <a class="next" href="project-analysis.html">
+          <div class="dir">Next →</div>
+          <div class="ttl">Project analysis</div>
+        </a>
+      </footer>
+    </div></main>
+    <aside class="toc">
+      <div class="toc-title">On this page</div>
+      <nav></nav>
+    </aside>
+  </div>
+</div>
+<script src="assets/wiki.js"></script>
+</body>
+</html>

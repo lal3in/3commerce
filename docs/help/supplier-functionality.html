@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Supplier functionality &amp; management — 3commerce Operations Wiki</title>
+<meta name="description" content="The supplier model end-to-end: Entity onboarding lifecycle, the Admin Suppliers console, offers and supplier cost, SupplierPortal.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="assets/wiki.css">
+</head>
+<body>
+<div class="progress" id="progress"></div>
+<a class="skip" href="#main">Skip to content</a>
+<div class="layout">
+  <div class="scrim"></div>
+  <aside class="sidebar">
+    <a class="brand" href="index.html"><span class="brand-mark">3c</span><span class="brand-name">3commerce<small>Operations Wiki</small></span></a>
+    <nav class="nav">
+      <span class="nav-label">Guide</span>
+      <a href="index.html"><span class="idx">00</span>Overview</a>
+      <a href="getting-started.html"><span class="idx">01</span>Getting started</a>
+      <a href="storefront-operations.html"><span class="idx">02</span>Storefront</a>
+      <a href="admin-operations.html"><span class="idx">03</span>Admin</a>
+      <a href="testing.html"><span class="idx">04</span>Testing</a>
+      <a href="deployment.html"><span class="idx">05</span>Deployment</a>
+      <span class="nav-label">Reference</span>
+      <a href="runtime-architecture.html"><span class="idx">⬡</span>Runtime architecture</a>
+      <a href="order-workflow.html"><span class="idx">⑂</span>Order workflow</a>
+      <a href="checkout-sequence.html"><span class="idx">⇅</span>Checkout sequence</a>
+      <a href="readcopy-dataflow.html"><span class="idx">⇶</span>Read-copy dataflow</a>
+      <a href="order-lifecycle.html"><span class="idx">⭮</span>Order lifecycle</a>
+      <a href="services.html"><span class="idx">◆</span>Platform services</a>
+      <a href="roles-permissions.html"><span class="idx">◆</span>Roles &amp; permissions</a>
+      <a href="screens.html"><span class="idx">▣</span>UI screens</a>
+      <a href="currencies.html"><span class="idx">¤</span>Currencies</a>
+      <a href="scheduled-jobs.html"><span class="idx">⏱</span>Scheduled jobs</a>
+      <a href="selling-information.html"><span class="idx">$</span>Selling information</a>
+      <a href="pricing-and-promotions.html"><span class="idx">%</span>Pricing &amp; promotions</a>
+      <a href="project-analysis.html"><span class="idx">★</span>Project analysis</a>
+    </nav>
+    <div class="sidebar-foot">Rendered from supplier-functionality.md — keep the two in sync.</div>
+  </aside>
+  <div class="shell">
+    <header class="topbar">
+      <button class="btn icon-btn menu-btn" aria-label="Menu">☰</button>
+      <div class="crumb"><b>Reference</b><span class="sep">/</span>Supplier functionality &amp; management</div>
+      <span class="spacer"></span>
+      <button class="btn" data-open-palette>Search <kbd>/</kbd></button>
+      <button class="btn icon-btn" data-theme-toggle aria-label="Toggle theme">☾</button>
+    </header>
+    <main id="main" class="content"><div class="content-inner">
+      <p class="eyebrow">Reference · Suppliers</p>
+      <h1>Supplier functionality &amp; management</h1>
+<p>How suppliers work end-to-end in 3commerce: what a supplier <strong>is</strong> (Entity master data), the <strong>lifecycle</strong> it moves through, where an operator <strong>manages and approves</strong> it and edits its <strong>cost</strong>, how a supplier <strong>self-serves</strong> its own details under an approval lock, how <strong>Offers</strong> turn a supplier into a priced, storefront-scoped supply of a product, how <strong>supplier approval gates availability</strong>, and how <strong>warehouse collection</strong> and <strong>supplier-recorded delivery</strong> work. Accurate to the code. The whole supplier/offer epic is <strong>shipped on <code>main</code></strong> — the Admin <strong>Suppliers</strong> console, Supplier Portal self-service, storefront-scoped windowed offer price, approval-gated availability, and warehouse/collect/mark-delivered are all merged.</p>
+<div class="callout note"><span class="mark">i</span><p><strong>One-line model.</strong> A supplier is an <strong>Entity</strong> party record with a supplier profile and an onboarding state. It becomes sellable only when a tenant admin <strong>approves</strong> (activates) it. The link between a supplier and a product/variant is the <strong>Offer</strong> — the Offer owns both the <strong>supplier cost</strong> (COGS) and the <strong>sell price</strong>. See ADR-0027 (Entity boundary) and ADR-0028 (Offers).</p></div>
+<h2 id="contents">Contents</h2>
+<ul><li><a href="#what-a-supplier-is">What a supplier is</a></li><li><a href="#lifecycle">Lifecycle</a></li><li><a href="#admin-the-suppliers-management-page">Admin: the Suppliers management page</a></li><li><a href="#supplier-self-service-and-the-approval-lock">Supplier self-service and the approval lock</a></li><li><a href="#offers-cost-vs-price-storefront-scope-active-window">Offers: cost vs price, storefront scope, active window</a></li><li><a href="#approval-gated-availability-decision-a">Approval-gated availability (Decision A)</a></li><li><a href="#warehouses-collect-at-warehouse-and-mark-delivered">Warehouses, collect-at-warehouse, and mark-delivered</a></li><li><a href="#related-adrs-and-pages">Related ADRs and pages</a></li></ul>
+<h2 id="what-a-supplier-is">What a supplier is</h2>
+<p>A supplier is <strong>master data owned by the Entity service</strong> (ADR-0027 — the entity master-data boundary). It is an <code>EntityRecord</code> (a company, person, trust…) that carries a <strong>supplier profile</strong> (<code>EntityRoleKind.Supplier</code>) and a <code>SupplierOnboarding</code> aggregate tracking its onboarding state and <code>SupplierType</code> (e.g. warehouse partner, dropship). No other service owns supplier identity; Catalog, Ordering, Payments and the portals reference a supplier by its Entity id and learn about it through projected read copies (ADR-0008), never by cross-service query.</p>
+<p>The <strong>link from a supplier to a product/variant is the Offer</strong> (Catalog, ADR-0028), uniquely keyed on the <strong>full five-part key</strong> <code>(TenantId, ProductId, VariantId?, SupplierId, StorefrontId)</code>. One product/variant can have many offers — a different <strong>supplier</strong> (multi-supplier) or a different <strong>storefront</strong> (per-storefront pricing, ADR-0047) is a distinct offer — but the <strong>exact same key repeated is a duplicate</strong>: <code>POST /api/catalog/admin/offers</code> rejects it with a clean <strong>400</strong> ("An offer already exists for this tenant, product, variant, supplier and storefront…"), and the demo seed guards the same key so a re-run yields exactly one offer per key. The Offer — not the supplier record — carries what the platform pays the supplier (<code>SupplierCostMinor</code>, COGS) and what the shopper pays (<code>PriceMinor</code>, the sell price).</p>
+<p><code>src/Services/Entity/Domain/SupplierOnboarding.cs</code> · <code>src/Services/Catalog/Domain/Offer.cs</code></p>
+<h2 id="lifecycle">Lifecycle</h2>
+<p>A supplier is onboarded through the Entity <code>SupplierOnboarding</code> state machine. The tenant admin's <strong>Approve</strong> action is the activation step — it is the gate that makes the supplier's offers sellable (see <a href="#approval-gated-availability-decision-a">Approval-gated availability</a>).</p>
+<p class="eyebrow">Diagram source (Mermaid)</p><pre><code>stateDiagram-v2
+    [*] --&gt; Draft: Start onboarding
+    Draft --&gt; PendingVerification: SubmitForVerification (readiness passes)
+    PendingVerification --&gt; PendingApproval: MarkVerificationComplete (verify ABN/ACN)
+    PendingApproval --&gt; Active: Activate == Approve
+    Active --&gt; Suspended: Suspend (reason 8-500 chars)
+    Suspended --&gt; Active: Activate (re-approve)
+    Active --&gt; Archived: Archive
+    Suspended --&gt; Archived: Archive
+    Draft --&gt; Archived: Archive
+
+    note right of Active
+      APPROVED. Offers count.
+      Direct detail edits LOCKED
+      -&gt; maker-checker change requests.
+    end note
+    note right of Draft
+      Not yet approved.
+      Supplier may self-edit details.
+      Offers do NOT count.
+    end note</code></pre>
+<div class="table-wrap"><table><thead><tr><th>State</th><th>Approved?</th><th>Supplier may self-edit details?</th><th>Offers sellable?</th></tr></thead><tbody><tr><td><code>Draft</code></td><td>No</td><td>Yes (direct)</td><td>No</td></tr><tr><td><code>PendingVerification</code></td><td>No</td><td>Yes (direct)</td><td>No</td></tr><tr><td><code>PendingApproval</code></td><td>No</td><td>Yes (direct)</td><td>No</td></tr><tr><td><code>Active</code></td><td><strong>Yes</strong></td><td>No — via change request</td><td><strong>Yes</strong></td></tr><tr><td><code>Suspended</code></td><td>No (revoked)</td><td>No — via change request</td><td>No</td></tr><tr><td><code>Archived</code></td><td>No (revoked)</td><td>No</td><td>No</td></tr></tbody></table></div>
+<p><strong>Readiness</strong> to submit for verification (<code>SupplierOnboarding.CheckReadiness</code>): an active supplier profile, a <strong>verified</strong> ABN or ACN identifier, a primary/operations <strong>email</strong> contact, and a current registered-office or warehouse <strong>address</strong>. Suspending requires a reason of <strong>8–500 characters</strong>.</p>
+<h2 id="admin-the-suppliers-management-page">Admin: the Suppliers management page</h2>
+<p><code>/suppliers</code> — <code>src/Admin/Components/Pages/Suppliers.razor</code> (PR #241; grown into the complete console in PR #249).</p>
+<p>The <strong>complete</strong> operator surface for one supplier — everything that used to require the generic Entities page now lives here. Pick a supplier from the list, then:</p>
+<ul><li><strong>Edit details</strong> — legal name and trading name, saved to the Entity record.</li><li><strong>Identifiers</strong> — view, add, and <strong>verify</strong> the entity's <strong>ABN/ACN/GST/Other</strong> identifiers (onboarding readiness needs a <em>verified</em> ABN or ACN).</li><li><strong>Contacts</strong> — view and add contact methods. An <strong>exact-duplicate</strong> contact (same purpose + kind + value, case-insensitive) is rejected with a clean 400 — the domain dedupe guard (<code>EntityRecord.AddContactMethod</code>), so re-adding "Operations · Email · ops@…" no longer produces a duplicate row.</li><li><strong>Addresses</strong> — view and add, including the <strong>Warehouse</strong> address (purpose 4).</li><li><strong>Onboarding lifecycle</strong> — submit-verification / verification-complete / activate / suspend / archive, with a <strong>readiness banner</strong>, plus the <strong>Approve</strong> shortcut below.</li><li><strong>Change requests</strong> — review and approve/reject this supplier's maker-checker change requests (subject to the tenant-admin self-approve exemption, ADR-0025 amendment).</li><li><strong>Approve</strong> — activates the supplier (<code>POST /api/entity/entities/{id}/suppliers/activate</code>). This is the same activation as the <a href="#lifecycle">lifecycle</a> <code>PendingApproval → Active</code> step and is disabled once the supplier is already Active. Approving is what makes the supplier's offers count everywhere (ADR-0048).</li><li><strong>Per-variant supplier cost</strong> — a prominent, bordered, count-badged table lists every product/variant this supplier supplies (its Offers, loaded via <code>GET /api/catalog/admin/offers?tenantId=...&amp;supplierId=...</code>, with a stable <code>ThenBy id</code> secondary sort) and lets the operator edit each row's <strong>cost</strong> (<code>Offer.SupplierCostMinor</code>, saved with <code>PUT /api/catalog/admin/offers/{id}</code>). A product-level offer (null variant) shows the product title; because offers are unique on the full <code>(Tenant, Product, Variant, Supplier, Storefront)</code> key, each product/variant appears exactly once.</li></ul>
+<div class="callout note"><span class="mark">i</span><p><strong>The Suppliers page is the <em>only</em> place supplier cost is edited.</strong> The supplier↔product/variant link is the Offer, so cost lives on the Offer and is edited here. It is shown <strong>read-only</strong> elsewhere (the Catalog product editor per variant, and the <code>/offers</code> Offer form). Cost is COGS — what the platform pays the supplier — and is denominated in the Offer's currency, never converted (no FX). It is distinct from the sell price (see below) and feeds the per-store COGS accrual (ADR-0041/0045) when an order paid against that offer confirms.</p></div>
+<p>The <code>supplierId</code> filter on the Catalog offers list endpoint was added for this page (<code>src/Services/Catalog/Api/Endpoints/OfferEndpoints.cs</code>).</p>
+<p>Note the separate, pre-existing <strong>Entities &amp; suppliers</strong> page (<code>/entities</code>) still runs the full verification lifecycle (submit → verify → activate → suspend/archive) and the <strong>change-request approval queue</strong>; the Suppliers page focuses on details, one-click approval, and cost. See <a href="admin-operations.html">Admin operations</a>.</p>
+<h2 id="supplier-self-service-and-the-approval-lock">Supplier self-service and the approval lock</h2>
+<p><code>src/SupplierPortal/Components/Pages/MyDetails.razor</code> (Supplier Portal, <code>:5300</code>; PR #242) — <code>src/Services/Entity/Api/Endpoints/EntityEndpoints.cs</code> (<code>/entities/suppliers/me*</code>).</p>
+<p>A supplier signs into the Supplier Portal and manages its <strong>own</strong> details, with behaviour gated by the approval lock:</p>
+<ul><li><strong>Before approval</strong> (<code>Draft</code> / <code>PendingVerification</code> / <code>PendingApproval</code>) the supplier may <strong>edit its details directly</strong> (<code>PUT /api/entity/entities/suppliers/me</code>) and <strong>add its own identifiers</strong> (<code>POST /api/entity/entities/suppliers/me/identifiers</code>). My details renders the identifiers labelled <strong>ABN/ACN/GST/Other</strong> with their verification status.</li><li><strong>Once approved</strong> (<code>Active</code>, and thereafter <code>Suspended</code>/<code>Archived</code>) direct edits — details <strong>and</strong> identifiers — are <strong>locked</strong>. Every change must go through a <strong>maker-checker <code>SupplierChangeRequest</code></strong> (ADR-0025): the supplier raises a request, and a tenant admin approves or rejects it in the Admin change-request queue. The two-person rule binds a <strong>non-admin</strong> requester (makers can't approve their own), but a <strong>tenant admin may self-approve</strong> their own request (ADR-0025 amendment, 2026-08-28). Approving an entity-details request <strong>applies</strong> the proposed legal/trading name to the supplier record; rejection requires a reason.</li></ul>
+<p>The lock is enforced <strong>server-side</strong> in the domain (<code>SupplierOnboarding.EnsureDirectDetailEditAllowed</code>), not just hidden in the portal UI — calling the API directly after approval is rejected with <em>"This supplier is approved; details can no longer be edited directly. Raise a change request instead."</em> The portal's <code>Requests.razor</code> lists the supplier's own change-request history.</p>
+<p><code>src/Services/Entity/Domain/SupplierOnboarding.cs</code> (<code>AllowsDirectDetailEdit</code>) · <code>src/Services/Entity/Infrastructure/SupplierChangeRequestService.cs</code></p>
+<h2 id="offers-cost-vs-price-storefront-scope-active-window">Offers: cost vs price, storefront scope, active window</h2>
+<p>An <strong>Offer</strong> (ADR-0028) is how a <code>(product, variant)</code> is sourced from a specific supplier — its supply category + fulfilment type — and the price it sells at. Operators create one on the Admin <strong>Offers &amp; pricing</strong> page (<code>/offers</code>), whose New-offer form picks <strong>Product</strong>, <strong>Variant</strong>, and <strong>Supplier</strong> from <strong>live-data dropdowns</strong> (not raw GUIDs): the variant <code>&lt;select&gt;</code> is dependent on the chosen product and carries an explicit <strong>"(all variants)"</strong> option for a product-level offer (<code>VariantId = null</code>). All three are immutable after creation. Two distinct money fields:</p>
+<div class="table-wrap"><table><thead><tr><th>Field</th><th>Meaning</th><th>Edited where</th></tr></thead><tbody><tr><td><code>SupplierCostMinor</code></td><td><strong>COGS</strong> — what the platform pays the supplier per unit</td><td>Admin <strong>Suppliers</strong> page only (read-only elsewhere)</td></tr><tr><td><code>PriceMinor</code></td><td><strong>Sell price</strong> — what the shopper pays per unit</td><td><code>/offers</code> Offer form</td></tr></tbody></table></div>
+<p><strong>Storefront-scoped, active-window sell price (ADR-0047 — shipped).</strong> The Offer gains nullable <code>StorefrontId</code> (null = all storefronts of its currency) and nullable <code>ActiveFrom</code> / <code>ActiveUntil</code> (UTC, inclusive; null = open-ended). When an offer is <strong>active, in-window, and matches a line's storefront + currency</strong>, its <code>PriceMinor</code> is the <strong>authoritative charge at checkout</strong> <em>and</em> the <strong>price shown on the storefront</strong> — shown == charged. Because a storefront's currency is 1:1 (ADR-0038), "per currency + per storefront" collapses to per-storefront.</p>
+<p>Resolution precedence (both at checkout and on the storefront): a <strong>variant-specific</strong> offer beats a product-level one → a <strong>storefront-scoped</strong> offer beats an all-storefront one → lowest <code>Priority</code> wins. The offer price overrides the catalog shelf price <strong>without</strong> tripping checkout's price-drift 409 (the shopper saw exactly that price). When no offer is effective, checkout keeps the catalog <code>SellingPriceMinor</code> / per-currency <code>VariantPrice</code> (ADR-0038).</p>
+<p class="eyebrow">Diagram source (Mermaid)</p><pre><code>flowchart TD
+    subgraph Catalog
+      OFF[&quot;Offer\n(SupplierCostMinor, PriceMinor,\nStorefrontId, ActiveFrom/Until)&quot;]
+      LIST[&quot;Storefront listing + detail\n(ProductsEndpoints: EffectiveOfferPrice)&quot;]
+    end
+    subgraph Ordering
+      OC[&quot;OfferCopy\n(price + scope + window)&quot;]
+      CHK[&quot;Checkout\n(ResolvePricingOffer -&gt; charged price)&quot;]
+    end
+    OFF -- OfferChanged --&gt; OC
+    OFF -- shown price --&gt; LIST
+    OC --&gt; CHK
+    LIST -. &quot;shown == charged&quot; .- CHK</code></pre>
+<p>Charged: <code>src/Services/Ordering/Api/Endpoints/CheckoutEndpoints.cs</code> + <code>src/Services/Ordering/Domain/OfferCopy.cs</code> (<code>ResolvePricingOffer</code>). Shown: <code>src/Services/Catalog/Api/Endpoints/ProductsEndpoints.cs</code> (<code>EffectiveOfferPrice</code>). Projection: <code>OfferChanged</code> (<code>src/BuildingBlocks/Contracts/Catalog/OfferChanged.cs</code>).</p>
+<h2 id="approval-gated-availability-decision-a">Approval-gated availability (Decision A)</h2>
+<p><strong>ADR-0048, Decision A (strict) — shipped.</strong> An offer backed by an <strong>unapproved</strong> supplier (any state other than <code>Active</code>) <strong>never counts</strong> — no storefront price, no availability, no checkout — <strong>regardless of fulfilment type or on-hand stock</strong>. Even owned-warehouse stock behind an unapproved supplier's offer does not sell. A variant is <strong>unavailable unless another <em>approved</em> offer covers it</strong>. A product/variant with <strong>no</strong> covering offer keeps its normal catalog behaviour — there is no supplier to gate (the offerless scope guard).</p>
+<p>Approval status reaches Catalog and Ordering by projection, never by cross-service query (ADR-0008): the Entity service publishes <strong><code>SupplierApprovalChanged(TenantId, SupplierId, Approved)</code></strong> when a supplier is activated (<code>Approved = true</code>), suspended, or archived-while-active (<code>Approved = false</code>), inside the same transaction as the state change. Catalog and Ordering each project it into a local <code>SupplierApprovalCopy</code> read model that offer resolution and storefront availability gate on. How each side enforces it:</p>
+<ul><li><strong>Catalog storefront listing + detail</strong> (<code>ProductsEndpoints</code>, consumer <code>SupplierApprovalConsumer</code>): a product whose covering offers (this store + currency) are <strong>all</strong> from unapproved suppliers is dropped from the listing; on the product detail a such variant is returned <strong>unavailable</strong> (out-of-stock) even if it has stock; and only an <strong>approved</strong> offer can set the shown offer price.</li><li><strong>Ordering checkout</strong> (<code>CheckoutEndpoints</code>, consumer <code>SupplierApprovalChangedConsumer</code>): an <code>approvedSupplierIds</code> set is threaded through every offer resolution — pricing, fulfilment, the shipping gate, recurring-line detection, and the order line's supplier ref. A line whose only covering offer is unapproved is <strong>rejected</strong>: <em>"… is currently unavailable and was removed; its supplier is not approved."</em> <code>OfferResolution</code> takes an optional <code>approvedSupplierIds</code>; passing null leaves resolution ungated for paths where the supplier is already known-approved (e.g. a persisted order line gated at checkout).</li></ul>
+<h2 id="warehouses-collect-at-warehouse-and-mark-delivered">Warehouses, collect-at-warehouse, and mark-delivered</h2>
+<p><strong>Shipped.</strong> See ADR-0049. Three connected capabilities:</p>
+<ul><li><strong>Warehouse details, supplier-managed under the approval lock.</strong> A supplier that backs <code>Warehouse</code> fulfilment manages its warehouse address on the Supplier Portal <strong>Warehouse</strong> page (<code>src/SupplierPortal/Components/Pages/Warehouse.razor</code>; <code>GET/PUT /api/entity/entities/suppliers/me/warehouse</code>). It is a <code>Warehouse</code>-purpose Entity address governed by the <strong>same approval lock</strong> as <a href="#supplier-self-service-and-the-approval-lock">self-service</a>: edited <strong>directly</strong> before approval, and via a maker-checker change request afterwards — a new <strong><code>SupplierChangeRequestType.WarehouseAddress</code></strong> (type 5). Entity publishes <strong><code>SupplierWarehouseChanged</code></strong> on set/edit/approved-change; Ordering projects it into a local <code>SupplierWarehouseCopy</code> read model (ADR-0008) so checkout can record the warehouse address without querying Entity.</li><li><strong>"Collect at warehouse" checkout option.</strong> The checkout request carries <code>CollectAtWarehouse</code>. It is eligible only when the cart has at least one <strong>physical <code>Warehouse</code>-fulfilment line from an <em>approved</em> supplier</strong> (ADR-0048); an ineligible collect request is rejected so the client falls back to a shipped rate. A collect order sets <strong><code>ShippingMinor = 0</code></strong>, selects <strong>no carrier</strong>, skips carrier-rate validation, and snapshots the warehouse it is collected from onto the order (<code>Order.CollectAtWarehouse</code> + <code>Warehouse*</code> fields). This is the pickup counterpart to the "only shippable carts pay shipping" rule (ADR-0042); normal shipped/dropship flows are untouched. Storefront: <code>src/Storefront/components/checkout/CheckoutForm.tsx</code>; server: <code>src/Services/Ordering/Api/Endpoints/CheckoutEndpoints.cs</code>.</li><li><strong>Supplier "mark as delivered".</strong> <code>OrderStatus</code> gains a terminal <strong><code>Delivered</code></strong>. A supplier sees the orders it fulfils on the Supplier Portal <strong>Orders</strong> page (<code>Components/Pages/Orders.razor</code>; <code>GET /api/ordering/orders/supplier/me</code>) and marks one delivered via <strong><code>POST /api/ordering/orders/supplier/{id}/mark-delivered</code></strong>. The action transitions <code>Confirmed → Delivered</code> and publishes <strong><code>OrderDelivered</code></strong>; it is <strong>idempotent</strong> (an already-delivered order returns 200) and <strong>authorized to the fulfilling supplier only</strong> (a line's <code>SupplierId</code> matching the caller's self-scoped <code>supplier_entity</code>) or an operator. Fulfillment consumes <code>OrderDelivered</code> and closes the order's shipments (<code>ShipmentStatus.Delivered</code>), including a collect order's warehouse shipment; Notifications sends the confirmation. <strong>Concurrent changes (2026-10-11):</strong> the page sends the order <code>version</code> it displayed; if the order changed in the meantime (a refund or dispute landed) the request is refused with 409 problem+json (<code>orderRefusal</code> 4) and the page shows <em>"This order was just updated — refresh and try again."</em> and reloads the list, instead of acting on a stale view (ADR-0007 amendment).</li></ul>
+<p>Built on the portal + approval lock and approval-gated availability.</p>
+<h2 id="related-adrs-and-pages">Related ADRs and pages</h2>
+<div class="table-wrap"><table><thead><tr><th>Reference</th><th>Why it matters here</th></tr></thead><tbody><tr><td><a href="../adr/0027-entity-service-master-data-boundary.md">ADR-0027</a></td><td>Entity owns supplier master data — the boundary this page's model sits on</td></tr><tr><td><a href="../adr/0028-product-supply-profiles-composable-supply.md">ADR-0028</a></td><td>The Offer — supplier↔product link, cost + price ownership</td></tr><tr><td><a href="../adr/0038-per-currency-shelf-prices-and-tax-entry.md">ADR-0038</a></td><td>Per-currency shelf prices; storefront currency is 1:1 (why per-storefront pricing collapses from per-currency)</td></tr><tr><td><a href="../adr/0047-storefront-scoped-active-window-offer-price.md">ADR-0047</a></td><td>Storefront-scoped, active-window Offer price — charged and shown</td></tr><tr><td><a href="../adr/0048-supplier-approval-gated-offer-availability.md">ADR-0048</a></td><td>Supplier-approval-gated offer validity &amp; availability (Decision A)</td></tr><tr><td><a href="../adr/0049-warehouse-collection-and-supplier-recorded-delivery.md">ADR-0049</a></td><td>Warehouse collection at checkout + supplier-recorded delivery</td></tr><tr><td><a href="../adr/0042-physical-shipping-carriers-and-product-type-policy.md">ADR-0042</a></td><td>Only shippable carts pay shipping — the rule collect-at-warehouse mirrors for pickup</td></tr><tr><td><a href="../adr/0025-pdp-pep-dynamic-rbac.md">ADR-0025</a></td><td>Maker-checker change requests behind the approval lock (incl. warehouse-address changes)</td></tr><tr><td><a href="../adr/0040-per-currency-per-storefront-ledger.md">ADR-0040</a> / <a href="../adr/0041-per-store-order-costs-chargebacks-and-estimated-margin.md">ADR-0041</a> / <a href="../adr/0045-mandatory-per-storefront-ledger-attribution.md">ADR-0045</a></td><td>Per-storefront ledger + COGS accrual — where supplier cost and per-store attribution land</td></tr><tr><td><a href="admin-operations.html">Admin operations</a></td><td>The Suppliers, Offers &amp; pricing, Entities &amp; suppliers, and Supplier Payouts admin screens</td></tr><tr><td><a href="selling-information.html">Selling information</a></td><td>The strategic supplier/offer narrative</td></tr></tbody></table></div>
+
+      <footer class="page-nav">
+        <a class="prev" href="pricing-and-promotions.html">
+          <div class="dir">← Previous</div>
+          <div class="ttl">Pricing &amp; promotions</div>
+        </a>
+        <a class="next" href="project-analysis.html">
+          <div class="dir">Next →</div>
+          <div class="ttl">Project analysis</div>
+        </a>
+      </footer>
+    </div></main>
+    <aside class="toc">
+      <div class="toc-title">On this page</div>
+      <nav></nav>
+    </aside>
+  </div>
+</div>
+<script src="assets/wiki.js"></script>
+</body>
+</html>
