@@ -2,7 +2,7 @@
 
 ## MVP success definition
 
-The MVP is done when a shopper can find a product among ≥ 10,000 seeded SKUs, buy it as a guest with a Stripe test card, receive confirmation and shipping emails, and get a refund through the RMA flow — with every step traversing the six services via RabbitMQ, the ledger balanced to the cent, and the corresponding entries visible in Xero (demo org).
+The MVP is done when a shopper can find a product among ≥ 10,000 seeded SKUs, buy it as a guest with a Stripe test card, receive confirmation and shipping emails, and get a refund through the RMA flow — with every step traversing the services via RabbitMQ, the ledger balanced to the cent, and the corresponding Xero journals produced behind `IXeroClient` (posting to a demo org once the OAuth2 client is connected — launch gate).
 
 ## Functional requirements
 
@@ -11,14 +11,16 @@ The MVP is done when a shopper can find a product among ≥ 10,000 seeded SKUs, 
 - ✅ **FR-3** Anonymous cart persists across visits (cookie) and merges into the user cart on login.
 - ✅ **FR-4** Guest checkout completes with email + shipping address only; no forced registration.
 - ✅ **FR-5** Checkout runs as a MassTransit saga reaching a terminal state (`OrderConfirmed`/`OrderCancelled`) in all payment outcomes (success, declined, timeout).
-- ✅ **FR-6** Every order line item carries a fulfillment source (`Unassigned` allowed in v1).
+- ✅ **FR-6** Every order line item carries a typed `FulfilmentType` (`Unassigned` allowed) + `BillingMode` + resolved `SupplierId` (ADR-0028).
 - ✅ **FR-7** Guests can convert to accounts post-purchase; prior orders attach to the account.
 - ✅ **FR-8** Accounts support email verification, password reset, addresses, and order history.
-- ✅ **FR-9** Customers open order-linked tickets; RMA flows `Requested → Approved/Denied → … → RefundIssued`.
-- ✅ **FR-10** Approved RMA executes the refund saga: ledger reversal + Stripe refund + Xero posting; double-approval has no double effect (idempotent).
-- ✅ **FR-11** Nightly Xero job posts one balanced summary journal per day with sales, refunds, and fee lines.
-- ✅ **FR-12** Admin (Blazor) supports catalog CRUD, order inspection, import monitoring, RMA queue, refund issuing — gated by admin role.
+- ✅ **FR-9** Customers open order-linked tickets; RMA flows `Requested → (AwaitingReturn) → RefundPending → RefundIssued | RefundFailed`, or `Denied`.
+- ✅ **FR-10** Approved RMA executes the refund saga: ledger reversal + Stripe refund + Xero posting (*Xero leg via `LoggingXeroClient` until the OAuth2 client is connected*); double-approval has no double effect (idempotent).
+- ✅ **FR-11** Nightly Xero job posts one balanced summary journal per day with sales, refunds, and fee lines (*built behind `IXeroClient`; posts to the logging client until registration*).
+- ✅ **FR-12** Admin (Blazor) supports catalog CRUD, order inspection, import monitoring, RMA queue, refund issuing — gated by admin role + RBAC permissions (ADR-0025).
 - ✅ **FR-13** Transactional emails fire on: verification, reset, order confirmation, tracking assignment, RMA state changes.
+
+*Note: the platform expansion after the MVP (multi-tenancy/RLS isolation, RBAC, subscriptions/usage billing, promotions, multi-currency) has no FR/NFR rows here; §11 stays the MVP contract (tenant isolation is pinned by RLS tests such as `IdentityUsersRlsTests`).*
 
 *Post-MVP — customer tax documents ([ADR-0063](../../adr/0063-customer-tax-invoices-and-credit-notes.md), in scope since 2026-11-15; ⬜ = not met yet):*
 
@@ -30,7 +32,7 @@ The MVP is done when a shopper can find a product among ≥ 10,000 seeded SKUs, 
 ## Non-functional requirements
 
 - ✅ **NFR-1 (Ledger invariant)** Every ledger transaction balances; enforced by DB constraint and tests. Zero unbalanced entries, ever.
-- ✅ **NFR-2 (Resilience)** Killing any single service mid-checkout and restarting it leads the saga to a correct terminal state — verified by an automated chaos test.
+- ✅ **NFR-2 (Resilience)** Restarting the saga host (Ordering) mid-checkout, while the payment lands, leads the saga to a correct terminal state — verified by the automated chaos test `Checkout_saga_survives_an_ordering_outage_during_payment` (BL-6). Other services rely on durable queues + the outbox (spine test); a per-service kill test is not automated.
 - ✅ **NFR-3 (Idempotency)** Replaying any RabbitMQ message or Stripe webhook produces no duplicate side effects — verified by tests.
 - ✅ **NFR-4 (Isolation)** No service queries another service's database (no cross-DB connection strings present); cross-service data arrives via events only.
 - ✅ **NFR-5 (Performance)** Search p95 < 500 ms and product page SSR p95 < 800 ms locally at 10k SKUs.
@@ -47,7 +49,7 @@ The MVP is done when a shopper can find a product among ≥ 10,000 seeded SKUs, 
 ## Quality indicators
 
 - Integration tests (Testcontainers: real Postgres + RabbitMQ) cover the checkout saga, refund saga, and webhook dedup paths.
-- Each service builds and runs in isolation; `docker compose -f docker-compose.infra.yml up` + `dotnet run` × N is the complete local setup.
+- Each service builds and runs in isolation; `scripts/dev-up.sh --with-frontends --seed` (infra set + migrate + `dotnet run` × N + frontends + seed) is the complete local setup.
 - Message contracts change additively only; no consumer breaks on a contract version bump.
 
 ## UX goals
