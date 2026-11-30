@@ -16,7 +16,7 @@ Build a secure, operationally simple e-commerce platform that is simultaneously 
    Microservices were chosen knowingly for their learning value. The compensating discipline: each service stays small, boring, and independently understandable. Complexity budget is spent on the seams (messaging, sagas), not inside services.
 
 4. **Abstractions at the points of known change.**
-   Supplier feeds (`ISupplierImporter`), payment rails (`IPaymentProvider`), tax computation (`ITaxStrategy`), and search (`ISearchProvider`) are all undecided or expected to change — each sits behind an interface with exactly one v1 implementation. No speculative abstraction anywhere else.
+   Supplier feeds (`ISupplierImporter`), payment rails (`IPaymentProvider`), tax computation (`ITaxStrategy`), and search (`ISearchProvider`) are all undecided or expected to change — each sits behind an interface (payment rails via a keyed provider registry, ADR-0039; tax strategies per storefront regime, ADR-0038/0063; the supply seams `ISupplyStrategy`/`ICarrierRateProvider`/`ISupplierOrderProvider` were added under ADR-0028). `ISupplierImporter` and `ISearchProvider` still have a single implementation. No speculative abstraction anywhere else.
 
 5. **The ledger is the truth; everything else is a view.**
    Every money movement is a balanced double-entry record. Stripe is a rail, Xero is a report, the order screen is a projection. Disagreements are reconciled toward the ledger.
