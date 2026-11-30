@@ -779,7 +779,8 @@
 #       a shippable cart with no address shows "free shipping may apply" and never the decided row,
 #       and entering an address at checkout quotes the real carrier rate, settles the contest on it,
 #       and the cart then renders the decided reward with no hedging
-#   A7  Storefront typecheck (tsc) + production build (next build), including
+#   A7  Storefront deps self-heal (pnpm install --frozen-lockfile when node_modules is absent/npm-installed, like dev-up),
+#       then typecheck (tsc) + production build (next build), including
 #       auth-aware checkout prefill/review, checkout +/- recalculation, and
 #       authenticated confirmation hiding guest account conversion
 #   A7c Storefront browser source maps are built (productionBrowserSourceMaps) but the postbuild step moved every
@@ -954,6 +955,7 @@ MODE="auto"
 source "$ROOT/scripts/lib/infra.sh"
 source "$ROOT/scripts/lib/release.sh"   # release_revision (ADR-0064): what an own boot stamps + L2b expects
 source "$ROOT/scripts/lib/procs.sh"
+source "$ROOT/scripts/lib/preflight.sh"  # require_storefront_deps: A7 self-heals a missing/npm-installed node_modules (ADR-0070)
 source "$ROOT/scripts/lib/glitchtip.sh"  # the dev error inbox (ADR-0067): SENTRY_DSN for the frontends, L20c queries
 
 PASS=0 FAIL=0
@@ -1266,7 +1268,7 @@ run_automated() {
   # Storefront package manager = pnpm (ADR-0070); .modules.yaml marks a pnpm-installed node_modules.
   if ! command -v pnpm >/dev/null 2>&1; then
     fail "A7 pnpm not installed (the storefront uses pnpm — run: npm install -g pnpm@$(sed -n 's/.*"packageManager": *"pnpm@\([^"]*\)".*/\1/p' "$ROOT/src/Storefront/package.json"))"
-  elif [[ -f "$ROOT/src/Storefront/node_modules/.modules.yaml" ]]; then
+  elif ( require_storefront_deps "$ROOT/src/Storefront" ); then   # subshell: it `exit 1`s on a failed install
     ( cd "$ROOT/src/Storefront" && pnpm exec tsc --noEmit >/dev/null 2>&1 ) && pass "A7a tsc clean" || fail "A7a tsc"
     # Own build dir: `next build` rewrites its output wholesale, and sharing .next with a running
     # `next dev` pulls chunks out from under it (every page 500s with MODULE_NOT_FOUND).
@@ -1281,7 +1283,7 @@ run_automated() {
     ( cd "$ROOT/src/Storefront" && pnpm exec playwright test e2e/telemetry-scrub.spec.ts --project=storefront --reporter=line >/tmp/3c-telemetry-unit.log 2>&1 ) \
       && pass "A7d telemetry scrubber unit spec" || { fail "A7d telemetry scrubber unit spec"; tail -20 /tmp/3c-telemetry-unit.log; }
   else
-    fail "A7 storefront deps missing (run: cd src/Storefront && pnpm install --frozen-lockfile)"
+    fail "A7 storefront deps could not be installed (run: cd src/Storefront && pnpm install --frozen-lockfile)"
   fi
 
   stage "A8  Vulnerable package scan"
