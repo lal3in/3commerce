@@ -142,6 +142,10 @@ test.describe("Observability portals ingest real service telemetry", () => {
   });
 
   test("every provisioned dashboard panel returns data", async () => {
+    // The per-panel poll budget (60 s) must be able to ride out a backend restart (a Loki OOM-kill + WAL replay
+    // takes 30-40 s, during which Grafana answers 400 for its panels), and the panels run one after another — so
+    // the test's own budget has to cover the whole walk, not the 60 s default that one slow panel used up.
+    test.setTimeout(300_000);
     test.skip(!(await reachable(`${GRAFANA}/api/health`)), "Grafana not running");
     const drive = await driveCheckout();
     if (!drive.ok) test.skip(true, `dashboard panels after a real checkout: ${drive.skip}`);
@@ -162,12 +166,17 @@ test.describe("Observability portals ingest real service telemetry", () => {
             const expr = (target.expr ?? target.query ?? "").replace(/\$\w+/g, ".+");
             const mustHaveData = !FAILURE_ONLY_PANEL.test(panel.title);
 
-            await expect
-              .poll(async () => queryPanel(ctx, panel, target, expr), {
-                message: `${label} should return data`,
-                timeout: 60_000,
-              })
-              .toBeGreaterThanOrEqual(mustHaveData ? 1 : 0);
+            try {
+              await expect
+                .poll(async () => queryPanel(ctx, panel, target, expr), {
+                  message: `${label} should return data`,
+                  timeout: 60_000,
+                })
+                .toBeGreaterThanOrEqual(mustHaveData ? 1 : 0);
+            } catch (e) {
+              // A bare "Received: -1" says nothing — name WHY the query failed (e.g. Grafana's "dial tcp: lookup loki").
+              throw new Error(`${(e as Error).message}\n  last query failure: ${lastQueryFailure}`);
+            }
           }
         }
       }
@@ -225,6 +234,9 @@ test.describe("Observability portals ingest real service telemetry", () => {
   });
 });
 
+// Why the last queryPanel call returned -1, appended to the poll's failure so the cause is in the report.
+let lastQueryFailure = "none";
+
 /**
  * Run one panel target the way Grafana itself would and return the row count (-1 on a failed
  * query, so a broken datasource/expression can never satisfy even the "may be empty" panels).
@@ -267,11 +279,17 @@ async function queryPanel(
   const res = await ctx.post(`${GRAFANA}/api/ds/query`, {
     data: { from: String(fromMs), to: String(nowMs), queries: [query] },
   });
-  if (!res.ok()) return -1;
+  if (!res.ok()) {
+    lastQueryFailure = `HTTP ${res.status()} ${(await res.text()).slice(0, 300)}`;
+    return -1;
+  }
   const body = (await res.json()) as {
     results?: Record<string, { error?: string; frames?: Array<{ data?: { values?: unknown[][] } }> }>;
   };
   const result = body.results?.[target.refId];
-  if (!result || result.error) return -1;
+  if (!result || result.error) {
+    lastQueryFailure = result?.error ?? "no result for the refId";
+    return -1;
+  }
   return (result.frames ?? []).reduce((rows, f) => rows + (f.data?.values?.[0]?.length ?? 0), 0);
 }
