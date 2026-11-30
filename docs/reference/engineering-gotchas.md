@@ -256,6 +256,15 @@ you are touching before you push.
 
 ## Browser E2E (Playwright)
 
+- **A dashboard-panel failure naming a random panel ("Received: -1", "Test timeout of 60000ms exceeded") is a backend that died, not that
+  panel.** `observability-portals.spec.ts` "every provisioned dashboard panel returns data" failed on `3commerce-slo / Availability,
+  30 days` (2026-11-30, and once locally on 11-27) — but that query runs in 0.2 s. The failing panel is just whichever one the poll was
+  on when **Loki was OOM-killed** (`docker events` `oom`, exit 137): Loki idles at ~1 GB and one all-streams `count_over_time` (the Logs
+  overview / Mission Control panels) added 250–500 MB on a seeded stack, in a Colima VM with ~1 GB spare. Grafana then answers 400
+  (`dial tcp: lookup loki` / `connection refused`, which `queryPanel` maps to -1) for the 30–40 s of the restart + 1 GB WAL replay, and
+  the poll ate the test's default 60 s. Fixed in `deploy/observability/loki.yaml` + `GOMEMLIMIT` in `docker-compose.yml` (peak now ~1 GB,
+  `--repeat-each=12` clean, 0 restarts) and the test has its own 300 s budget and prints the last query failure. Diagnose a repeat with
+  `docker inspect 3commerce-loki --format '{{.RestartCount}}'` and `docker events --filter event=oom`.
 - **A spec that mutates shared storefront state must clean up in fixture teardown, not just a `finally`.**
   When a test times out, Playwright disposes the test's `request`/`page` while the body is still suspended, so
   a `finally { await request.put(…) }` fails or never runs. The promotion specs once left two promotions ACTIVE

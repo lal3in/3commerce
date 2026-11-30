@@ -126,6 +126,11 @@ production 32 / 64 / 16 / 64 MB — production writes every service as one tenan
 (4 / 6 / 3 / 15 MB) a seeded dev-up's catalog import was refused ~400k lines' worth of 429s. Don't raise the dev
 values much further: 64 MB/s once got Loki OOM-killed in the 6 GB Colima VM.
 
+Query memory (2026-11-30): in that VM Loki idles ~1 GB and an all-streams `count_over_time` over a seeded stack adds 250–500 MB;
+repeated, that OOM-killed Loki (exit 137) and every Loki panel in Grafana answered 400 for the 30–40 s restart. Dev bounds:
+`GOMEMLIMIT=1GiB` on the container, `querier.max_concurrent: 2`, `ingester.wal.replay_memory_ceiling: 256MB`. Check
+`docker inspect 3commerce-loki --format '{{.RestartCount}}'` / `docker events --filter event=oom` when panels flicker to "No data".
+
 ## Security logs (12-month stream)
 
 The collector marks authentication / permission-denied logs (`log.category=security`, by ILogger category — see

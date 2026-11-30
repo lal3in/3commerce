@@ -269,6 +269,10 @@ services:
     container_name: 3commerce-loki
     profiles: ["observability"]
     command: ["-config.file=/etc/loki/config.yaml"]
+    environment:
+      # Soft heap ceiling: with ~1 GB spare in the 6 GiB dev VM, the Go GC must work before the kernel OOM-kills
+      # Loki under a log-volume query (see deploy/observability/loki.yaml).
+      GOMEMLIMIT: 1GiB
     ports:
       - "3100:3100"
     volumes:

@@ -76,3 +76,17 @@ compactor:
   working_directory: /loki/compactor
   retention_enabled: true
   delete_request_store: filesystem
+
+# Memory bound (e2e_slo_panel_deflake_2026_11_30). On the 6 GiB Colima VM Loki idles at ~0.9-1.2 GB RSS and one
+# all-streams log-volume query (count_over_time over {service_name=~".+"} across a seeded dev stack's verbose
+# logs, as the Logs overview panels and Mission Control run) adds 250-500 MB on top; a few in a row (the
+# dashboard-panel e2e, or some dashboard refreshes) pushed the VM into the OOM killer, which kills Loki (exit
+# 137). Grafana then answers 400 "no such host loki" / "connection refused" for the 30-40 s the restart takes
+# (a 1+ GB WAL replay). Three bounds, all dev-sized: GOMEMLIMIT=1GiB on the container (docker-compose.yml: GC
+# works harder before the kernel does), at most 2 queries at once, and a WAL replay that flushes to chunks at
+# 256 MB instead of its 4 GB default ceiling.
+querier:
+  max_concurrent: 2
+ingester:
+  wal:
+    replay_memory_ceiling: 256MB
