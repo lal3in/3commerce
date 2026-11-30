@@ -41,6 +41,8 @@ you are touching before you push.
   an optional dependency, `true` only when the script is genuinely needed). pnpm's node_modules is strict: code
   can import only DIRECT dependencies — a transitive package (e.g. `playwright` under `@playwright/test`) is
   `MODULE_NOT_FOUND`; depend on it explicitly or import the package that re-exports it.
+  `scripts/dev-up.sh` and `scripts/e2e-verify.sh` (A7) both self-heal missing/npm-installed `node_modules` through
+  `require_storefront_deps` (`scripts/lib/preflight.sh`); it `exit 1`s, so call it in a subshell where a failure must be recorded, not abort.
 
 ## Integration tests (Testcontainers)
 
