@@ -97,6 +97,8 @@ p50 3671); Pyroscope ~72 MiB steady (idle ~40). The bare-run .NET processes load
 nothing there. Against ADR-0067's start-up peak (4479 MB, Loki WAL replay) the worst case is 4479 + 72 + 1 GiB margin
 = 5575 MB: **fits in the 6 GB VM**, ~336 MB spare.
 
+> **Amendment 2026-12-01:** the dev colima VM is now 10 GiB / 4 CPUs (`colima start --cpu 4 --memory 10`). Loki was being OOM-killed with ~1 GB free (#365) and the 8 GiB image-build preflight failed (Docker reported 5.77 GiB). The measurements above stand as the stack's footprint; only the headroom changed. Local Postgres also gained `max_connections=300` after `53300` under a heavy Playwright run.
+
 ## Consequences
 
 - A slow span in Tempo opens its own CPU profile in production; flame graphs per service, release environment and

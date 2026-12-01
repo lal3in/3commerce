@@ -29,6 +29,7 @@ spec:
       containers:
         - name: postgres
           image: {{ .Values.postgres.image }}
+          args: ["-c", "max_connections=300"]
           env:
             - name: POSTGRES_USER
               value: postgres
