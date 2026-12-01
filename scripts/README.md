@@ -41,8 +41,8 @@
 python3 tools/script-console/script_console.py
 ```
 
-**Memory note:** the Docker VM (Colima) needs ~8+ GiB to build the images. Bare-run (`dev-up.sh`) only needs
+**Memory note:** the Docker VM (Colima) needs ~8+ GiB (Docker-reported) to build the images. Bare-run (`dev-up.sh`) only needs
 Docker for the infra set (no image builds — it pulls stock images), so it works on a small VM. To build images, bump it first:
-`colima stop && colima start --cpu 4 --memory 12`.
+`colima stop && colima start --cpu 4 --memory 10` (the dev VM size; Docker then reports ≈9.7 GiB, above the 8 GiB preflight).
 
 **Maintaining these:** `scripts/lib/services.sh` is the single service source (most scripts derive from it). For when to update each script/doc as the codebase changes, see the **maintenance-triggers table** in `AGENTS.md` (Rules).

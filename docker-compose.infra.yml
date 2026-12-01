@@ -11,6 +11,9 @@ services:
   postgres:
     image: postgres:18
     container_name: 3commerce-postgres
+    # 14 DBs x 13 services each hold an Npgsql pool (max 100): the default max_connections=100 hit 53300 under a
+    # heavy Playwright run (2026-12-01). ~10 MB per backend, so 300 is cheap on a 10 GiB VM.
+    command: ["postgres", "-c", "max_connections=300"]
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres_dev

@@ -11,7 +11,7 @@ fake/sandbox rails and launch gates are described accurately.
 
 | Requirement | Notes |
 |-------------|-------|
-| **Container runtime** | Docker or **colima** (`colima start`). Needed for Postgres + RabbitMQ, and for Testcontainers-based integration tests. **VM size: 6 GiB is enough** for the bare-run stack — the full infra set (incl. GlitchTip and Pyroscope) + all services + frontends, seeded, peaked at 3903–4479 MB used of 5911 MB across runs (Loki start-up replay is the swing; Pyroscope ~72 MiB; worst case + 1 GiB margin = 5575 MB; measured 2026-11-19/25, ADR-0067/0068). Container image builds need more (below). |
+| **Container runtime** | Docker or **colima** (`colima start`). Needed for Postgres + RabbitMQ, and for Testcontainers-based integration tests. **VM size: 10 GiB / 4 CPUs** (`colima stop && colima start --cpu 4 --memory 10`; 6 GiB let Loki get OOM-killed and fails the image-build preflight — measured 2026-12-01). The bare-run stack itself peaked at 3903–4479 MB (ADR-0067/0068). Local Postgres allows 300 connections. Container image builds need more (below). |
 | **.NET 10 SDK** | Installed user-locally at `~/.dotnet` (no sudo). `DOTNET_ROOT=$HOME/.dotnet`; ensure `~/.dotnet` and `~/.dotnet/tools` are on `PATH`. `.envrc` (direnv) sets this for you — run `direnv allow` after editing it. |
 | **Node.js** | For the Next.js storefront and Playwright. CI uses Node 22. |
 | **pnpm** | The storefront's package manager (ADR-0070), at the version `src/Storefront/package.json` `packageManager` pins: `npm install -g pnpm@<that version>` (or `corepack enable pnpm` where corepack ships). `dev-up.sh --with-frontends` stops with this hint when it is missing and runs `pnpm install --frozen-lockfile` when `node_modules` is absent. |
@@ -57,7 +57,7 @@ fake/sandbox rails and launch gates are described accurately.
 >
 > The manual steps below are the same thing, broken out. For the **containerized** stack, build images
 > with `scripts/build-images.sh` (bounded concurrency + memory preflight) — a plain
-> `docker compose up --build` builds all 17 .NET images in parallel and will OOM a 6 GiB Colima.
+> `docker compose up --build` builds all 17 .NET images in parallel and will OOM a small (6 GiB) Colima.
 
 ```bash
 colima start                                                # if using colima

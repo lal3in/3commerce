@@ -103,8 +103,8 @@ cd src/Storefront && pnpm dev                        # Next.js storefront (pnpm,
 
 # Containerized launch (full stack in containers) — ADR-0021
 # Building all 19 images (18 .NET + the storefront) needs a Docker VM with ~8+ GiB RAM. `docker compose up --build` builds them in
-# PARALLEL and WILL OOM a small VM (default 6 GiB Colima) and crash the daemon. Use the bounded builder below,
-# or bump the VM first: `colima stop && colima start --cpu 4 --memory 12`.
+# PARALLEL and WILL OOM a small VM (a 6 GiB Colima) and crash the daemon. Use the bounded builder below,
+# or use the dev VM size (10 GiB / 4 CPU): `colima stop && colima start --cpu 4 --memory 10`.
 scripts/build-images.sh [name …]                    # builds every (or the named) image PARALLEL=2 at a time, with a memory
                                                     # preflight; stamps GIT_SHA/VERSION build args + OCI labels (ADR-0064)
 scripts/launch.sh --fresh --env dev                 # brand-new deployment (down -v + build + up)
@@ -426,7 +426,7 @@ cd src/Storefront && pnpm lint && pnpm exec tsc --noEmit && pnpm build
 - **Canonical ports:** services 5101–5113 + Notifications worker 5114 — the authoritative map is `scripts/lib/services.sh`, don't copy it here. Gateway 8080 · Storefront 3000 · Admin 5200 · SupplierPortal 5300 · Postgres 5432 · RabbitMQ 5672 (UI 15672, guest/guest) · GlitchTip 8000 · Pyroscope 4040.
 - **Namespaces:** projects are `3commerce.*` but namespaces are `ThreeCommerce.*` (C# forbids digit-leading namespaces; mapped in `Directory.Build.props`).
 - **MassTransit is pinned to 8.x** (open-source line) — v9+ is commercially licensed; do not bump without a license decision (see `Directory.Packages.props`).
-- **Local tooling:** .NET SDK lives in `~/.dotnet` (user-local install; PATH/DOTNET_ROOT via `.envrc`/direnv). Docker runs via **colima** (`colima start`) — Docker Desktop is installed but its daemon doesn't start headlessly. The bare-run stack fits the 6 GiB VM: full infra (incl. GlitchTip + Pyroscope) + services + frontends, seeded, peaked at 3903–4479 MB of 5911 MB across runs (worst case + 1 GiB margin = 5575 MB, ~336 MB spare; 2026-11-25, ADR-0068) — re-measure when the infra set grows.
+- **Local tooling:** .NET SDK lives in `~/.dotnet` (user-local install; PATH/DOTNET_ROOT via `.envrc`/direnv). Docker runs via **colima** (`colima start`) — Docker Desktop is installed but its daemon doesn't start headlessly. The dev colima VM is **10 GiB / 4 CPUs** (`colima stop && colima start --cpu 4 --memory 10`; resized 2026-12-01 because Loki was OOM-killed with ~1 GB free (#365) and `build-images.sh`'s 8 GiB preflight failed — Docker reports MemTotal ≈ 9.7 GiB for a 10 GiB VM, so 9 GiB is the floor for that preflight). The bare-run stack (full infra incl. GlitchTip + Pyroscope + services + frontends, seeded) peaked at 3903–4479 MB (ADR-0068, measured on the old 6 GiB VM) — re-measure when the infra set grows. Local Postgres runs with `max_connections=300` (infra/db compose files, Helm): 14 databases × Npgsql pools (default max 100) exhausted the default 100 under a heavy Playwright run (`53300 too many connections`).
 - Service health endpoints (`/health/live|ready`) are internal-only; the gateway returns 404 for any `/api/*/health*` path.
 - Stripe runs **test mode only** and Xero journals go to a logging client (`LoggingXeroClient`) until a legal entity exists (launch gate, not build gate) — see PRD Appendix B.
 - Currency and tax are per storefront (ADR-0038; currencies come from the Entity registry, ADR-0046), tax via `ITaxStrategy` — jurisdiction is unknown until company registration; never hardcode either.

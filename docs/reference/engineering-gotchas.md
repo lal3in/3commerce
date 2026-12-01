@@ -519,6 +519,8 @@ Ledger postings (Payments):
 
 ## Local dev stack
 
+- **`53300 too many connections` from the shared dev Postgres.** Every service pool defaults to Npgsql `Maximum Pool Size=100`; 14 databases + 13 services + the worker, with a heavy Playwright run, held ordering_svc 38 and audit_svc 30 connections and hit the default `max_connections=100` (2026-12-01). Local Postgres (`docker-compose.infra.yml`, `docker-compose.db.yml`, Helm chart) now runs `max_connections=300` (~10 MB per backend). Check with `docker exec 3commerce-postgres psql -U postgres -c 'show max_connections'`; an existing container needs `infra_down`/`infra_up` to recreate (volumes are kept).
+- **Docker `MemTotal` is below the colima size.** A 6 GiB colima VM reported 5.77 GiB, failing `build-images.sh`'s `require_docker_memory 8`; a 10 GiB VM reports ≈9.7 GiB. So 9 GiB is the floor for an 8 GiB preflight, and the dev VM is 10 GiB / 4 CPUs (`colima stop && colima start --cpu 4 --memory 10`). Loki was also OOM-killed at 6 GiB (#365).
 - **The seed import can 504 on a cold stack — and then it did NOT run.** `POST /api/catalog/admin/import-runs` imports
   inside the request; the gateway gives a request 30 s (`ActivityTimeout`). Cold (right after start) it takes 12–18 s and
   occasionally passes 30 s: the gateway answers 504, the aborted request cancels the import (catalog `499`, the ImportRun
