@@ -66,6 +66,7 @@ neighbouring territories are **not** third territories. The platform's list is `
 Its identifiers are ISO 3166-1/-2 codes and postcode prefixes. A prefix marked **to verify** is recognised but not
 applied, so the address is still taxed as the Member State until someone confirms it. Those prefixes are on the
 `eu_vat_rate_table_tedb_verification` launch-gate tracker row.
+See also: [the adviser brief](eu-vat-adviser-brief.md) (parked until EU-market entry).
 
 | Territory | Member State | Directive | Identifiers used | Conf. |
 |---|---|---|---|---|

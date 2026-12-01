@@ -197,7 +197,7 @@ compose-smoke failure was a NuGet **cache-mount race**, not a code bug. Match th
 │   ├── adr/                       # architecture decision records + adr_index.md
 │   ├── api/                       # API contract files + api_contracts_index.md
 │   ├── help/                      # HTML wiki (index.html) + screenshots promoted by shots.cjs
-│   ├── reference/                 # working guidelines: components.md, api.md, engineering-gotchas.md; tax-invoicing-research.md (ADR-0063 jurisdiction research)
+│   ├── reference/                 # working guidelines: components.md, api.md, engineering-gotchas.md; tax-invoicing-research.md (ADR-0063 jurisdiction research); eu-vat-adviser-brief.md (parked EU VAT questions for the tax adviser)
 │   ├── reviews/                   # point-in-time reviews: prd-vs-implementation.md, observability-capability-audit.md (owns the obs_* tracker rows)
 │   ├── ops/                       # secrets.md (BL-11 dev secrets, rotation, per-deploy provider credentials)
 │   ├── security/                  # asvs-l1-audit.md

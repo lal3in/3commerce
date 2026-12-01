@@ -99,7 +99,8 @@ treating a §13 item as unbuilt.
 - `eu_vat_rate_table_tedb_verification` (pending) — launch gate before EU cross-border B2C: verify every
   `EuVatRateTable.Current` row against the Commission's TEDB as of the EU go-live date.
 - `tax_p1b_followups_reduced_rates` (pending) — reduced VAT rates via a Catalog product VAT category;
-  needs adviser-verified reduced-rate rows.
+  needs adviser-verified reduced-rate rows. Both rows are parked until EU-market entry (owner, 2026-12-01);
+  adviser brief: `docs/reference/eu-vat-adviser-brief.md`.
 - `tax_p1b_followups` (in_progress) — the parent row; done when the reduced-rates part is.
 
 ## Where to look
