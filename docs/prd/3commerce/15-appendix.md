@@ -39,7 +39,7 @@
 7. **Guest signed order/ticket links — not built.** Guests currently have only the anonymous order-status page (`GET /orders/{id}/status`); order detail and support self-service need an account. Signed links letting a guest view an order/ticket are a launch gate (owner decision 2026-11-30). Tracker row `guest_signed_order_links`.
 8. **Real Xero OAuth2 client** — a code swap from `LoggingXeroClient` (not only a Xero org); until then the "OAuth2 app / visible in the demo org" claims in §§ 4, 11, 12 are not yet true.
 9. **Real alert-email recipient** — `deploy/observability/alerting.env` carries the placeholder `test@test.com` (ADR-0065).
-10. **EU VAT rate table verified against the Commission's TEDB** before any EU cross-border B2C sales (tracker `eu_vat_rate_table_tedb_verification`).
+10. **EU VAT rate table verified against the Commission's TEDB** before any EU cross-border B2C sales (tracker `eu_vat_rate_table_tedb_verification`); parked until EU-market entry, adviser brief: [`docs/reference/eu-vat-adviser-brief.md`](../../reference/eu-vat-adviser-brief.md).
 11. **Invoicing phase 1** (FR-14–17, [ADR-0063](../../adr/0063-customer-tax-invoices-and-credit-notes.md)) before go-live in any jurisdiction where tax invoices are required.
 
 ## C. Key external dependencies
