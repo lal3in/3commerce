@@ -62,8 +62,9 @@ message lived only in that process's memory:
 5. **Observability** (meter `3commerce.ordering`, added in Ordering's `Program.cs`) for the stuck-checkout alerts of
    audit WP C3:
    - `ordering_checkout_expiry_swept_total` (counter): checkouts the sweep timed out.
-   - `ordering_checkout_stuck_sagas` (gauge, per run): `AwaitingPayment` sagas more than 10 minutes past their
-     deadline, meaning the expiry was sent but the saga did not move.
+   - `ordering_checkout_stuck_sagas` (gauge, per run): `AwaitingPayment` sagas whose expiry was sent at least 10
+     minutes earlier and that still have not moved (counted before the run re-sends). A saga getting its first expiry
+     is never counted, even after a long outage.
    - `ordering_checkout_orphan_attempts` (gauge, per run): `AwaitingPayment` attempts older than window + grace that
      have no saga.
    Each run that does something also logs a line. Expiries are logged at Information with the order ids. Stuck sagas

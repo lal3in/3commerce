@@ -98,7 +98,7 @@ public class CheckoutExpirySweepTests(Phase3Fixture fixture)
         var result = await SweepAsync(now);
 
         Assert.True(result.LockAcquired);
-        Assert.True(result.Stuck >= 1); // `recent` is AwaitingPayment > the grace past its deadline (alertable)
+        Assert.True(result.Stuck >= 1); // `stale`: its expiry was sent > the grace ago and it never moved (alertable)
         var untouched = await FindSagaAsync(recent);
         Assert.NotNull(untouched?.ExpirySweptAt);
         Assert.Equal(now.AddMinutes(-1), untouched.ExpirySweptAt.Value, TimeSpan.FromMilliseconds(1)); // not re-sent

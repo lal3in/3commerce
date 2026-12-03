@@ -16,7 +16,7 @@ public static class CheckoutExpiryMetrics
         "ordering_checkout_expiry_swept_total", description: "Checkout sagas the expiry sweep timed out (sent CheckoutExpired).");
 
     private static readonly Gauge<long> Stuck = Meter.CreateGauge<long>(
-        "ordering_checkout_stuck_sagas", description: "AwaitingPayment checkout sagas more than the grace past their deadline, at the last sweep.");
+        "ordering_checkout_stuck_sagas", description: "AwaitingPayment checkout sagas whose expiry was sent at least the grace ago without effect, at the last sweep.");
 
     private static readonly Gauge<long> Orphans = Meter.CreateGauge<long>(
         "ordering_checkout_orphan_attempts", description: "AwaitingPayment checkout attempts past the window + grace with no saga, at the last sweep.");

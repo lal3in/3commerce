@@ -586,7 +586,7 @@
 #   A4lb Integration · durable checkout timeout sweep (ADR-0073, audit A3 / messaging F1, CheckoutExpirySweepTests, Phase3):
 #       a coupon checkout survives an Ordering RESTART inside its window and the restarted host's checkout-expiry sweep
 #       still times it out (attempt Cancelled, coupon hold Released, saga finalized, zero trial balance); the sweep
-#       re-sends an expiry only after its resend interval and counts sagas stuck past the grace; a held advisory lock
+#       re-sends an expiry only after its resend interval and counts as stuck a saga whose expiry was sent > the grace ago; a held advisory lock
 #       (another replica) makes a run skip untouched; an AwaitingPayment attempt with NO saga is only counted
 #       (ordering_checkout_orphan_attempts), never auto-cancelled
 #   A5  Integration · Identity auth: register no-enumeration, logout revocation,

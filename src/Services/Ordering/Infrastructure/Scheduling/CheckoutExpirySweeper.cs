@@ -9,7 +9,7 @@ namespace ThreeCommerce.Ordering.Infrastructure.Scheduling;
 /// <summary>What one expiry sweep did.</summary>
 /// <param name="LockAcquired">False when another replica held the sweep lock — this run did nothing.</param>
 /// <param name="Expired">Sagas sent their <see cref="CheckoutExpired"/> by this run.</param>
-/// <param name="Stuck">AwaitingPayment sagas more than <see cref="CheckoutExpirySweeper.StuckGrace"/> past their deadline.</param>
+/// <param name="Stuck">AwaitingPayment sagas whose expiry was sent at least <see cref="CheckoutExpirySweeper.StuckGrace"/> ago and that still have not moved.</param>
 /// <param name="OrphanAttempts">AwaitingPayment attempts past the window + grace that have no saga at all.</param>
 public sealed record CheckoutExpirySweepResult(bool LockAcquired, int Expired, int Stuck, int OrphanAttempts);
 
@@ -43,7 +43,7 @@ public sealed class CheckoutExpirySweeper(
     /// <summary>A saga still AwaitingPayment this long after its last expiry send is sent it again.</summary>
     public static readonly TimeSpan ResendAfter = TimeSpan.FromMinutes(10);
 
-    /// <summary>Past its deadline by more than this, an AwaitingPayment saga counts as stuck (alertable).</summary>
+    /// <summary>An AwaitingPayment saga whose expiry was sent at least this long ago counts as stuck (alertable).</summary>
     public static readonly TimeSpan StuckGrace = TimeSpan.FromMinutes(10);
 
     public Task<CheckoutExpirySweepResult> SweepAsync(CancellationToken ct) => SweepAsync(clock.GetUtcNow(), ct);
@@ -63,6 +63,12 @@ public sealed class CheckoutExpirySweeper(
             logger.LogDebug("Checkout expiry sweep skipped: another replica holds the sweep lock");
             return new CheckoutExpirySweepResult(false, 0, 0, 0);
         }
+
+        // Stuck = the expiry was sent a while ago and the saga still has not moved (the bus lost it, or it faulted).
+        // Counted BEFORE this run re-sends, so a saga merely getting its first expiry now is never "stuck".
+        var stuckBefore = now - StuckGrace;
+        var stuck = await db.CheckoutStates
+            .CountAsync(s => s.CurrentState == AwaitingPaymentState && s.ExpirySweptAt != null && s.ExpirySweptAt <= stuckBefore, ct);
 
         var resendBefore = now - ResendAfter;
         var due = await db.CheckoutStates
@@ -87,9 +93,6 @@ public sealed class CheckoutExpirySweeper(
             await db.SaveChangesAsync(ct); // writes the staged outbox rows in this transaction
         }
 
-        var stuckBefore = now - StuckGrace;
-        var stuck = await db.CheckoutStates
-            .CountAsync(s => s.CurrentState == AwaitingPaymentState && s.ExpiresAt <= stuckBefore, ct);
         var orphanBefore = now - CheckoutStateMachine.PaymentWindow - StuckGrace;
         var orphans = await db.CheckoutAttempts
             .CountAsync(a => a.Status == CheckoutAttemptStatus.AwaitingPayment
@@ -109,7 +112,7 @@ public sealed class CheckoutExpirySweeper(
         if (stuck > 0)
         {
             logger.LogWarning(
-                "Checkout expiry sweep: {StuckCount} checkout saga(s) stuck in AwaitingPayment more than {GraceMinutes} min past their deadline (expiry sent, saga did not move — check the Ordering bus)",
+                "Checkout expiry sweep: {StuckCount} checkout saga(s) stuck in AwaitingPayment — expiry sent {GraceMinutes}+ min ago, saga did not move (re-sent; check the Ordering bus and error queues)",
                 stuck, StuckGrace.TotalMinutes);
         }
 
