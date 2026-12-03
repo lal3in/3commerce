@@ -83,6 +83,54 @@ public sealed class CheckoutStateMachineTests
         Assert.False(await harness.Published.Any<OrderCancelled>(m => m.Context.Message.OrderId == orderId));
     }
 
+    [Fact]
+    public async Task A_saga_started_before_authorization_has_no_intent_yet_and_still_confirms_on_payment()
+    {
+        // ADR-0074: checkout starts the saga BEFORE Payments authorizes, so CartSubmitted carries no intent id.
+        await using var provider = Build();
+        var harness = await StartAsync(provider);
+        var saga = harness.GetSagaStateMachineHarness<CheckoutStateMachine, CheckoutState>();
+        var orderId = Guid.CreateVersion7();
+
+        await harness.Bus.Publish(new CartSubmitted(orderId, string.Empty, 1_000, "EUR", "shopper@example.test"));
+        Assert.True((await saga.Exists(orderId, m => m.AwaitingPayment)).HasValue);
+
+        await harness.Bus.Publish(new PaymentSucceeded(orderId, "pi_test", 1_000));
+        Assert.True(await harness.Published.Any<CheckoutCompleted>(m => m.Context.Message.OrderId == orderId));
+    }
+
+    [Fact]
+    public async Task A_refused_authorization_cancels_the_checkout_with_its_reason()
+    {
+        await using var provider = Build();
+        var harness = await StartAsync(provider);
+        var saga = harness.GetSagaStateMachineHarness<CheckoutStateMachine, CheckoutState>();
+        var orderId = Guid.CreateVersion7();
+        await harness.Bus.Publish(Submitted(orderId));
+        Assert.True((await saga.Exists(orderId, m => m.AwaitingPayment)).HasValue);
+
+        await harness.Bus.Publish(new CheckoutAuthorizationFailed(orderId));
+
+        Assert.True(await harness.Published.Any<OrderCancelled>(m =>
+            m.Context.Message.OrderId == orderId && m.Context.Message.Reason == CheckoutStateMachine.AuthorizationFailedReason));
+        Assert.False((await saga.NotExists(orderId)).HasValue);
+        Assert.False(await harness.Published.Any<CheckoutCompleted>(m => m.Context.Message.OrderId == orderId));
+    }
+
+    [Fact]
+    public async Task A_refused_authorization_for_a_finished_checkout_is_discarded()
+    {
+        await using var provider = Build();
+        var harness = await StartAsync(provider);
+        var orderId = Guid.CreateVersion7();
+
+        await harness.Bus.Publish(new CheckoutAuthorizationFailed(orderId));
+
+        Assert.True(await harness.Consumed.Any<CheckoutAuthorizationFailed>(m => m.Context.Message.OrderId == orderId));
+        Assert.False(await harness.Published.Any<Fault<CheckoutAuthorizationFailed>>());
+        Assert.False(await harness.Published.Any<OrderCancelled>(m => m.Context.Message.OrderId == orderId));
+    }
+
     private static CartSubmitted Submitted(Guid orderId) => new(orderId, "pi_test", 1_000, "EUR", "shopper@example.test");
 
     private static ServiceProvider Build() => new ServiceCollection()

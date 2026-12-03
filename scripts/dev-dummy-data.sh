@@ -620,20 +620,21 @@ except Exception:
   echo "${sellable[$(( nth % ${#sellable[@]} ))]}"
 }
 
-# checkout_order <name> <jar> <json>: POST a checkout and echo the response body. A 400 is retried a few
-# times, 3 s apart: the read models it checks (offer, supplier-approval and storefront copies projected into
-# Ordering) can trail a change the seed made seconds earlier, and a 400 books nothing, so a retry cannot
-# double-order. A 503 (checkoutBlock=16, Payments did not answer in time — a 400 before checkout refusals
-# became problem+json) also booked nothing and is retried the same way. Every refusal is problem+json, so
-# the retry line and the failure report print its title/detail/checkoutBlock. ONE summary row records the
-# final outcome as must_2xx — a checkout that still fails is unexpected: printed with its reason here and
-# failing the seed at the end.
+# checkout_order <name> <jar> <json>: POST a checkout and echo the response body. Every attempt carries the SAME
+# Idempotency-Key (ADR-0074), so a retry can never order or charge twice. A 400 is retried a few times, 3 s apart:
+# the read models it checks (offer, supplier-approval and storefront copies projected into Ordering) can trail a
+# change the seed made seconds earlier, and a 400 records nothing. A 503 (checkoutBlock=16, Payments did not answer
+# in time) DID record the order — it may even be paid — and the retry with the same key re-attaches to it. Every
+# refusal is problem+json, so the retry line and the failure report print its title/detail/checkoutBlock. ONE
+# summary row records the final outcome as must_2xx — a checkout that still fails is unexpected: printed with its
+# reason here and failing the seed at the end.
 checkout_order() {
-  local name="$1" jar="$2" data="$3" body_file code attempt
+  local name="$1" jar="$2" data="$3" body_file code attempt key
   body_file="$OUT_DIR/${name//[^A-Za-z0-9_.-]/_}.json"
+  key=$(python3 -c 'import uuid; print(uuid.uuid4())')
   for attempt in 1 2 3 4; do
     code=$(curl -sS -k -b "$jar" -c "$jar" -X POST "$GATEWAY/api/ordering/checkout" \
-      -H 'content-type: application/json' -d "$data" -o "$body_file" -w '%{http_code}' || true)
+      -H 'content-type: application/json' -H "Idempotency-Key: $key" -d "$data" -o "$body_file" -w '%{http_code}' || true)
     [[ ( "$code" == 400 || "$code" == 503 ) && $attempt -lt 4 ]] || break
     printf '  %-40s checkout got a %s on attempt %s, retrying: %s\n' "$name" "$code" "$attempt" "$(problem_summary "$body_file")" >&2
     sleep 3

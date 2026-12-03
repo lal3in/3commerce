@@ -13,7 +13,10 @@ namespace ThreeCommerce.Ordering.Api.Endpoints;
 /// </summary>
 public static class OrderingProblems
 {
-    /// <summary>A refused checkout. Status comes from the code (400, except 409 price drift and 503 payment).</summary>
+    /// <summary>
+    /// A refused checkout. Status comes from the code: 400, except 409 for price drift / a cart already being checked out /
+    /// a closed checkout, 402 for an unauthorized payment, and 503 when Payments or Fulfillment did not answer.
+    /// </summary>
     public static ProblemHttpResult CheckoutRefused(
         CheckoutBlock block, string detail, IReadOnlyDictionary<string, object?>? extensions = null)
     {
@@ -39,7 +42,8 @@ public static class OrderingProblems
 
     public static int StatusFor(CheckoutBlock block) => block switch
     {
-        CheckoutBlock.PricesChanged => StatusCodes.Status409Conflict,
+        CheckoutBlock.PricesChanged or CheckoutBlock.CheckoutInProgress or CheckoutBlock.CheckoutClosed => StatusCodes.Status409Conflict,
+        CheckoutBlock.PaymentNotAuthorized => StatusCodes.Status402PaymentRequired,
         CheckoutBlock.PaymentUnavailable or CheckoutBlock.ShippingUnavailable => StatusCodes.Status503ServiceUnavailable,
         _ => StatusCodes.Status400BadRequest,
     };
@@ -68,6 +72,10 @@ public static class OrderingProblems
         CheckoutBlock.ShippingUnavailable => "The shipping service is unavailable.",
         CheckoutBlock.ShippingRateRequired => "A shipping rate must be selected.",
         CheckoutBlock.UnknownStorefront => "This storefront is not available.",
+        CheckoutBlock.InvalidIdempotencyKey => "The Idempotency-Key header is invalid.",
+        CheckoutBlock.CheckoutInProgress => "This cart is already being checked out.",
+        CheckoutBlock.CheckoutClosed => "This checkout is closed.",
+        CheckoutBlock.PaymentNotAuthorized => "The payment was not authorized.",
         _ => "The checkout was refused.",
     };
 

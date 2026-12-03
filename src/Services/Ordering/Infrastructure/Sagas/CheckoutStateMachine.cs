@@ -5,7 +5,8 @@ using ThreeCommerce.BuildingBlocks.Contracts.Payments;
 namespace ThreeCommerce.Ordering.Infrastructure.Sagas;
 
 /// <summary>
-/// Orchestrates checkout after the intent exists (ADR-0007). CartSubmitted starts it in
+/// Orchestrates checkout (ADR-0007). CartSubmitted starts it — since ADR-0074 in the same transaction that records the
+/// attempt and clears the cart, BEFORE the payment is authorized (its PaymentIntentId is then empty) — in
 /// AwaitingPayment and stamps the payment window's deadline (<see cref="CheckoutState.ExpiresAt"/>) on
 /// the saga row; the terminal transitions publish OrderConfirmed / OrderCancelled (consumed by the
 /// order-status updater, Notifications, and Fulfillment). Out-of-order webhooks are tolerated by the
@@ -25,6 +26,9 @@ public sealed class CheckoutStateMachine : MassTransitStateMachine<CheckoutState
     /// <summary>The reason every timed-out checkout is cancelled with (the timeout path's compensation).</summary>
     public const string TimedOutReason = "checkout timed out";
 
+    /// <summary>The reason a checkout whose payment Payments refused to authorize is cancelled with (ADR-0074).</summary>
+    public const string AuthorizationFailedReason = "payment not authorized";
+
     public State AwaitingPayment { get; private set; } = null!;
     public State Confirmed { get; private set; } = null!;
     public State Cancelled { get; private set; } = null!;
@@ -40,6 +44,12 @@ public sealed class CheckoutStateMachine : MassTransitStateMachine<CheckoutState
     /// </summary>
     public Event<CheckoutExpired> Expired { get; private set; } = null!;
 
+    /// <summary>
+    /// Payments refused to authorize the checkout's payment (ADR-0074). The saga now starts BEFORE the authorization, so
+    /// checkout ends it here rather than leaving it to the payment window. Discarded for a saga that already finished.
+    /// </summary>
+    public Event<CheckoutAuthorizationFailed> AuthorizationFailed { get; private set; } = null!;
+
     public CheckoutStateMachine()
     {
         InstanceState(x => x.CurrentState);
@@ -48,6 +58,11 @@ public sealed class CheckoutStateMachine : MassTransitStateMachine<CheckoutState
         Event(() => PaymentSucceeded, e => e.CorrelateById(c => c.Message.OrderId));
         Event(() => PaymentFailed, e => e.CorrelateById(c => c.Message.OrderId));
         Event(() => Expired, e =>
+        {
+            e.CorrelateById(c => c.Message.OrderId);
+            e.OnMissingInstance(m => m.Discard());
+        });
+        Event(() => AuthorizationFailed, e =>
         {
             e.CorrelateById(c => c.Message.OrderId);
             e.OnMissingInstance(m => m.Discard());
@@ -81,6 +96,10 @@ public sealed class CheckoutStateMachine : MassTransitStateMachine<CheckoutState
             When(Expired)
                 .Publish(c => new OrderCancelled(c.Saga.CorrelationId, TimedOutReason))
                 .TransitionTo(Cancelled)
+                .Finalize(),
+            When(AuthorizationFailed)
+                .Publish(c => new OrderCancelled(c.Saga.CorrelationId, AuthorizationFailedReason))
+                .TransitionTo(Cancelled)
                 .Finalize());
 
         SetCompletedWhenFinalized();
@@ -89,3 +108,6 @@ public sealed class CheckoutStateMachine : MassTransitStateMachine<CheckoutState
 
 /// <summary>The payment window of a checkout ran out (internal to Ordering; sent by the expiry sweep).</summary>
 public record CheckoutExpired(Guid OrderId);
+
+/// <summary>Payments refused to authorize this checkout's payment (internal to Ordering; published by checkout, ADR-0074).</summary>
+public record CheckoutAuthorizationFailed(Guid OrderId);

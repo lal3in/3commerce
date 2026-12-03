@@ -77,13 +77,23 @@ export async function driveCheckout(): Promise<CheckoutDrive> {
     // Ship to a destination the store serves (empty allowlist = worldwide).
     const country = store.shipToCountries[0] ?? "AU";
     const addr = ADDRESSES[country] ?? { city: "Capital", postcode: "1000" };
-    const checkout = await ctx.post(`${GATEWAY}/api/ordering/checkout`, {
-      data: {
-        email: `portal-check-${Date.now()}@example.test`,
-        storefrontId: store.id,
-        shippingAddress: { name: "Portal Check", line1: "42 Example Street", city: addr.city, postcode: addr.postcode, country },
-      },
-    });
+    // One Idempotency-Key for this checkout (ADR-0074): a 503 (Payments slow) is retried with the SAME key, which
+    // re-attaches to the recorded order instead of charging again.
+    const idempotencyKey = crypto.randomUUID();
+    const placeOrder = () =>
+      ctx.post(`${GATEWAY}/api/ordering/checkout`, {
+        headers: { "Idempotency-Key": idempotencyKey },
+        data: {
+          email: `portal-check-${Date.now()}@example.test`,
+          storefrontId: store.id,
+          shippingAddress: { name: "Portal Check", line1: "42 Example Street", city: addr.city, postcode: addr.postcode, country },
+        },
+      });
+    let checkout = await placeOrder();
+    for (let retry = 0; retry < 2 && checkout.status() === 503; retry++) {
+      await new Promise((r) => setTimeout(r, 2000));
+      checkout = await placeOrder();
+    }
     if (!checkout.ok()) {
       throw new Error(`checkout on storefront '${store.slug}' (ship to ${country}) → ${checkout.status()}: ${await checkout.text()}`);
     }

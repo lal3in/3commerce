@@ -44,6 +44,9 @@ public sealed class AuthorizePaymentConsumer(
         var existing = await db.Payments.SingleOrDefaultAsync(p => p.OrderId == msg.OrderId && p.Kind == PaymentKind.Order, context.CancellationToken);
         if (existing is not null)
         {
+            // A retried checkout re-attaching to its order (ADR-0074): ask the PSP again under the SAME idempotency key with
+            // EXACTLY the parameters of the first call — the PSP then returns that same intent instead of a second charge.
+            // Stripe refuses a reused key whose parameters differ, so SetupFutureUsage must be the first call's too.
             var existingIntent = await provider.AuthorizeAsync(
                 new PaymentRequest(
                     msg.OrderId,
@@ -53,7 +56,8 @@ public sealed class AuthorizePaymentConsumer(
                     methodKind,
                     account,
                     existing.ProviderCustomerId,
-                    existing.ProviderPaymentMethodId),
+                    existing.ProviderPaymentMethodId,
+                    SetupFutureUsage: existing.SavePaymentMethodRequested && existing.ProviderCustomerId is not null),
                 context.CancellationToken);
 
             // A retried checkout may carry a different paymentOption (the shopper switched wallet):

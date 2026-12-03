@@ -80,7 +80,28 @@ public class CheckoutAttempt
 
     public long GrossMinor { get; init; }
     public required string Currency { get; init; }
-    public required string PaymentIntentId { get; init; }
+    /// <summary>
+    /// The PSP intent this attempt is paid through. Empty from the moment the attempt is persisted until Payments answers
+    /// the authorization (ADR-0074: the attempt, its saga and the cart clear commit BEFORE any money can move), then set
+    /// by checkout — or by the shopper's retry, which re-attaches to the same intent.
+    /// </summary>
+    public string PaymentIntentId { get; set; } = string.Empty;
+
+    /// <summary>
+    /// The shopper's <c>Idempotency-Key</c> for this checkout (ADR-0074), or null when the client sent none. Unique per
+    /// <see cref="CartId"/>: a retry with the same key re-attaches to this attempt — same order id, same payment key, same
+    /// PSP intent — instead of starting a second checkout that would charge again.
+    /// </summary>
+    public string? IdempotencyKey { get; init; }
+
+    /// <summary>The cart this attempt checked out (the key's owner: a member's cart, or a guest's cookie cart). Null on rows written before ADR-0074.</summary>
+    public Guid? CartId { get; init; }
+
+    /// <summary>
+    /// The exact <c>AuthorizePayment</c> this attempt asks Payments for, as JSON (ADR-0074). A retry re-sends it verbatim,
+    /// so the PSP sees identical parameters under the same idempotency key. Null on rows written before ADR-0074.
+    /// </summary>
+    public string? AuthorizePaymentJson { get; init; }
     public string PaymentOption { get; init; } = "CreditCard";
     public string? PaymentInstrumentSummary { get; init; }
     public string PaymentProvider { get; init; } = "Stripe";

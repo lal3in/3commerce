@@ -79,7 +79,7 @@ export default async function CheckoutPage({
         <p className="mt-1 text-neutral-500">{t("taxNote")}</p>
       </div>
       <CouponBox code={enteredCoupon} status={couponStatus} promotionName={summary?.couponPromotionName ?? ""} />
-      <CheckoutForm cart={cart} profile={profile} addresses={addresses} paymentMethods={paymentMethods} taxRateBasisPoints={taxRateBasisPoints} taxInclusive={taxInclusive} shipToCountries={shipToCountries} discountBps={discountBps} subtotalMinor={subtotalMinor} promotionDiscountMinor={promotionDiscountMinor} appliedPromotions={appliedPromotions} freeShippingApplied={freeShippingApplied} promotionBasis={promotionBasis} appliedCouponCode={appliedCouponCode}
+      <CheckoutForm cart={cart} profile={profile} addresses={addresses} paymentMethods={paymentMethods} taxRateBasisPoints={taxRateBasisPoints} taxInclusive={taxInclusive} shipToCountries={shipToCountries} discountBps={discountBps} subtotalMinor={subtotalMinor} promotionDiscountMinor={promotionDiscountMinor} appliedPromotions={appliedPromotions} freeShippingApplied={freeShippingApplied} promotionBasis={promotionBasis} appliedCouponCode={appliedCouponCode} idempotencyKey={crypto.randomUUID()}
       renewals={renewals} flatShippingMinor={summary?.flatShippingMinor ?? null} />
     </div>
   );

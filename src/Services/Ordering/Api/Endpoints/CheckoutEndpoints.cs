@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using System.Security.Claims;
+using System.Text.Json;
 using MassTransit;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
@@ -10,6 +11,7 @@ using ThreeCommerce.BuildingBlocks.Contracts.Supply;
 using ThreeCommerce.BuildingBlocks.Contracts.Tax;
 using ThreeCommerce.Ordering.Domain;
 using ThreeCommerce.Ordering.Infrastructure;
+using ThreeCommerce.Ordering.Infrastructure.Sagas;
 
 namespace ThreeCommerce.Ordering.Api.Endpoints;
 
@@ -59,7 +61,15 @@ public static class CheckoutEndpoints
     /// Returns 201 once the payment intent exists — never blocks on the saga (api.md §3).
     /// Requests the intent synchronously via RequestClient; the saga owns the async remainder.
     /// Every refusal is problem+json with a numeric <c>checkoutBlock</c> (see <see cref="OrderingProblems"/>):
-    /// 400 for a cart/request the shopper must change, 409 on catalog price drift, 503 when Payments times out.
+    /// 400 for a cart/request the shopper must change, 409 on catalog price drift, a cart already being checked out or a
+    /// closed checkout, 402 when Payments refuses the authorization, 503 when Payments times out.
+    /// <para>
+    /// Idempotent (ADR-0074, audit money F23 / messaging F14): the attempt, its saga (<c>CartSubmitted</c>) and the cart
+    /// clear commit in ONE transaction BEFORE Payments is asked to authorize, under a per-cart lock — so money can only
+    /// ever move for a recorded checkout, and a double submit of one cart can never reach Payments twice. A request with
+    /// an <c>Idempotency-Key</c> the cart already used re-attaches to that checkout (same order id, same payment key,
+    /// same intent) and answers as the first one did.
+    /// </para>
     /// </summary>
     private static async Task<Results<Created<CheckoutResponse>, ProblemHttpResult>> Checkout(
         CheckoutRequest request,
@@ -72,6 +82,8 @@ public static class CheckoutEndpoints
         PromotionRedemptionService redemptions,
         TimeProvider time,
         IConfiguration config,
+        IServiceScopeFactory scopes,
+        ILoggerFactory loggers,
         CancellationToken ct)
     {
         // Buyer identity (ADR-0063 P3) is pure request shape, so it is checked before anything is loaded: the
@@ -89,9 +101,31 @@ public static class CheckoutEndpoints
             return BuyerIdentityRefused(ex);
         }
 
+        // The shopper's Idempotency-Key (ADR-0074): one key = one checkout of this cart. Optional — a client without one
+        // still gets the cart lock below (a double submit never charges twice), just no re-attach on retry.
+        var checkoutKey = CheckoutIdempotency.Normalize(http.Request.Headers[CheckoutIdempotency.HeaderName].FirstOrDefault(), out var keyError);
+        if (keyError is not null)
+        {
+            return OrderingProblems.CheckoutRefused(CheckoutBlock.InvalidIdempotencyKey, keyError);
+        }
+
+        var logger = loggers.CreateLogger("ThreeCommerce.Ordering.Checkout");
         var userId = CartEndpoints.UserId(http.User);
         var cartKey = CartEndpoints.EnsureCartKey(http);
+
+        // ONE checkout of a cart at a time (ADR-0074): everything from reading the cart to committing the attempt runs
+        // under a per-cart lock, so a concurrent second submit reads the cart only after the first has cleared it — and
+        // then either finds the first one's key (re-attach) or an empty cart. Released before Payments is called.
+        await using var cartLock = await CheckoutCartLock.AcquireAsync(db, CheckoutCartLock.OwnerOf(userId, cartKey), ct);
         var cart = await carts.GetOrCreateAsync(userId, cartKey, ct);
+
+        // A key this cart already used: the shopper is retrying (a timeout, a lost response, a double click). Answer from
+        // THAT checkout — never price, reserve or authorize a second one.
+        if (checkoutKey is not null && await FindKeyedAttemptAsync(db, cart.Id, checkoutKey, ct) is { } keyed)
+        {
+            await cartLock.ReleaseAsync();
+            return await ReattachAsync(keyed, http, db, authorize, scopes, time, logger, ct);
+        }
 
         if (cart.Items.Count == 0)
         {
@@ -459,7 +493,8 @@ public static class CheckoutEndpoints
         var paymentInstrumentSummary = PaymentInstrumentSummary(paymentOption, request.PaymentInstrumentSummary);
 
         var orderId = Guid.CreateVersion7();
-        var idempotencyKey = orderId.ToString();
+        // The PSP idempotency key is the order id, so a re-attached retry re-sends the SAME key (ADR-0074).
+        var paymentKey = orderId.ToString();
 
         // tenantId + storefrontId were resolved up front (they gate the offer price + shipping); the
         // storefront rides the AuthorizePayment request → Payment so the sale posts to the store's accounts.
@@ -495,8 +530,9 @@ public static class CheckoutEndpoints
         // amount is fixed by this request, so the redemption has to be locked in now: reserving at
         // confirmation instead would let two shoppers both be charged a "last one" price and only one be
         // honoured. It is deliberately placed AFTER every remaining 400 guard above (the recurring-line
-        // gates), so a rejected checkout can never strand a hold; the authorize-failure path below
-        // releases it, and the saga releases it on cancellation / payment failure / checkout expiry.
+        // gates), so a rejected checkout can never strand a hold; a lost race for the cart releases it, and
+        // once the attempt is recorded the saga releases it on cancellation / payment failure / checkout expiry
+        // (an authorization Payments refuses cancels through the saga too, ADR-0074).
         // Only a coupon that actually WON *and was worth something* is reserved. Two ways to be worth
         // nothing: out-competed by a better promotion (never in the winning set at all), or a winner whose
         // reward is 0 here — a free-shipping code on a cart that pays no shipping, which wins its
@@ -518,26 +554,10 @@ public static class CheckoutEndpoints
             couponReserved = true;
         }
 
-        AuthorizePaymentResult intent;
-        try
-        {
-            var response = await authorize.GetResponse<AuthorizePaymentResult>(
-                new AuthorizePayment(orderId, netMinor, currency, idempotencyKey, userId, request.SavedPaymentMethodId, request.SavePaymentMethod, request.ShippingAddress.Country, paymentOption, storefrontId, taxMinor, shippingMinor, TenantId: tenantId,
-                    OssTax: ossTax.Count == 0 ? null : ossTax.Select(s => new OssTaxDestination(s.Country, s.TaxMinor)).ToArray()), ct);
-            intent = response.Message;
-        }
-        catch (RequestTimeoutException)
-        {
-            // No saga will ever start for this order, so nothing else would give the hold back.
-            if (couponReserved)
-            {
-                await redemptions.ReleaseAsync(orderId, now, ct);
-            }
-
-            // 503, not 400: the shopper's request was fine — Payments did not answer in time. Nothing was
-            // booked (no attempt row, the coupon hold released above), so the client may simply retry.
-            return OrderingProblems.CheckoutRefused(CheckoutBlock.PaymentUnavailable, "Payment service unavailable; please retry.");
-        }
+        // The exact authorization this checkout asks for — stored on the attempt so a retry re-sends it verbatim (the PSP
+        // sees identical parameters under the same idempotency key, ADR-0074).
+        var authorizeMessage = new AuthorizePayment(orderId, netMinor, currency, paymentKey, userId, request.SavedPaymentMethodId, request.SavePaymentMethod, request.ShippingAddress.Country, paymentOption, storefrontId, taxMinor, shippingMinor, TenantId: tenantId,
+            OssTax: ossTax.Count == 0 ? null : ossTax.Select(s => new OssTaxDestination(s.Country, s.TaxMinor)).ToArray());
 
         // Each line's supply is the lineOffers entry resolved up front (ResolveLineOffer — the offer that also
         // set its price, drawn from the sell gate's set): the OfferCopy read model is fed by Catalog's
@@ -581,9 +601,13 @@ public static class CheckoutEndpoints
             TaxInclusive = tax.TaxInclusive,
             TaxJurisdiction = storefrontCopy.TaxJurisdiction,
             TaxDestinationCountry = taxDestination,
-            GrossMinor = intent.GrossMinor,
+            // Payments charges exactly NetMinor of the authorization (it never adds tax of its own).
+            GrossMinor = netMinor,
             Currency = currency,
-            PaymentIntentId = intent.PaymentIntentId,
+            // PaymentIntentId stays empty until Payments answers (ADR-0074).
+            IdempotencyKey = checkoutKey,
+            CartId = cart.Id,
+            AuthorizePaymentJson = JsonSerializer.Serialize(authorizeMessage),
             PaymentOption = paymentOption,
             PaymentInstrumentSummary = paymentInstrumentSummary,
             PaymentProvider = "Stripe",
@@ -649,15 +673,220 @@ public static class CheckoutEndpoints
         };
         db.CheckoutAttempts.Add(attempt);
 
-        // Start the saga; clearing the cart and publishing commit in one transaction (outbox).
-        await publisher.Publish(new CartSubmitted(orderId, intent.PaymentIntentId, intent.GrossMinor, currency, attempt.Email), ct);
+        // Record the checkout BEFORE any money can move (ADR-0074, audit F23/F14): the attempt, the saga's start (outbox)
+        // and the cart clear commit in ONE transaction, and only then is Payments asked to authorize. A saved card is
+        // charged the moment Payments asks the PSP, so whatever happens next — a timeout, a crash, a lost response — the
+        // charge always lands on a recorded order whose saga confirms it, or cancels it when the payment window runs out.
+        // The intent id is not known yet (CartSubmitted's PaymentIntentId is empty); checkout fills it in below.
+        await publisher.Publish(new CartSubmitted(orderId, string.Empty, netMinor, currency, attempt.Email), ct);
         db.CartItems.RemoveRange(cart.Items);
-        await db.SaveChangesAsync(ct);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException ex) when (CheckoutCartLock.IsCartTakenConflict(ex))
+        {
+            // The lock makes this a backstop: the cart's lines were deleted under us (another checkout, or the shopper
+            // emptying the cart) or this key was just used. Nothing of THIS request committed, so nothing can be charged.
+            db.ChangeTracker.Clear();
+            if (couponReserved)
+            {
+                await redemptions.ReleaseAsync(orderId, now, ct);
+            }
 
-        return TypedResults.Created($"/orders/{orderId}", new CheckoutResponse(
-            orderId, intent.ClientSecret, subtotal, discountMinor, shippingMinor, taxMinor, intent.GrossMinor, currency, null,
-            promotionOutcome.FreeShippingApplied, promotionOutcome.AppliedPromotionIds,
-            couponReserved ? couponPromotion?.Code : null));
+            await cartLock.ReleaseAsync();
+            if (checkoutKey is not null && await FindKeyedAttemptAsync(db, cart.Id, checkoutKey, ct) is { } winner)
+            {
+                return await ReattachAsync(winner, http, db, authorize, scopes, time, logger, ct);
+            }
+
+            return OrderingProblems.CheckoutRefused(CheckoutBlock.CheckoutInProgress, CheckoutInProgressDetail);
+        }
+
+        await cartLock.ReleaseAsync();
+        return await AuthorizeAttemptAsync(attempt, authorizeMessage, replayed: false, http, db, authorize, scopes, time, logger, ct);
+    }
+
+    private const string CheckoutInProgressDetail =
+        "This cart was just checked out by another request. Check your orders before checking out again.";
+
+    /// <summary>The checkout this cart already started with <paramref name="key"/>, if any (ADR-0074).</summary>
+    private static Task<CheckoutAttempt?> FindKeyedAttemptAsync(OrderingDbContext db, Guid cartId, string key, CancellationToken ct) =>
+        db.CheckoutAttempts.SingleOrDefaultAsync(a => a.CartId == cartId && a.IdempotencyKey == key, ct);
+
+    /// <summary>
+    /// A retry with a key the cart already used (ADR-0074): re-send the attempt's stored authorization while it awaits
+    /// payment (Payments finds its Payment by order id and re-uses the intent — never a second charge), answer a placed
+    /// order with its own result again, and refuse a cancelled or stale one as closed (the key is spent).
+    /// </summary>
+    private static async Task<Results<Created<CheckoutResponse>, ProblemHttpResult>> ReattachAsync(
+        CheckoutAttempt attempt,
+        HttpContext http,
+        OrderingDbContext db,
+        IRequestClient<AuthorizePayment> authorize,
+        IServiceScopeFactory scopes,
+        TimeProvider time,
+        ILogger logger,
+        CancellationToken ct)
+    {
+        var decision = CheckoutIdempotency.Decide(attempt, time.GetUtcNow());
+        logger.LogInformation(
+            "Checkout retry with a used Idempotency-Key re-attaches to order {OrderId} ({AttemptStatus}): {Decision}",
+            attempt.Id, attempt.Status, decision);
+        switch (decision)
+        {
+            case CheckoutReattach.Replay:
+                http.Response.Headers[IdempotentReplayedHeader] = "true";
+                return TypedResults.Created($"/orders/{attempt.Id}", ResponseFor(attempt, clientSecret: null));
+            case CheckoutReattach.Authorize when attempt.AuthorizePaymentJson is not null:
+                var message = JsonSerializer.Deserialize<AuthorizePayment>(attempt.AuthorizePaymentJson)!;
+                return await AuthorizeAttemptAsync(attempt, message, replayed: true, http, db, authorize, scopes, time, logger, ct);
+            default:
+                return OrderingProblems.CheckoutRefused(
+                    CheckoutBlock.CheckoutClosed,
+                    "This checkout is closed — it was cancelled or has expired. Review your cart and check out again.",
+                    new Dictionary<string, object?> { ["orderId"] = attempt.Id, ["attemptStatus"] = (int)attempt.Status });
+        }
+    }
+
+    /// <summary>The response header a re-attached checkout carries (the body is the first answer's, ADR-0074).</summary>
+    public const string IdempotentReplayedHeader = "Idempotent-Replayed";
+
+    /// <summary>
+    /// Asks Payments to authorize a RECORDED attempt (ADR-0074) and answers the shopper. Payments is idempotent on the order
+    /// id (its Payment row, and the PSP key = the order id), so this is safe to run again for the same attempt — which is
+    /// exactly what a retry does.
+    /// </summary>
+    private static async Task<Results<Created<CheckoutResponse>, ProblemHttpResult>> AuthorizeAttemptAsync(
+        CheckoutAttempt attempt,
+        AuthorizePayment message,
+        bool replayed,
+        HttpContext http,
+        OrderingDbContext db,
+        IRequestClient<AuthorizePayment> authorize,
+        IServiceScopeFactory scopes,
+        TimeProvider time,
+        ILogger logger,
+        CancellationToken ct)
+    {
+        AuthorizePaymentResult intent;
+        try
+        {
+            intent = (await authorize.GetResponse<AuthorizePaymentResult>(message, ct)).Message;
+        }
+        catch (RequestTimeoutException)
+        {
+            // NOT "nothing was booked": the attempt, its saga and the cart clear are committed, and Payments may have charged
+            // (a saved card is charged as Payments asks the PSP) or may still. Retrying with the SAME key re-attaches to this
+            // order; without a key the order is still placed if the payment goes through. The coupon hold stays with the
+            // order — the saga releases it if the checkout is cancelled.
+            logger.LogWarning("Checkout {OrderId}: Payments did not answer the authorization in time; the client may retry with its Idempotency-Key", attempt.Id);
+            http.Response.Headers.RetryAfter = "2";
+            return OrderingProblems.CheckoutRefused(
+                CheckoutBlock.PaymentUnavailable,
+                attempt.IdempotencyKey is not null
+                    ? "Payment is taking longer than expected. Your order may already be placed — submit again to continue; you will not be charged twice."
+                    : "Payment is taking longer than expected. Your order may already be placed — check your orders before checking out again.",
+                new Dictionary<string, object?> { ["orderId"] = attempt.Id, ["retryable"] = attempt.IdempotencyKey is not null });
+        }
+        catch (RequestFaultException ex)
+        {
+            // Payments refused the authorization (a declined saved card, no settling account, …). End this checkout now —
+            // cancel it through its saga, give the coupon hold and the cart back — so the shopper can try again with a new
+            // key. (Should a PSP ever have charged despite the fault, that payment belongs to a cancelled order: the
+            // orphan-payment refund of audit WP A6 covers it.)
+            logger.LogWarning(
+                "Checkout {OrderId}: Payments refused the authorization ({Fault}); cancelling the checkout and restoring the cart",
+                attempt.Id, ex.Fault?.Exceptions.FirstOrDefault()?.ExceptionType ?? ex.Message);
+            await CancelUnauthorizedAttemptAsync(attempt.Id, scopes, time, ct);
+            return OrderingProblems.CheckoutRefused(
+                CheckoutBlock.PaymentNotAuthorized,
+                "The payment could not be authorized. Your cart is unchanged — check out again, perhaps with another payment method.",
+                new Dictionary<string, object?> { ["orderId"] = attempt.Id });
+        }
+
+        if (attempt.PaymentIntentId != intent.PaymentIntentId)
+        {
+            // Fill in the intent where it is still missing — the attempt, and the order should the payment already have
+            // confirmed it (a fast webhook can beat this response). A column fill-in, so no row version is involved.
+            await db.CheckoutAttempts
+                .Where(a => a.Id == attempt.Id && a.PaymentIntentId == string.Empty)
+                .ExecuteUpdateAsync(u => u.SetProperty(a => a.PaymentIntentId, intent.PaymentIntentId), ct);
+            await db.Orders
+                .Where(o => o.Id == attempt.Id && (o.PaymentIntentId == null || o.PaymentIntentId == string.Empty))
+                .ExecuteUpdateAsync(u => u.SetProperty(o => o.PaymentIntentId, intent.PaymentIntentId), ct);
+            attempt.PaymentIntentId = intent.PaymentIntentId;
+        }
+
+        if (replayed)
+        {
+            http.Response.Headers[IdempotentReplayedHeader] = "true";
+        }
+
+        return TypedResults.Created($"/orders/{attempt.Id}", ResponseFor(attempt, intent.ClientSecret));
+    }
+
+    /// <summary>The 201 body of a checkout, from its attempt — the same for the first answer and every re-attached one.</summary>
+    private static CheckoutResponse ResponseFor(CheckoutAttempt attempt, string? clientSecret) => new(
+        attempt.Id, clientSecret, attempt.NetMinor, attempt.DiscountMinor, attempt.ShippingMinor, attempt.TaxMinor,
+        attempt.GrossMinor, attempt.Currency, null, attempt.FreeShippingApplied,
+        string.IsNullOrEmpty(attempt.AppliedPromotionIds)
+            ? []
+            : attempt.AppliedPromotionIds.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(Guid.Parse).ToList(),
+        attempt.CouponCode);
+
+    /// <summary>
+    /// Ends a checkout Payments refused to authorize (ADR-0074), in its own scope (a fresh outbox): the attempt is
+    /// cancelled, its saga told (→ <c>OrderCancelled</c>), the coupon hold released and — when the cart is still empty —
+    /// the attempt's lines put back in the cart. A no-op for an attempt the saga already moved on.
+    /// </summary>
+    private static async Task CancelUnauthorizedAttemptAsync(Guid attemptId, IServiceScopeFactory scopes, TimeProvider time, CancellationToken ct)
+    {
+        using var scope = scopes.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<OrderingDbContext>();
+        var publisher = scope.ServiceProvider.GetRequiredService<IPublishEndpoint>();
+        var redemptions = scope.ServiceProvider.GetRequiredService<PromotionRedemptionService>();
+        var now = time.GetUtcNow();
+
+        var attempt = await db.CheckoutAttempts.Include(a => a.Lines).SingleOrDefaultAsync(a => a.Id == attemptId, ct);
+        if (attempt is null || attempt.Status != CheckoutAttemptStatus.AwaitingPayment)
+        {
+            return;
+        }
+
+        attempt.Status = CheckoutAttemptStatus.Cancelled;
+        if (attempt.CartId is { } cartId
+            && await db.Carts.Include(c => c.Items).SingleOrDefaultAsync(c => c.Id == cartId, ct) is { Items.Count: 0 } cart)
+        {
+            var productIds = attempt.Lines.Select(l => l.ProductId).Distinct().ToList();
+            var products = await db.ProductCopies.AsNoTracking()
+                .Where(p => productIds.Contains(p.ProductId))
+                .ToDictionaryAsync(p => p.ProductId, ct);
+            foreach (var line in attempt.Lines)
+            {
+                var product = products.GetValueOrDefault(line.ProductId);
+                db.CartItems.Add(new CartItem
+                {
+                    Id = Guid.CreateVersion7(),
+                    CartId = cart.Id,
+                    ProductId = line.ProductId,
+                    VariantId = line.VariantId,
+                    VariantSku = line.VariantSku,
+                    Slug = product?.Slug ?? string.Empty,
+                    Title = line.Title,
+                    ImageUrl = product?.ImageUrl,
+                    UnitPriceMinor = line.UnitPriceMinor,
+                    Currency = attempt.Currency,
+                    Quantity = line.Quantity,
+                });
+            }
+
+            cart.UpdatedAt = now;
+        }
+
+        await publisher.Publish(new CheckoutAuthorizationFailed(attempt.Id), ct);
+        await db.SaveChangesAsync(ct);
+        await redemptions.ReleaseAsync(attempt.Id, now, ct);
     }
 
     // Every refusal above answers as RFC 9457 problem+json via OrderingProblems (api.md §4): `detail` is the
