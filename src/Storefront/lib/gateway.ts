@@ -394,7 +394,8 @@ export type CartSummaryDto = {
 };
 
 // Mirrors Ordering's CheckoutBlock (ADR-0059). Wire values — never renumbered. GET /cart/summary only ever
-// reports 0–2; every POST /checkout refusal is problem+json carrying one of these as `checkoutBlock`.
+// reports 0–2 in its body (a store it refuses — 4 / 11 / 21 — is a problem+json, read as "no summary");
+// every POST /checkout refusal is problem+json carrying one of these as `checkoutBlock`.
 export const CheckoutBlock = {
   None: 0,
   CurrencyMismatch: 1,
@@ -417,6 +418,7 @@ export const CheckoutBlock = {
   ShippingQuoteCurrencyMismatch: 18, // ADR-0071: the selected rate is in another currency — refused, never converted
   ShippingUnavailable: 19, // 503 — Fulfillment did not resolve the quote; retry
   ShippingRateRequired: 20, // ADR-0071: no rate selected and the currency has no flat fallback
+  UnknownStorefront: 21, // ADR-0072: not a storefront of this tenant (unknown, foreign, or no currency)
 } as const;
 export type CheckoutBlock = (typeof CheckoutBlock)[keyof typeof CheckoutBlock];
 

@@ -91,8 +91,15 @@ public static class CartEndpoints
     /// reserved here: a preview must not consume an allowance, so the returned CouponStatus is advisory
     /// and checkout's atomic reservation remains the authority on the usage limits.
     /// </para>
+    /// <para>
+    /// The storefront is admitted by checkout's own rule (<see cref="StorefrontContext"/>, ADR-0072): the gateway's
+    /// real store header wins over <paramref name="storefrontId"/>, which is only a hint, and the store must be a live
+    /// storefront of this tenant. A non-empty cart for no, an unknown, a foreign or a closed store is the same 400
+    /// problem+json checkout returns (<c>checkoutBlock</c> 4 / 21 / 11) — never priced with another store's offers
+    /// or discount, nor with no tax at all.
+    /// </para>
     /// </summary>
-    private static async Task<Ok<CartSummaryResponse>> GetSummary(
+    private static async Task<Results<Ok<CartSummaryResponse>, ProblemHttpResult>> GetSummary(
         Guid? storefrontId, string? couponCode, long? shippingMinor, string? shipToCountry,
         HttpContext http, CartService carts, OrderingDbContext db,
         PromotionRedemptionService redemptions, TimeProvider time, IConfiguration config, CancellationToken ct)
@@ -105,15 +112,19 @@ public static class CartEndpoints
             return TypedResults.Ok(new CartSummaryResponse(0, 0, 0, 0, false, [], currency));
         }
 
-        // Same resolution order as checkout: tenant/storefront from the body-or-header, then the read copies.
-        var tenantId = HeaderGuid(http, "X-3C-Tenant-Id") ?? Guid.Parse("00000000-0000-0000-0000-000000000001");
-        var storeId = storefrontId ?? HeaderGuid(http, "X-3C-Storefront-Id") ?? tenantId;
-        var now = time.GetUtcNow();
+        // The SAME storefront admission as checkout (ADR-0072): gateway header first, the query id only as a hint,
+        // and the store must be a live storefront of this tenant — its projected config (currency gate, ADR-0059,
+        // and the storefront-wide discount below) is then never missing.
+        var storefront = await StorefrontContext.ResolveAsync(http, storefrontId, db, config, ct);
+        if (!storefront.Admitted)
+        {
+            return OrderingProblems.CheckoutRefused(storefront.Refusal, storefront.Message!);
+        }
 
-        // The storefront's projected config — its currency gates the cart (ADR-0059) and its discount is
-        // applied below. Same copy, same rule, same wording as checkout.
-        var storefrontCopy = await db.StorefrontTaxCopies.AsNoTracking()
-            .FirstOrDefaultAsync(t => t.StorefrontId == storeId, ct);
+        var tenantId = storefront.TenantId;
+        var storefrontCopy = storefront.Storefront!;
+        var storeId = storefrontCopy.StorefrontId;
+        var now = time.GetUtcNow();
 
         // A cart in another currency than this store's is NOT priced as if it were valid: checkout refuses it
         // (400), so promotions, the storefront-wide discount and renewals are meaningless here. Report the
@@ -124,7 +135,7 @@ public static class CartEndpoints
             return TypedResults.Ok(new CartSummaryResponse(
                 unpriced, 0, 0, unpriced, false, [], currency,
                 CheckoutBlock: CheckoutBlock.CurrencyMismatch,
-                CheckoutBlockedReason: CheckoutGate.CurrencyMismatchMessage(wrongCurrency, storefrontCopy!.Currency),
+                CheckoutBlockedReason: CheckoutGate.CurrencyMismatchMessage(wrongCurrency, storefrontCopy.Currency),
                 StorefrontCurrency: storefrontCopy.Currency));
         }
 
@@ -214,7 +225,7 @@ public static class CartEndpoints
             couponEvaluation.IsApplied ? enteredCode : null);
         var outcome = preview.Outcome;
 
-        var discountBps = storefrontCopy?.DiscountBasisPoints ?? 0;
+        var discountBps = storefrontCopy.DiscountBasisPoints;
         var storefrontDiscountMinor = discountBps > 0
             ? (long)Math.Round(subtotalMinor * discountBps / 10000.0, MidpointRounding.AwayFromZero)
             : 0L;
@@ -266,12 +277,9 @@ public static class CartEndpoints
             couponEvaluation.Status, enteredCode, couponEvaluation.Name, preview.Basis, renewals,
             unavailableLine is null ? CheckoutBlock.None : CheckoutBlock.SupplyUnavailable,
             unavailableLine is null ? null : CheckoutGate.SupplyUnavailableMessage(unavailableLine.Title),
-            storefrontCopy?.Currency,
+            storefrontCopy.Currency,
             CheckoutEndpoints.FlatShippingMinorFor(currency, config)));
     }
-
-    private static Guid? HeaderGuid(HttpContext http, string name) =>
-        Guid.TryParse(http.Request.Headers[name].FirstOrDefault(), out var id) ? id : null;
 
     private static async Task<Results<Ok<CartResponse>, ProblemHttpResult>> AddItem(
         AddItemRequest request, HttpContext http, CartService carts, OrderingDbContext db, CancellationToken ct)

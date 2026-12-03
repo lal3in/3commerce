@@ -280,11 +280,11 @@ public interface ITaxStrategy
 public sealed class StorefrontRateTaxStrategy(int rateBasisPoints, bool taxInclusive) : ITaxStrategy
 {
     /// <summary>
-    /// The strategy for THIS storefront's projected config (ADR-0055: by storefront, never by currency). No projected
-    /// copy = the historical no-tax fallback (0 %, exclusive).
+    /// The strategy for THIS storefront's projected config (ADR-0055: by storefront, never by currency). There is no
+    /// "no copy" fallback (ADR-0072): checkout refuses a storefront without one instead of charging 0 %.
     /// </summary>
-    public static StorefrontRateTaxStrategy For(StorefrontTaxCopy? storefront) =>
-        new(storefront?.TaxRateBasisPoints ?? 0, storefront?.TaxInclusive == true);
+    public static StorefrontRateTaxStrategy For(StorefrontTaxCopy storefront) =>
+        new(storefront.TaxRateBasisPoints, storefront.TaxInclusive);
 
     public int RateBasisPoints => rateBasisPoints;
 

@@ -1,5 +1,8 @@
 using System.Security.Cryptography;
 using MassTransit;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -152,7 +155,7 @@ public sealed class Phase3Fixture : IAsyncLifetime
     /// <summary>
     /// Records a shipping quote in Fulfillment's own table — what <c>POST /shipping/quote</c> writes — with a chosen
     /// amount, currency, destination and expiry, and returns its id for checkout's <c>selectedShippingQuoteId</c>.
-    /// The default storefront is the tenant id: what checkout resolves for a request with no store header.
+    /// The default storefront is <see cref="DefaultStorefrontId"/>: what a request with no store header is attributed to.
     /// </summary>
     public async Task<Guid> SeedShippingQuoteAsync(
         long amountMinor, string currency = "EUR", Guid? storefrontId = null, string country = "DE", string postcode = "10115",
@@ -161,7 +164,7 @@ public sealed class Phase3Fixture : IAsyncLifetime
         var tenantId = new Guid("00000000-0000-0000-0000-000000000001");
         var now = DateTimeOffset.UtcNow;
         var quote = ThreeCommerce.Fulfillment.Domain.Carriers.ShippingQuote.From(
-            tenantId, storefrontId ?? tenantId,
+            tenantId, storefrontId ?? DefaultStorefrontId,
             new ThreeCommerce.Fulfillment.Domain.Carriers.CarrierRate(
                 ThreeCommerce.Fulfillment.Domain.CarrierCode.Fake, "standard", "Fake Standard", amountMinor, currency, 4),
             new ThreeCommerce.Fulfillment.Domain.Carriers.ShipAddress("B", "1 St", "Berlin", postcode, country),
@@ -201,10 +204,90 @@ public sealed class Phase3Fixture : IAsyncLifetime
 
         Ordering = CreateFactory<ThreeCommerce.Ordering.Api.IApiMarker, OrderingDbContext>("ordering_db");
         Payments = CreateFactory<ThreeCommerce.Payments.Api.IApiMarker, PaymentsDbContext>("payments_db");
+        await SeedDefaultStorefrontAsync();
         _refundAdminUserId = await PdpTestSupport.SeedStaffUserAsync(Identity, "admin", platformAdmin: true);
 
         _publishBus = Bus.Factory.CreateUsingRabbitMq(cfg => cfg.Host(new Uri(RabbitMqUri)));
         await _publishBus.StartAsync();
+    }
+
+    /// <summary>
+    /// The store a test's request is attributed to when it names none (ADR-0072): a REAL, live storefront of the default
+    /// tenant (EUR, 0 %, exclusive, ships worldwide), seeded into Ordering's StorefrontTaxCopy projection at start-up.
+    /// Its id is the tenant id the suites always used as their "default storefront" (quotes, ledger accounts), so only
+    /// its copy is new: checkout no longer sells for a store it has no copy of. <see cref="GatewayStandIn"/> stamps it.
+    /// </summary>
+    public static readonly Guid DefaultStorefrontId = new("00000000-0000-0000-0000-000000000001");
+
+    /// <summary>The default tenant every in-process request belongs to (the gateway's DefaultTenantId).</summary>
+    public static readonly Guid DefaultTenantId = new("00000000-0000-0000-0000-000000000001");
+
+    private async Task SeedDefaultStorefrontAsync()
+    {
+        using var scope = Ordering.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<OrderingDbContext>();
+        if (await db.StorefrontTaxCopies.AnyAsync(c => c.StorefrontId == DefaultStorefrontId))
+        {
+            return;
+        }
+
+        db.StorefrontTaxCopies.Add(new StorefrontTaxCopy
+        {
+            StorefrontId = DefaultStorefrontId,
+            TenantId = DefaultTenantId,
+            Currency = "EUR",
+            TaxRateBasisPoints = 0,
+            TaxInclusive = false,
+            IsLive = true,
+        });
+        await db.SaveChangesAsync();
+    }
+
+    /// <summary>
+    /// Seeds a storefront into Ordering's StorefrontTaxCopy projection (stands in for Catalog's StorefrontConfigChanged)
+    /// and returns its id — checkout only sells for a projected, live storefront of the request's tenant (ADR-0072).
+    /// </summary>
+    public async Task<Guid> SeedStorefrontAsync(
+        string currency = "EUR", int taxRateBasisPoints = 0, bool taxInclusive = false, bool isLive = true, Guid? tenantId = null,
+        int discountBasisPoints = 0)
+    {
+        var storefrontId = Guid.CreateVersion7();
+        using var scope = Ordering.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<OrderingDbContext>();
+        db.StorefrontTaxCopies.Add(new StorefrontTaxCopy
+        {
+            StorefrontId = storefrontId,
+            TenantId = tenantId ?? DefaultTenantId,
+            Currency = currency,
+            TaxRateBasisPoints = taxRateBasisPoints,
+            TaxInclusive = taxInclusive,
+            IsLive = isLive,
+            DiscountBasisPoints = discountBasisPoints,
+        });
+        await db.SaveChangesAsync();
+        return storefrontId;
+    }
+
+    /// <summary>
+    /// Stands in for the gateway's DomainResolutionMiddleware in front of the in-process Ordering host: a request with
+    /// no <c>X-3C-Storefront-Id</c> gets <see cref="DefaultStorefrontId"/> — as a host mapped to a real store would in
+    /// production. A test that sets the header (a real store, another tenant's, or the synthetic default) keeps it.
+    /// </summary>
+    private sealed class GatewayStandIn : IStartupFilter
+    {
+        public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) => app =>
+        {
+            app.Use((context, nextMiddleware) =>
+            {
+                if (!context.Request.Headers.ContainsKey("X-3C-Storefront-Id"))
+                {
+                    context.Request.Headers["X-3C-Storefront-Id"] = DefaultStorefrontId.ToString();
+                }
+
+                return nextMiddleware(context);
+            });
+            next(app);
+        };
     }
 
     /// <summary>Publishes straight to the broker (no outbox), standing in for another service.</summary>
@@ -494,6 +577,11 @@ public sealed class Phase3Fixture : IAsyncLifetime
             // Host start waits for the bus, so a disposed factory can't leave a zombie consumer on the
             // shared broker (TestBusHosting).
             builder.ConfigureServices(services => services.AddTestBusHosting(tracked));
+            if (typeof(TMarker) == typeof(ThreeCommerce.Ordering.Api.IApiMarker))
+            {
+                builder.ConfigureServices(services => services.AddTransient<IStartupFilter, GatewayStandIn>());
+            }
+
             // Refund endpoints ask the PDP — the in-process Identity host (refund_permission_enforcement).
             PdpTestSupport.RoutePdpTo(builder, () => Identity);
         });

@@ -356,8 +356,6 @@ public class EuOssTaxStrategyTests
         {
             Assert.Equal(home, Assert.IsType<EuOssTaxStrategy>(strategy).HomeMemberState);
         }
-
-        Assert.IsType<StorefrontRateTaxStrategy>(TaxStrategySelector.For(null, OverThreshold, Now));
     }
 
     [Fact]
@@ -368,7 +366,6 @@ public class EuOssTaxStrategyTests
         Assert.False(TaxStrategySelector.NeedsDistanceSalesTurnover(Copy("DE", 1_900, true), "US"));
         Assert.False(TaxStrategySelector.NeedsDistanceSalesTurnover(Copy("AU", 1_000, true), "FR"));
         Assert.False(TaxStrategySelector.NeedsDistanceSalesTurnover(Copy("", 1_000, true), "FR"));
-        Assert.False(TaxStrategySelector.NeedsDistanceSalesTurnover(null, "FR"));
     }
 
     [Fact]

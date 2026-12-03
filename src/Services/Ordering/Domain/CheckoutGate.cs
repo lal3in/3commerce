@@ -74,6 +74,13 @@ public enum CheckoutBlock
 
     /// <summary>The cart ships, no shipping rate was selected, and its currency has no flat fallback (ADR-0071).</summary>
     ShippingRateRequired = 20,
+
+    /// <summary>
+    /// The storefront named for this checkout is not one of this tenant's projected storefronts (ADR-0072): an unknown
+    /// id, another tenant's store, or a store with no currency. One answer for all three, so an id never reveals
+    /// whether it exists elsewhere — and never the old silent 0 % tax.
+    /// </summary>
+    UnknownStorefront = 21,
 }
 
 /// <summary>
@@ -103,24 +110,59 @@ public enum CartRefusal
 
 /// <summary>
 /// The storefront-level checkout gates, kept pure so checkout and the cart preview share one wording and
-/// one rule (ADR-0059).
+/// one rule (ADR-0059, ADR-0072).
 /// </summary>
 public static class CheckoutGate
 {
     /// <summary>
-    /// The currency of the first cart line that the storefront does not sell in, or null when every line is
-    /// in the storefront's currency. A storefront with no projected copy (the tenant-default context, see
-    /// ADR-0055) has no known currency and is not gated — the same fallback the tax resolution keeps.
+    /// WHICH storefront a checkout (or its cart preview) is for (ADR-0072, ADR-0023: browsers never supply storefront
+    /// context). The gateway's <c>X-3C-Storefront-Id</c> wins whenever it names a real store; the client's id is only a
+    /// HINT, used when the gateway resolved none — its synthetic default (<paramref name="syntheticDefaultId"/>, stamped
+    /// for any host without a mapped store, e.g. every path-based demo store) counts as none. A hint that disagrees
+    /// with a real header is ignored, never trusted. Null = no store context at all (<see cref="CheckoutBlock.StorefrontRequired"/>).
+    /// Whatever id this picks must still pass <see cref="StorefrontRefusal"/>.
     /// </summary>
-    public static string? MismatchedCurrency(IEnumerable<string> cartCurrencies, StorefrontTaxCopy? storefront)
+    public static Guid? ChooseStorefrontId(Guid? gatewayStorefrontId, Guid? clientStorefrontId, Guid syntheticDefaultId)
     {
-        if (storefront is null || string.IsNullOrWhiteSpace(storefront.Currency))
+        var gateway = gatewayStorefrontId == syntheticDefaultId ? null : gatewayStorefrontId;
+        var client = clientStorefrontId == syntheticDefaultId ? null : clientStorefrontId;
+        return gateway ?? client;
+    }
+
+    /// <summary>
+    /// Why the chosen storefront cannot take this tenant's order, or <see cref="CheckoutBlock.None"/> (ADR-0072). THE
+    /// one storefront-admission rule checkout and the cart preview share: the store must have a projected copy
+    /// (<paramref name="storefront"/>), belong to <paramref name="tenantId"/> (the gateway's tenant — the copy lookup
+    /// is by id, so a foreign store's copy is found and must be refused here), sell in a currency, and be live. There
+    /// is no "no copy" fallback any more: an unknown store used to skip the currency, ship-to and live gates and charge
+    /// 0 % tax. Storefront VISIBILITY (Private / Password / InviteOnly / Preview token, audit B4) is meant to be
+    /// added here, once Ordering's copy carries it.
+    /// </summary>
+    public static CheckoutBlock StorefrontRefusal(StorefrontTaxCopy? storefront, Guid tenantId)
+    {
+        if (storefront is null || storefront.TenantId != tenantId || string.IsNullOrWhiteSpace(storefront.Currency))
         {
-            return null;
+            return CheckoutBlock.UnknownStorefront;
         }
 
-        return cartCurrencies.FirstOrDefault(c => !string.Equals(c, storefront.Currency, StringComparison.OrdinalIgnoreCase));
+        return storefront.IsLive ? CheckoutBlock.None : CheckoutBlock.StorefrontNotOpen;
     }
+
+    /// <summary>The shopper-facing sentence for a <see cref="StorefrontRefusal"/> (or a missing store context).</summary>
+    public static string StorefrontRefusalMessage(CheckoutBlock block) => block switch
+    {
+        CheckoutBlock.StorefrontRequired => "A storefront is required to check out — no store context was resolved.",
+        CheckoutBlock.StorefrontNotOpen => "This storefront is not currently open for orders.",
+        _ => "This storefront is not available for checkout.",
+    };
+
+    /// <summary>
+    /// The currency of the first cart line that the storefront does not sell in, or null when every line is
+    /// in the storefront's currency. The storefront is always a real, admitted one (<see cref="StorefrontRefusal"/>):
+    /// there is no ungated "no copy" case any more (ADR-0072).
+    /// </summary>
+    public static string? MismatchedCurrency(IEnumerable<string> cartCurrencies, StorefrontTaxCopy storefront) =>
+        cartCurrencies.FirstOrDefault(c => !string.Equals(c, storefront.Currency, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>The 400 checkout returns (and the preview reports) for a cart in another currency.</summary>
     public static string CurrencyMismatchMessage(string cartCurrency, string storefrontCurrency) =>

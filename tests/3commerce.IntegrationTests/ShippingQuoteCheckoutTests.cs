@@ -26,6 +26,12 @@ public class ShippingQuoteCheckoutTests(Phase3Fixture fixture)
     {
         var productId = await fixture.SeedProductAsync(priceMinor, currency);
         var shopper = fixture.Ordering.CreateClient();
+        // The fixture's default store sells EUR; another currency needs its own live store (ADR-0072: no "no copy" path).
+        if (currency != "EUR")
+        {
+            shopper.DefaultRequestHeaders.Add("X-3C-Storefront-Id", (await fixture.SeedStorefrontAsync(currency)).ToString());
+        }
+
         (await shopper.PostAsJsonAsync("/cart/items", new { productId, quantity = 1 })).EnsureSuccessStatusCode();
         return shopper;
     }
@@ -39,7 +45,7 @@ public class ShippingQuoteCheckoutTests(Phase3Fixture fixture)
         var quote = await fulfillment.PostAsJsonAsync("/shipping/quote", new
         {
             tenantId = new Guid("00000000-0000-0000-0000-000000000001"),
-            storefrontId = new Guid("00000000-0000-0000-0000-000000000001"),
+            storefrontId = Phase3Fixture.DefaultStorefrontId,
             origin = new { name = "W", line1 = "1 Warehouse Way", city = "Sydney", postcode = "2000", country = "AU" },
             destination = Address(),
             parcel = new { weightGrams = 500, lengthMm = 200, widthMm = 150, heightMm = 100 },

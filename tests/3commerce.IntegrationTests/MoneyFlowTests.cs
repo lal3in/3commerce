@@ -42,7 +42,7 @@ public class MoneyFlowTests(Phase3Fixture fixture)
     /// <summary>
     /// A checkout that selected a recorded Fulfillment quote of <paramref name="amountMinor"/> in
     /// <paramref name="currency"/> for <paramref name="storefrontId"/> (ADR-0071: the charge is the quote's, never a
-    /// client amount). Null storefront = the tenant default checkout resolves without a store header.
+    /// client amount). Null storefront = the fixture's default store, which a request without a store header is attributed to.
     /// </summary>
     private async Task<object> CheckoutWithShipping(long amountMinor, string currency = "EUR", Guid? storefrontId = null) => new
     {
@@ -168,8 +168,8 @@ public class MoneyFlowTests(Phase3Fixture fixture)
         // (shown == charged) — not the catalog price — and the sale must still post a balanced entry. A
         // second checkout on a DIFFERENT storefront proves the scope holds: it pays the catalog price.
         var tenantId = new Guid("00000000-0000-0000-0000-000000000001");
-        var storefrontId = Guid.CreateVersion7();
-        var otherStorefrontId = Guid.CreateVersion7();
+        var storefrontId = await fixture.SeedStorefrontAsync();
+        var otherStorefrontId = await fixture.SeedStorefrontAsync();
         var productId = await fixture.SeedProductAsync(10_000);
         var supplierId = Guid.CreateVersion7();
         await fixture.ApproveSupplierAsync(supplierId); // DECISION A: approve so the offer prices/covers.
@@ -831,10 +831,11 @@ public class MoneyFlowTests(Phase3Fixture fixture)
     [Fact]
     public async Task Checkout_waives_shipping_when_all_lines_are_shipping_covered()
     {
-        // Distinct currency with no tax copy → tax stays 0, isolating the shipping waive.
+        // A distinct currency on its own 0 % store → tax stays 0, isolating the shipping waive.
         var covered = await SeedProductWithRulesAsync(10_000, "SEK",
             new ThreeCommerce.Ordering.Domain.ProductShipRule("DE", ChargeDestinationTax: true, ShippingCovered: true));
         using var shopper = fixture.Ordering.CreateClient();
+        shopper.DefaultRequestHeaders.Add("X-3C-Storefront-Id", (await fixture.SeedStorefrontAsync("SEK")).ToString());
         (await shopper.PostAsJsonAsync("/cart/items", new { productId = covered, quantity = 1 })).EnsureSuccessStatusCode();
 
         // Default checkout would add FlatShippingMinor (499); the covered rule waives it to 0.
@@ -1151,6 +1152,7 @@ public class MoneyFlowTests(Phase3Fixture fixture)
             priceMinor: 10_000, supplierCostMinor: 4_000, currency: "AUD", offerCurrency: "EUR");
 
         using var shopper = fixture.Ordering.CreateClient();
+        shopper.DefaultRequestHeaders.Add("X-3C-Storefront-Id", (await fixture.SeedStorefrontAsync("AUD")).ToString());
         await shopper.PostAsJsonAsync("/cart/items", new { productId, quantity = 2 });
         var order = (await (await shopper.PostAsJsonAsync("/checkout", Checkout())).Content.ReadFromJsonAsync<CheckoutResponseDto>())!;
         Assert.Equal("AUD", order.Currency);
@@ -1471,7 +1473,7 @@ public class MoneyFlowTests(Phase3Fixture fixture)
         // psp_acquirer_rma / ADR-0042: the acquiring PSP for card / Apple Pay / Google Pay is chosen per
         // storefront. The consumer scopes the default-account lookup to the order's storefront.
         var tenant = new Guid("00000000-0000-0000-0000-000000000001");
-        var storefront = Guid.NewGuid();
+        var storefront = await fixture.SeedStorefrontAsync(); // a real, live store: checkout sells for no other (ADR-0072)
 
         // Configure a Polar account as the storefront default acquirer (Draft → submit → activate).
         Guid accountId;

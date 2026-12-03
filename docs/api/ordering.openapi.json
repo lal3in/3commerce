@@ -37,7 +37,7 @@
             }
           },
           "400": {
-            "description": "Bad Request — the cart/request must change (checkoutBlock 1-14). application/problem+json; detail is the shopper-facing reason.",
+            "description": "Bad Request — the cart/request must change (checkoutBlock 1-14, 17, 18, 20, 21). application/problem+json; detail is the shopper-facing reason.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -547,6 +547,7 @@
           {
             "name": "storefrontId",
             "in": "query",
+            "description": "ADR-0072: a HINT, used only when the gateway resolved no storefront (its synthetic default — path-based stores); a real gateway X-3C-Storefront-Id always wins. The chosen store must be a live storefront of the request's tenant, else 400 (checkoutBlock 4 / 21 / 11).",
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -590,6 +591,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/CartSummaryResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request (ADR-0072) — a non-empty cart for no storefront (checkoutBlock 4), an unknown or another tenant's storefront (21), or one that is not live (11). application/problem+json, the same codes and detail as POST /checkout.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckoutProblem"
                 }
               }
             }
@@ -968,7 +979,8 @@
               "null",
               "string"
             ],
-            "format": "uuid"
+            "format": "uuid",
+            "description": "ADR-0072: a HINT, used only when the gateway resolved no storefront (its synthetic default — path-based stores); a real gateway X-3C-Storefront-Id always wins and a disagreeing hint is ignored. The chosen store must be a live storefront of the request's tenant, else 400 (checkoutBlock 4 / 21 / 11)."
           },
           "couponCode": {
             "type": "string",
@@ -1605,7 +1617,7 @@
       },
       "CheckoutBlock": {
         "type": "integer",
-        "description": "Numeric checkout refusal code (crosses HTTP as a number; append-only, never renumbered). 0 None, 1 CurrencyMismatch, 2 SupplyUnavailable (the ADR-0059 storefront gates; GET /cart/summary only ever reports 0-2), 3 CartEmpty, 4 StorefrontRequired, 5 MixedCurrencyCart, 6 ShipToNotServed, 7 CollectNotEligible, 8 InvalidShippingSelection, 9 ShippingQuoteExpired, 10 CouponRefused, 11 StorefrontNotOpen, 12 SubscriptionRequiresMember, 13 SubscriptionRequiresVerifiedEmail, 14 SubscriptionRequiresSavedPaymentMethod, 15 PricesChanged (409), 16 PaymentUnavailable (503), 17 InvalidBuyerIdentity (the business-purchase block; see field)."
+        "description": "Numeric checkout refusal code (crosses HTTP as a number; append-only, never renumbered). 0 None, 1 CurrencyMismatch, 2 SupplyUnavailable (the ADR-0059 storefront gates; GET /cart/summary only ever reports 0-2), 3 CartEmpty, 4 StorefrontRequired, 5 MixedCurrencyCart, 6 ShipToNotServed, 7 CollectNotEligible, 8 InvalidShippingSelection, 9 ShippingQuoteExpired, 10 CouponRefused, 11 StorefrontNotOpen, 12 SubscriptionRequiresMember, 13 SubscriptionRequiresVerifiedEmail, 14 SubscriptionRequiresSavedPaymentMethod, 15 PricesChanged (409), 16 PaymentUnavailable (503), 17 InvalidBuyerIdentity (the business-purchase block; see field), 18 ShippingQuoteCurrencyMismatch, 19 ShippingUnavailable (503), 20 ShippingRateRequired (ADR-0071), 21 UnknownStorefront (ADR-0072: not a projected storefront of this tenant). GET /cart/summary refuses a non-empty cart for no / an unknown or foreign / a not-live store with a 400 problem carrying 4 / 21 / 11."
       },
       "CartRefusal": {
         "type": "integer",

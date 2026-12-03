@@ -67,6 +67,7 @@ public static class OrderingProblems
         CheckoutBlock.ShippingQuoteCurrencyMismatch => "The selected shipping rate is in another currency.",
         CheckoutBlock.ShippingUnavailable => "The shipping service is unavailable.",
         CheckoutBlock.ShippingRateRequired => "A shipping rate must be selected.",
+        CheckoutBlock.UnknownStorefront => "This storefront is not available.",
         _ => "The checkout was refused.",
     };
 

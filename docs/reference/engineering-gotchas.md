@@ -434,6 +434,12 @@ Ledger postings (Payments):
   400. Any new order-creating path (seeds, E2E helpers, `e2e-verify.sh` L-flows) must attribute a real
   storefront or skip — **and check out in that storefront's currency** (ADR-0059: a cart in another
   currency is a 400; the cart cookie is shared across stores on one host, so empty it between stores).
+- **The checkout storefront must be a live `StorefrontTaxCopy` of the tenant — no copy, no sale** (ADR-0072). The
+  gateway stamps its SYNTHETIC default store for every host without a mapped store (all of local dev, every `/{slug}`
+  store), so "the gateway header wins" must treat that id as *no header*, or every path-based store breaks; the body /
+  query `storefrontId` is the hint then. In-process integration tests have no gateway: `Phase3Fixture` seeds a real
+  default store (`…0001`, EUR, 0 %) and stamps it for a request with no store header — a suite selling another currency,
+  or needing its own store, seeds one (`fixture.SeedStorefrontAsync(...)`) and sends its id in `X-3C-Storefront-Id`.
 - **Availability is decided per storefront AND currency, the same way in Catalog and Ordering** (ADR-0059):
   an offer only "covers" a line on its own store (or all stores) in its own currency. Change the covering
   rule in `ProductsEndpoints` and `OfferResolution.IsSupplyAvailable` together, or the listing and checkout

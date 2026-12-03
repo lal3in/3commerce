@@ -578,14 +578,14 @@ public sealed class EuOssTaxStrategy : ITaxStrategy
 public static class TaxStrategySelector
 {
     /// <summary>The storefront's home EU Member State, or null when it is not taxed under EU rules.</summary>
-    public static string? EuHomeMemberState(StorefrontTaxCopy? storefront) =>
-        storefront is null ? null : EuMemberStates.OfJurisdiction(storefront.TaxJurisdiction);
+    public static string? EuHomeMemberState(StorefrontTaxCopy storefront) =>
+        EuMemberStates.OfJurisdiction(storefront.TaxJurisdiction);
 
     /// <summary>
     /// Whether the threshold turnover matters for this sale: an EU storefront selling to ANOTHER Member State. Only
     /// then does checkout need to read the seller's running total.
     /// </summary>
-    public static bool NeedsDistanceSalesTurnover(StorefrontTaxCopy? storefront, string? destinationCountry) =>
+    public static bool NeedsDistanceSalesTurnover(StorefrontTaxCopy storefront, string? destinationCountry) =>
         EuHomeMemberState(storefront) is { } home
         && EuVatArea.Normalize(destinationCountry) is { } destination
         && destination != home;
@@ -595,16 +595,16 @@ public static class TaxStrategySelector
     /// <see cref="PlaceOfSupply"/>, or the shipping at the sale's) is supplied into another Member State (or, goods, into
     /// Northern Ireland). A component outside the EU VAT area is an export and never needs it.
     /// </summary>
-    public static bool NeedsDistanceSalesTurnover(StorefrontTaxCopy? storefront, TaxCalculationInput input) =>
+    public static bool NeedsDistanceSalesTurnover(StorefrontTaxCopy storefront, TaxCalculationInput input) =>
         PlaceOfSupply.LinePlaces(input).Append(PlaceOfSupply.SalePlace(input))
             .Any(place => !place.IsOutsideEuVatArea && NeedsDistanceSalesTurnover(storefront, place.Destination));
 
     public static ITaxStrategy For(
-        StorefrontTaxCopy? storefront,
+        StorefrontTaxCopy storefront,
         EuDistanceSalesTurnover turnover,
         DateTimeOffset supplyTime,
         EuVatRateTable? rates = null) =>
         EuHomeMemberState(storefront) is { } home
-            ? new EuOssTaxStrategy(home, storefront!.TaxRateBasisPoints, storefront.TaxInclusive, rates ?? EuVatRateTable.Current, turnover, supplyTime)
+            ? new EuOssTaxStrategy(home, storefront.TaxRateBasisPoints, storefront.TaxInclusive, rates ?? EuVatRateTable.Current, turnover, supplyTime)
             : StorefrontRateTaxStrategy.For(storefront);
 }
