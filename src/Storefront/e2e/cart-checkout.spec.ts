@@ -37,6 +37,9 @@ test.describe("Cart & checkout", () => {
     await shipping.getByLabel(/country/i).selectOption("DE");
     await page.getByRole("button", { name: /get shipping rates/i }).click();
     await expect(page.getByText(/standard/i)).toBeVisible();
+    // ADR-0071: the form posts the quote Fulfillment recorded, never an amount — checkout charges the recorded figure.
+    await expect(page.locator('input[name="selectedShippingQuoteId"]')).toHaveCount(1);
+    await expect(page.locator('input[name="selectedShippingAmountMinor"]')).toHaveCount(0);
     await page.getByRole("button", { name: /authorize & place order/i }).click();
 
     // Confirmation page: pending → complete the simulated payment → confirmed.

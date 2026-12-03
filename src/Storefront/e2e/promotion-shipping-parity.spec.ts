@@ -99,7 +99,7 @@ test.describe("Free-shipping preview parity (ADR-0051)", () => {
       // ---- 2. An address settles it on the real carrier rate ----------------------------------------
       // Ask the carrier what this parcel costs to Berlin, with the SAME request the storefront makes, so
       // the assertions below rest on the deployment's real rate rather than a hardcoded one.
-      const quotedMinor = await quoteRate(request, storefrontId);
+      const quotedMinor = await quoteRate(request, storefrontId, currency);
       test.skip(
         quotedMinor <= CASH_DISCOUNT_MINOR,
         `this deployment's carrier rate (${quotedMinor}) does not out-value the cash discount, so there is no contest to settle`,
@@ -168,19 +168,22 @@ async function summary(
 }
 
 /** The cheapest rate for the spec's destination — the same one the storefront's preview quotes. */
-async function quoteRate(request: APIRequestContext, storefrontId: string): Promise<number> {
+async function quoteRate(request: APIRequestContext, storefrontId: string, currency: string): Promise<number> {
   const r = await request.post(`${GATEWAY}/api/fulfillment/shipping/quote`, {
     data: {
       storefrontId,
+      // In the store's currency, as the storefront asks (ADR-0071): only an in-currency rate is offered or charged.
+      currency,
       destination: { name: "Parity Shopper", line1: "1 Parity Street", city: "Berlin", postcode: "10115", country: "DE" },
       origin: { name: "3commerce warehouse", line1: "1 Warehouse Way", city: "Sydney", postcode: "2000", country: "AU" },
       parcel: { weightGrams: 500, lengthMm: 200, widthMm: 150, heightMm: 100 },
     },
   });
   expect(r.ok(), `quoting shipping should succeed: ${await r.text()}`).toBeTruthy();
-  const body = (await r.json()) as { rates: { amountMinor: number }[] };
-  expect(body.rates.length, "the carrier seam always returns at least one rate (Fake fallback)").toBeGreaterThan(0);
-  return body.rates[0].amountMinor;
+  const body = (await r.json()) as { rates: { amountMinor: number; currency: string }[] };
+  const inCurrency = body.rates.filter((rate) => rate.currency.toUpperCase() === currency.toUpperCase());
+  expect(inCurrency.length, "the carrier seam always returns at least one rate in the store's currency (Fake fallback)").toBeGreaterThan(0);
+  return inCurrency[0].amountMinor;
 }
 
 async function adminLogin(request: APIRequestContext): Promise<void> {
