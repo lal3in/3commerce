@@ -438,6 +438,14 @@
 #       OrderCancelled("payment not authorized"), and is discarded for a finished checkout; Payments' re-attach
 #       (CheckoutReattachAuthorizeTests) repeats the first PSP call exactly — same key, amount, card, SetupFutureUsage — and
 #       keeps ONE Payment
+#   A3zz2 Unit · early webhooks are retried, not lost (ADR-0075, audit A5 / messaging F3; EarlyWebhookTests +
+#       StripeDisputeWebhookTests): an event for an intent no payment carries is NOT inbox-recorded — parked
+#       (UnmatchedWebhookEvents, delivery count) and Deferred (the endpoint's 409); the redelivery after the intent is
+#       written books ONE sale + ONE PaymentSucceeded, a duplicate changes nothing; an event carrying its order
+#       (Stripe metadata.order_id) attaches to the order's payment still waiting for its intent, never one with another
+#       intent; past the retry window (default 24 h, configurable) it is accepted unmatched + error-logged; parked events
+#       unseen for the window are purged; a known renewal/usage attempt's event is recorded, never parked; the consumer
+#       writes the Pending Payment BEFORE the provider call and a row left without its intent is completed by the retry
 #   A4  Integration · spine: outbox atomicity, durable redelivery, inbox idempotency
 #       (every fixture's teardown also fails the run if a test left a service host running —
 #       TestHostTracker; the check below treats an xUnit 'Cleanup Failure' as a failure)
@@ -605,6 +613,12 @@
 #       Retry-After, never "nothing was booked") and the same-key retry re-attaches with no second charge; a refused
 #       authorization is a 402 that cancels the attempt and restores the cart, the spent key is 409 CheckoutClosed; a new
 #       key on a new cart is a new order; a malformed key is a 400 (checkoutBlock 22)
+#   A4ld Integration · a webhook racing the authorization (ADR-0075, audit A5 / messaging F3, EarlyWebhookRaceTests, real
+#       Postgres + the real consumer inside the EF consumer outbox; MoneyFlowTests): the provider double delivers the
+#       success webhook from INSIDE its authorize call — the Pending Payment is already committed (no intent yet), the
+#       event is Deferred and not recorded, the redelivery books one sale + one PaymentSucceeded and a duplicate is a
+#       no-op; with the order id echoed (Stripe metadata) it is booked on its first delivery; over HTTP an unknown
+#       intent is a 409 problem+json, parked, not inbox-recorded
 #   A5  Integration · Identity auth: register no-enumeration, logout revocation,
 #       /me requires claims, wrong password rejected, reset revokes sessions;
 #       master-admin user mgmt (list / reset temp password / change email) (AdminUserManagementTests);
@@ -1304,6 +1318,11 @@ run_automated() {
   if dotnet test "$ROOT/3commerce.sln" --no-build \
       --filter 'Category!=Integration&(FullyQualifiedName~CheckoutIdempotencyTests|FullyQualifiedName~CheckoutStateMachineTests|FullyQualifiedName~CheckoutReattachAuthorizeTests)' 2>&1 \
       | grep -q 'Failed: *0'; then pass "A3zu checkout idempotency"; else fail "A3zu checkout idempotency"; fi
+
+  stage "A3zz2 Early webhooks are retried, not lost (ADR-0075) — park + 409, redelivery books once, bounded backlog"
+  if dotnet test "$ROOT/3commerce.sln" --no-build \
+      --filter 'Category!=Integration&(FullyQualifiedName~EarlyWebhookTests|FullyQualifiedName~StripeDisputeWebhookTests)' 2>&1 \
+      | grep -q 'Failed: *0'; then pass "A3zz2 early webhooks retried, not lost"; else fail "A3zz2 early webhooks retried, not lost"; fi
 
   stage "A4–A6  Integration tests (Testcontainers — Docker required)"
   local out; out="$(dotnet test "$ROOT/tests/3commerce.IntegrationTests" --no-build --filter 'Category=Integration' 2>&1)"

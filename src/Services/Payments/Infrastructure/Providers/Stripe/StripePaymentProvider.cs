@@ -204,12 +204,12 @@ public sealed class StripePaymentProvider : IPaymentProvider, IDirectDebitProvid
         return stripeEvent.Type switch
         {
             "payment_intent.succeeded" when stripeEvent.Data.Object is PaymentIntent pi => new PaymentWebhookEvent(
-                stripeEvent.Id, PaymentWebhookKind.PaymentSucceeded, pi.Id, pi.AmountReceived, 0, null),
+                stripeEvent.Id, PaymentWebhookKind.PaymentSucceeded, pi.Id, pi.AmountReceived, 0, null, OrderId: OrderOf(pi)),
             "payment_intent.payment_failed" when stripeEvent.Data.Object is PaymentIntent pi => new PaymentWebhookEvent(
                 stripeEvent.Id, PaymentWebhookKind.PaymentFailed, pi.Id, pi.Amount, 0,
-                pi.LastPaymentError?.Message ?? "payment failed"),
+                pi.LastPaymentError?.Message ?? "payment failed", OrderId: OrderOf(pi)),
             "payment_intent.canceled" when stripeEvent.Data.Object is PaymentIntent pi => new PaymentWebhookEvent(
-                stripeEvent.Id, PaymentWebhookKind.PaymentVoided, pi.Id, pi.Amount, 0, "payment voided"),
+                stripeEvent.Id, PaymentWebhookKind.PaymentVoided, pi.Id, pi.Amount, 0, "payment voided", OrderId: OrderOf(pi)),
             "charge.dispute.created" when stripeEvent.Data.Object is Dispute d => Dispute(stripeEvent.Id, PaymentWebhookKind.DisputeCreated, d),
             "charge.dispute.updated" when stripeEvent.Data.Object is Dispute d => Dispute(stripeEvent.Id, PaymentWebhookKind.DisputeUpdated, d),
             "charge.dispute.funds_withdrawn" when stripeEvent.Data.Object is Dispute d => Dispute(stripeEvent.Id, PaymentWebhookKind.DisputeFundsWithdrawn, d),
@@ -220,6 +220,16 @@ public sealed class StripePaymentProvider : IPaymentProvider, IDirectDebitProvid
             _ => null,
         };
     }
+
+    /// <summary>
+    /// The order the intent was created for — the <c>order_id</c> metadata <see cref="AuthorizeAsync"/> sets — so an
+    /// event that overtakes the intent id's write still finds its order's payment (ADR-0075). Null when absent or not a
+    /// GUID (an intent created elsewhere on the account).
+    /// </summary>
+    private static Guid? OrderOf(PaymentIntent intent) =>
+        intent.Metadata is { } metadata && metadata.TryGetValue("order_id", out var raw) && Guid.TryParse(raw, out var orderId)
+            ? orderId
+            : null;
 
     /// <summary>Normalizes a Stripe dispute event; the intent id resolves the payment, the fee comes from the
     /// dispute's balance transactions when present.</summary>

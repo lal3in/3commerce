@@ -267,6 +267,18 @@ you are touching before you push.
   carrying the saga's stored token, so a sweep cannot just publish the scheduled message type into a `Schedule`
   — use a plain `Event` (as the checkout saga now does).
 
+- **A row a webhook must find has to commit BEFORE the external call, outside the consumer outbox (ADR-0075).**
+  A consumer's DbContext writes commit only after `Consume` returns (EF consumer outbox), so anything an external
+  party can react to DURING the consume — a PSP charging a saved card and sending its webhook before the HTTP call
+  even returns — cannot see those writes. `AuthorizePaymentConsumer` therefore writes the Payment through a
+  context from a fresh DI scope (`IServiceScopeFactory`), committed before and after the PSP call. Two traps: (1)
+  never ALSO write the same row through the consumer's own context — its open transaction then holds the row lock
+  and the side context waits on it forever (self-deadlock); (2) read such rows through a fresh context as well —
+  the outbox transaction runs at REPEATABLE READ, so after its first query it no longer sees rows another
+  transaction committed later (e.g. a concurrent authorization that won the unique-index race). And a webhook for
+  an id you don't know yet must not be acknowledged as processed: answer a retryable 4xx (409 — not a 5xx, which
+  trips the 5xx SLO) and let the provider redeliver.
+
 ## Browser E2E (Playwright)
 
 - **A dashboard-panel failure naming a random panel ("Received: -1", "Test timeout of 60000ms exceeded") is a backend that died, not that

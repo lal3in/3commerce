@@ -104,4 +104,27 @@ public class StripeDisputeWebhookTests
         Assert.Equal(PaymentWebhookKind.PaymentSucceeded, ev.Kind);
         Assert.Equal(4200, ev.AmountMinor);
     }
+
+    [Fact]
+    public void A_payment_intent_event_carries_the_order_it_was_created_for()
+    {
+        // AuthorizeAsync sets metadata.order_id; the processor uses it to find the order's payment when the event
+        // overtakes the write of the intent id (ADR-0075).
+        var orderId = Guid.CreateVersion7();
+        var pi = """{"id":"pi_test_4","object":"payment_intent","amount":4200,"amount_received":4200,"status":"succeeded","metadata":{"order_id":""" + "\"" + orderId + "\"}}";
+
+        Assert.Equal(orderId, Parse(Envelope("payment_intent.succeeded", pi)).OrderId);
+        Assert.Equal(orderId, Parse(Envelope("payment_intent.payment_failed", pi)).OrderId);
+        Assert.Equal(orderId, Parse(Envelope("payment_intent.canceled", pi)).OrderId);
+    }
+
+    [Theory]
+    [InlineData("""{"id":"pi_test_5","object":"payment_intent","amount":4200,"amount_received":4200,"status":"succeeded"}""")]
+    [InlineData("""{"id":"pi_test_5","object":"payment_intent","amount":4200,"amount_received":4200,"status":"succeeded","metadata":{"order_id":"not-a-guid"}}""")]
+    public void An_intent_without_a_usable_order_reference_carries_none(string pi) =>
+        Assert.Null(Parse(Envelope("payment_intent.succeeded", pi)).OrderId);
+
+    [Fact]
+    public void A_dispute_event_carries_no_order_reference() =>
+        Assert.Null(Parse(Envelope("charge.dispute.created", DisputeObject)).OrderId);
 }

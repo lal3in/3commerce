@@ -314,6 +314,15 @@ Payment account lifecycle data is Payments-owned: tenant defaults plus storefron
 > replay). `stripe`, `polar`, `paypal`, `afterpay` resolve today (Polar/PayPal/Afterpay are sandbox
 > skeletons behind the seam); a new provider adds an adapter with a `ProviderKey` + a def_2 webhook secret,
 > and the single `/webhooks/{provider}` YARP route already forwards it.
+>
+> **Webhook responses (ADR-0075).** `200` = processed, a duplicate (same provider event id), or accepted unmatched;
+> `400` = bad signature / unparseable; `404` = unknown provider; **`409` problem+json "Payment not known yet"** = no
+> payment carries the event's intent yet (it overtook the authorization) — the event was NOT recorded and is parked in
+> `UnmatchedWebhookEvents`, so the provider's redelivery books it exactly once. After
+> `Payments:Webhooks:UnmatchedRetryWindowHours` (default 24) since its first delivery an unmatched event is accepted
+> (`200`, error-logged); metrics `payments_webhook_unmatched_total{outcome}` / `payments_webhook_unmatched_backlog`.
+> Stripe `payment_intent.*` events also match the order's payment through `metadata.order_id`. The dev hooks
+> `/dev/simulate-payment` and `/dev/simulate-chargeback` answer the same `409` for an unknown intent.
 
 ## Fulfillment (`/api/fulfillment`)
 

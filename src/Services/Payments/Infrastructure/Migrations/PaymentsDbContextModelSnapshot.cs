@@ -1205,6 +1205,36 @@ namespace ThreeCommerce.Payments.Infrastructure.Migrations
                     b.ToTable("SupplierPayablePolicies", "payments");
                 });
 
+            modelBuilder.Entity("ThreeCommerce.Payments.Domain.UnmatchedWebhookEvent", b =>
+                {
+                    b.Property<string>("EventId")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("FirstSeenAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("LastSeenAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("PaymentIntentId")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.HasKey("EventId");
+
+                    b.HasIndex("LastSeenAt");
+
+                    b.ToTable("UnmatchedWebhookEvents", "payments");
+                });
+
             modelBuilder.Entity("ThreeCommerce.Payments.Domain.UsageCharge", b =>
                 {
                     b.Property<Guid>("Id")

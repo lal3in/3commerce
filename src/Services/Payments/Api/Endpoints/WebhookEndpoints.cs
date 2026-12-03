@@ -23,7 +23,7 @@ public static class WebhookEndpoints
         return app;
     }
 
-    private static async Task<Results<Ok, BadRequest, NotFound>> ProviderWebhook(
+    private static async Task<Results<Ok, BadRequest, NotFound, ProblemHttpResult>> ProviderWebhook(
         string provider, HttpContext http, IPaymentProviderRegistry registry, WebhookSecretService secrets, PaymentEventProcessor processor, CancellationToken ct)
     {
         var key = provider.Trim().ToLowerInvariant();
@@ -51,11 +51,24 @@ public static class WebhookEndpoints
             return TypedResults.BadRequest();
         }
 
-        await processor.ProcessAsync(ev, ct);
-        return TypedResults.Ok();
+        return Answer(await processor.ProcessAsync(ev, ct), ev);
     }
 
-    private static async Task<Results<Ok, NotFound>> SimulatePayment(
+    /// <summary>
+    /// 409 for an event whose payment intent is not known yet (ADR-0075): it was NOT recorded, and every provider
+    /// redelivers a non-2xx (Stripe for up to 3 days), so a later delivery books it once the intent id is written. A 4xx,
+    /// not a 503: nothing is wrong with the service, and the 5xx SLO alert must not fire on it. Everything else is 200 —
+    /// processed, a duplicate, or accepted unmatched once the retry window ran out.
+    /// </summary>
+    internal static Results<Ok, BadRequest, NotFound, ProblemHttpResult> Answer(WebhookOutcome outcome, PaymentWebhookEvent ev) =>
+        outcome == WebhookOutcome.Deferred
+            ? TypedResults.Problem(
+                statusCode: StatusCodes.Status409Conflict,
+                title: "Payment not known yet",
+                detail: $"No payment for intent {ev.PaymentIntentId} yet; event {ev.EventId} was not recorded — deliver it again.")
+            : TypedResults.Ok();
+
+    private static async Task<Results<Ok, BadRequest, NotFound, ProblemHttpResult>> SimulatePayment(
         string intentId, IHostEnvironment env, PaymentEventProcessor processor, PaymentsDbContext db, long? amountMinor, CancellationToken ct)
     {
         if (!env.IsDevelopment())
@@ -95,14 +108,13 @@ public static class WebhookEndpoints
             FeeMinor: FakePaymentProvider.FakeFee(amount),
             FailureReason: null);
 
-        await processor.ProcessAsync(ev, ct);
-        return TypedResults.Ok();
+        return Answer(await processor.ProcessAsync(ev, ct), ev);
     }
 
     // Dev-only: simulate a dispute lifecycle event. feeMinor defaults to a flat dispute fee (1500 minor);
     // a distinct EventId per call keeps the inbox idempotency honest across repeated simulations.
     // `outcome` drives which stage: open (default — funds withdrawn), won/reinstated, or lost (chargeback).
-    private static async Task<Results<Ok, NotFound>> SimulateChargeback(
+    private static async Task<Results<Ok, BadRequest, NotFound, ProblemHttpResult>> SimulateChargeback(
         string intentId, IHostEnvironment env, PaymentEventProcessor processor, long? feeMinor, string? outcome, CancellationToken ct)
     {
         if (!env.IsDevelopment())
@@ -127,7 +139,6 @@ public static class WebhookEndpoints
             FailureReason: null,
             ProviderDisputeId: $"dp_sim_{intentId}");
 
-        await processor.ProcessAsync(ev, ct);
-        return TypedResults.Ok();
+        return Answer(await processor.ProcessAsync(ev, ct), ev);
     }
 }
