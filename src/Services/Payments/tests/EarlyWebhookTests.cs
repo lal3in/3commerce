@@ -229,6 +229,7 @@ public class EarlyWebhookTests
             db, publisher, new NoDedupe(), clock, log ?? new ListLogger<PaymentEventProcessor>(),
             new SubscriptionService(db, new SingleProviderRegistry(rail), modes, clock, new ListLogger<SubscriptionService>(), publisher),
             UsageBilling.For(db, rail, clock, publisher),
+            CancelledOrders.For(db, publisher),
             config ?? PaymentTestSupport.Config());
     }
 

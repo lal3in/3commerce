@@ -292,7 +292,7 @@ public class OssTaxAccountTests
 
     private static PaymentEventProcessor Processor(PaymentsDbContext db, RecordingProvider rail) =>
         new(db, new RecordingPublisher(), new NoDedupe(), new FixedTime(Now), new ListLogger<PaymentEventProcessor>(), Service(db, rail),
-            UsageBilling.For(db, rail, new FixedTime(Now)));
+            UsageBilling.For(db, rail, new FixedTime(Now)), CancelledOrders.For(db));
 
     private static PaymentWebhookEvent Event(string id, PaymentWebhookKind kind, string intent, long fee = 0) =>
         new(id, kind, intent, 0, fee, null, ProviderDisputeId: kind >= PaymentWebhookKind.DisputeCreated ? "dp_1" : null);

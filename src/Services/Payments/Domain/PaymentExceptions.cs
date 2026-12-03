@@ -63,3 +63,13 @@ public sealed class PaymentAuthorizationException(PaymentError error)
         _ => "payment_error",
     };
 }
+
+/// <summary>
+/// An authorization for an order Payments already knows was cancelled (ADR-0076): nothing is asked of the provider, and
+/// the fault travels back to the checkout that requested it.
+/// </summary>
+public sealed class OrderCancelledException(Guid orderId)
+    : Exception($"Order {orderId} was cancelled; it is not charged.")
+{
+    public Guid OrderId { get; } = orderId;
+}

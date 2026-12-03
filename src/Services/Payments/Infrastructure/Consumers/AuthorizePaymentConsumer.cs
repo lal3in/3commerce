@@ -32,6 +32,12 @@ namespace ThreeCommerce.Payments.Infrastructure.Consumers;
 /// consumer's own context only READS the Payment: writing the row there too would wait on the very lock its outbox
 /// transaction holds.
 /// </para>
+/// <para>
+/// <b>A cancelled order is never charged (ADR-0076).</b> An authorization for an order Payments has recorded as cancelled
+/// (an <c>AuthorizePayment</c> delayed past the payment window) faults with <see cref="OrderCancelledException"/> before
+/// anything reaches the provider. If the cancellation lands while the provider call is in flight, the payment is already
+/// Voided when the intent id is written, and the fresh intent is cancelled at once.
+/// </para>
 /// </summary>
 public sealed class AuthorizePaymentConsumer(
     PaymentsDbContext db,
@@ -46,6 +52,12 @@ public sealed class AuthorizePaymentConsumer(
     {
         var msg = context.Message;
         var ct = context.CancellationToken;
+        if (await db.OrderCancellations.AnyAsync(c => c.OrderId == msg.OrderId, ct))
+        {
+            logger.LogWarning("AuthorizePayment for cancelled order {OrderId} refused; the provider is not asked", msg.OrderId);
+            throw new OrderCancelledException(msg.OrderId);
+        }
+
         var tenantId = CheckoutSettlement.TenantOf(msg, configuration, logger);
         // Map checkout's paymentOption → numeric PaymentMethodKind (ADR-0039), then route the method to
         // the PSP that settles it. Card/Apple Pay/Google Pay stay on the card PSP (the storefront's default
@@ -111,7 +123,16 @@ public sealed class AuthorizePaymentConsumer(
                 SetupFutureUsage: payment.SavePaymentMethodRequested && payment.ProviderCustomerId is not null),
             ct);
 
-        var intentId = await RecordIntentAsync(payment.Id, intent.PaymentIntentId, methodKind, settlingProvider, ct);
+        var (intentId, status) = await RecordIntentAsync(payment.Id, intent.PaymentIntentId, methodKind, settlingProvider, ct);
+        if (status == PaymentStatus.Voided)
+        {
+            // The order was cancelled while the provider was being asked (ADR-0076): cancel the intent it just created. If it
+            // was charged already (a saved card), its success webhook books the sale and refunds it.
+            var cancelled = await provider.CancelAsync(intentId, PaymentsOrderCancelledConsumer.CancelKey(payment.OrderId), ct);
+            logger.LogWarning(
+                "Order {OrderId} was cancelled during its authorization; intent {Intent} cancel: {Outcome}", payment.OrderId, intentId, cancelled.Outcome);
+            throw new OrderCancelledException(payment.OrderId);
+        }
 
         await context.RespondAsync(new AuthorizePaymentResult(
             intentId, intent.ClientSecret ?? string.Empty, payment.AmountMinor, payment.TaxMinor));
@@ -152,9 +173,10 @@ public sealed class AuthorizePaymentConsumer(
     /// <summary>
     /// Writes the provider's intent id onto the payment in its own transaction — only into an EMPTY one (a webhook carrying
     /// the order id may already have attached it, ADR-0075) — and keeps the persisted method and settling PSP in step with
-    /// this request (a retry may switch wallet). Returns the intent id the payment carries.
+    /// this request (a retry may switch wallet). Returns the intent id the payment carries and its status (Voided when its
+    /// order was cancelled meanwhile, ADR-0076).
     /// </summary>
-    private async Task<string> RecordIntentAsync(Guid paymentId, string intentId, PaymentMethodKind methodKind, string settlingProvider, CancellationToken ct)
+    private async Task<(string IntentId, PaymentStatus Status)> RecordIntentAsync(Guid paymentId, string intentId, PaymentMethodKind methodKind, string settlingProvider, CancellationToken ct)
     {
         await using var scope = scopes.CreateAsyncScope();
         var own = scope.ServiceProvider.GetRequiredService<PaymentsDbContext>();
@@ -179,6 +201,6 @@ public sealed class AuthorizePaymentConsumer(
         }
 
         await own.SaveChangesAsync(ct);
-        return payment.PaymentIntentId;
+        return (payment.PaymentIntentId, payment.Status);
     }
 }

@@ -108,7 +108,10 @@ public static class OrdersEndpoints
             return OrderingProblems.OrderRefused(OrderRefusal.AlreadyCancelled, "Order is already cancelled.");
         }
 
-        if (order.Status == OrderStatus.Confirmed)
+        // Only an UNPAID order can be cancelled. Payments refunds a captured payment of a cancelled order automatically
+        // (ADR-0076), so a cancel of a paid order — confirmed, delivered or refunded — must never be published: it would
+        // refund a delivered order. Paid orders are refunded through the refund path instead.
+        if (order.Status is not (OrderStatus.Pending or OrderStatus.AwaitingPayment))
         {
             return OrderingProblems.OrderRefused(
                 OrderRefusal.PaidOrderNotCancellable, "Confirmed (paid) orders can't be cancelled — issue a refund instead.");

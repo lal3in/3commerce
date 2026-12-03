@@ -28,6 +28,9 @@ public sealed class SandboxCaptureProvider(IPaymentProvider inner, IMockPaymentC
         return result;
     }
 
+    public Task<ProviderCancelResult> CancelAsync(string paymentIntentId, string idempotencyKey, CancellationToken ct) =>
+        inner.CancelAsync(paymentIntentId, idempotencyKey, ct);
+
     public Task<string> CreateCustomerAsync(Guid userId, string email, CancellationToken ct) =>
         inner.CreateCustomerAsync(userId, email, ct);
 

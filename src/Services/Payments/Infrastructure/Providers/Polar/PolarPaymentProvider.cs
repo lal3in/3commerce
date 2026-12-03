@@ -34,6 +34,10 @@ public sealed class PolarPaymentProvider(IConfiguration configuration) : IPaymen
     public Task<ProviderRefundResult> RefundAsync(string paymentIntentId, long amountMinor, string idempotencyKey, CancellationToken ct) =>
         Task.FromResult(new ProviderRefundResult($"polar_re_{Guid.CreateVersion7():N}", Succeeded: true));
 
+    // Skeleton (ADR-0076): the real checkout-session expiry lands here once the adapter graduates.
+    public Task<ProviderCancelResult> CancelAsync(string paymentIntentId, string idempotencyKey, CancellationToken ct) =>
+        Task.FromResult(new ProviderCancelResult(PaymentCancelOutcome.Cancelled));
+
     public PaymentWebhookEvent? ParseWebhook(string payload, string signatureHeader, IReadOnlyList<string> secrets)
     {
         if (!SkeletonWebhookVerifier.Verify(payload, signatureHeader, secrets, DateTimeOffset.UtcNow))

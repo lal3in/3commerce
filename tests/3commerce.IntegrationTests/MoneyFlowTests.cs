@@ -1093,6 +1093,100 @@ public class MoneyFlowTests(Phase3Fixture fixture)
     }
 
     [Fact]
+    public async Task Admin_cannot_cancel_a_delivered_order_either()
+    {
+        // ADR-0076: Payments refunds the captured payment of a cancelled order, so a cancel of ANY paid order — delivered
+        // or refunded too, not just confirmed — must be refused before an OrderCancelled is published.
+        var productId = await fixture.SeedProductAsync(5_000);
+        using var shopper = fixture.Ordering.CreateClient();
+        await shopper.PostAsJsonAsync("/cart/items", new { productId, quantity = 1 });
+        var order = (await (await shopper.PostAsJsonAsync("/checkout", Checkout())).Content.ReadFromJsonAsync<CheckoutResponseDto>())!;
+        await SimulatePaymentAsync(order.OrderId, order.GrossMinor);
+        await WaitForStatusAsync(shopper, order.OrderId, "Confirmed");
+        using (var scope = fixture.Ordering.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ThreeCommerce.Ordering.Infrastructure.OrderingDbContext>();
+            var row = await db.Orders.SingleAsync(o => o.Id == order.OrderId);
+            row.Status = ThreeCommerce.Ordering.Domain.OrderStatus.Delivered;
+            await db.SaveChangesAsync();
+        }
+
+        using var admin = AdminOrderingClient();
+        var response = await admin.PostAsJsonAsync($"/admin/orders/{order.OrderId}/cancel", new { reason = "test" });
+
+        await ProblemAssert.OrderRefusedAsync(
+            response, 2, // PaidOrderNotCancellable
+            "Confirmed (paid) orders can't be cancelled — issue a refund instead.");
+        using var payments = fixture.Payments.Services.CreateScope();
+        var paymentsDb = payments.ServiceProvider.GetRequiredService<PaymentsDbContext>();
+        Assert.False(await paymentsDb.OrderCancellations.AnyAsync(c => c.OrderId == order.OrderId));
+    }
+
+    [Fact]
+    public async Task A_payment_that_succeeds_after_the_checkout_timed_out_is_booked_then_refunded_and_the_order_stays_cancelled()
+    {
+        // Audit A6 / money F7, ADR-0076 (D1): the payment window ran out, the saga cancelled the checkout, and the provider
+        // charged anyway. Payments voided the intent on OrderCancelled; the late success is booked AND refunded in full
+        // (sale + refund, ledger balanced), the order is never confirmed, and a duplicate success refunds nothing more.
+        var productId = await fixture.SeedProductAsync(6_000);
+        using var shopper = fixture.Ordering.CreateClient();
+        await shopper.PostAsJsonAsync("/cart/items", new { productId, quantity = 1 });
+        var order = (await (await shopper.PostAsJsonAsync("/checkout", Checkout())).Content.ReadFromJsonAsync<CheckoutResponseDto>())!;
+        await WaitForSagaAsync(order.OrderId);
+
+        // The payment window runs out (what the checkout-expiry sweep sends, ADR-0073).
+        using (var scope = fixture.Ordering.Services.CreateScope())
+        {
+            var bus = scope.ServiceProvider.GetRequiredService<MassTransit.IPublishEndpoint>();
+            var db = scope.ServiceProvider.GetRequiredService<ThreeCommerce.Ordering.Infrastructure.OrderingDbContext>();
+            await bus.Publish(new ThreeCommerce.Ordering.Infrastructure.Sagas.CheckoutExpired(order.OrderId));
+            await db.SaveChangesAsync();
+        }
+
+        await WaitForStatusAsync(shopper, order.OrderId, "Cancelled");
+        await Eventually.UntilAsync(
+            async () => (await PaymentOfAsync(order.OrderId))?.Status == PaymentStatus.Voided,
+            () => new TimeoutException($"Order {order.OrderId}'s payment was not voided on OrderCancelled."),
+            interval: TimeSpan.FromMilliseconds(250));
+        Assert.Equal(0, await CountEntriesForAsync(order.OrderId));
+
+        // The provider charges anyway — and the same success is delivered twice.
+        using (var payments = fixture.Payments.CreateClient())
+        {
+            var intentId = $"pi_fake_{order.OrderId:N}";
+            (await payments.PostAsync($"/dev/simulate-payment/{intentId}?amountMinor={order.GrossMinor}", null)).EnsureSuccessStatusCode();
+            (await payments.PostAsync($"/dev/simulate-payment/{intentId}?amountMinor={order.GrossMinor}", null)).EnsureSuccessStatusCode();
+        }
+
+        await Eventually.UntilAsync(
+            async () => (await PaymentOfAsync(order.OrderId))?.Status == PaymentStatus.Refunded,
+            () => new TimeoutException($"Order {order.OrderId}'s late payment was not refunded."),
+            interval: TimeSpan.FromMilliseconds(250));
+        var payment = (await PaymentOfAsync(order.OrderId))!;
+        Assert.Equal(order.GrossMinor, payment.RefundedMinor);
+        using (var scope = fixture.Payments.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<PaymentsDbContext>();
+            var refund = await db.Refunds.SingleAsync(r => r.OrderId == order.OrderId);
+            Assert.Equal((CancelledOrderPayments.RefundIdFor(payment.Id), order.GrossMinor), (refund.Id, refund.AmountMinor));
+            Assert.True(await db.JournalEntries.AnyAsync(e => e.Reference == refund.Id.ToString()));
+        }
+
+        Assert.Equal(1, await CountEntriesForAsync(order.OrderId)); // one sale, despite the duplicate delivery
+        Assert.Equal(0, await fixture.TrialBalanceAsync());
+        // Never confirmed: the attempt stays Cancelled and no order was materialized.
+        Assert.Equal("Cancelled", (await shopper.GetFromJsonAsync<StatusDto>($"/orders/{order.OrderId}/status"))!.Status);
+        Assert.False(await fixture.OrderExistsAsync(order.OrderId));
+    }
+
+    private async Task<Payment?> PaymentOfAsync(Guid orderId)
+    {
+        using var scope = fixture.Payments.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<PaymentsDbContext>();
+        return await db.Payments.AsNoTracking().SingleOrDefaultAsync(p => p.OrderId == orderId && p.Kind == PaymentKind.Order);
+    }
+
+    [Fact]
     public async Task Admin_cancelling_an_unknown_order_is_not_found()
     {
         using var admin = AdminOrderingClient();

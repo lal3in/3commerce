@@ -43,6 +43,7 @@ builder.Services.AddServiceBus<PaymentsDbContext>(builder.Configuration, bus =>
 {
     bus.AddConsumer<AuthorizePaymentConsumer>();
     bus.AddConsumer<ExecuteRefundConsumer>();
+    bus.AddConsumer<PaymentsOrderCancelledConsumer>(); // a cancelled order's intent is voided, a late success refunded (ADR-0076)
     bus.AddConsumer<RefundPostingConsumer>();
     bus.AddConsumer<SubscriptionRequestedConsumer>();
     bus.AddConsumer<UsageOverageChargeConsumer>();
@@ -63,6 +64,7 @@ builder.Services.AddPermissionGate(builder.Configuration);
 
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<PaymentEventProcessor>();
+builder.Services.AddScoped<CancelledOrderPayments>(); // orphan payments (cancelled orders): book, then refund (ADR-0076)
 // payments_webhook_unmatched_total{outcome} / payments_webhook_unmatched_backlog — webhooks that overtook their
 // payment intent (ADR-0075); the unmatched-webhook alerts are audit WP C3.
 builder.Services.ConfigureOpenTelemetryMeterProvider(metrics => metrics.AddMeter(PaymentWebhookMetrics.MeterName));

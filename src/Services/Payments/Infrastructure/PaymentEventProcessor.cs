@@ -40,6 +40,12 @@ public enum WebhookOutcome
 /// <c>Payments:Webhooks:UnmatchedRetryWindowHours</c> (default 24) since its first delivery is it accepted unmatched
 /// (recorded, error-logged, <c>payments_webhook_unmatched_total{outcome="accepted"}</c>), so an event that was never ours
 /// (another integration on the same provider account) cannot be redelivered forever.
+/// <para>
+/// A success for a payment whose ORDER WAS CANCELLED — voided by <c>PaymentsOrderCancelledConsumer</c>, or an order Payments
+/// recorded as cancelled — is an orphan (ADR-0076): it is booked like any sale and then refunded in full in the same unit
+/// of work (<see cref="CancelledOrderPayments"/>), and no <see cref="PaymentSucceeded"/> is published, so the cancelled order
+/// stays cancelled. Failure / void events for a cancelled order publish nothing either: its saga has already finished.
+/// </para>
 /// </summary>
 public sealed class PaymentEventProcessor(
     PaymentsDbContext db,
@@ -49,6 +55,7 @@ public sealed class PaymentEventProcessor(
     ILogger<PaymentEventProcessor> logger,
     SubscriptionService subscriptions,
     Consumers.UsageChargeBilling usageCharges,
+    CancelledOrderPayments cancelledOrders,
     IConfiguration? configuration = null)
 {
     // Covers the providers' redelivery window; Postgres backstops anything older, so this only bounds
@@ -155,7 +162,11 @@ public sealed class PaymentEventProcessor(
 
         switch (ev.Kind)
         {
-            case PaymentWebhookKind.PaymentSucceeded when payment.Status != PaymentStatus.Succeeded:
+            // Only an open payment can succeed: Pending, Failed (a shopper may retry a declined card on the same intent) or
+            // Voided (its order was cancelled, ADR-0076). A success for a payment already captured, refunded or disputed
+            // is a stale duplicate under another event id — booking it again would double the sale.
+            case PaymentWebhookKind.PaymentSucceeded when payment.Status is PaymentStatus.Pending or PaymentStatus.Failed or PaymentStatus.Voided:
+                var orphan = payment.Status == PaymentStatus.Voided || await cancelledOrders.IsCancelledAsync(payment.OrderId, ct);
                 payment.Status = PaymentStatus.Succeeded;
                 // Route revenue/tax to the storefront's own accounts when we know the storefront and
                 // have its projected codes (phase 2); otherwise the shared revenue.sales / tax accounts.
@@ -174,19 +185,29 @@ public sealed class PaymentEventProcessor(
                     db.JournalEntries.Add(sale);
                 }
 
-                await publisher.Publish(new PaymentSucceeded(payment.OrderId, payment.PaymentIntentId, payment.AmountMinor), ct);
+                if (orphan)
+                {
+                    // The order was cancelled before the money moved (ADR-0076, D1): the sale above makes the ledger match
+                    // the provider, the refund gives the money back — and the cancelled order is never confirmed.
+                    await cancelledOrders.RefundAsync(payment, "late_success", ct);
+                }
+                else
+                {
+                    await publisher.Publish(new PaymentSucceeded(payment.OrderId, payment.PaymentIntentId, payment.AmountMinor), ct);
+                }
+
                 break;
 
             case PaymentWebhookKind.PaymentFailed when payment.Status == PaymentStatus.Pending:
                 payment.Status = PaymentStatus.Failed;
-                await publisher.Publish(new PaymentFailed(payment.OrderId, payment.PaymentIntentId, ev.FailureReason ?? "failed"), ct);
+                await PublishFailedUnlessCancelledAsync(payment, ev.FailureReason ?? "failed", ct);
                 break;
 
             // payment_intent.canceled: the authorization was voided before it settled. Only a still-pending
             // payment can be voided; a captured one goes through the dispute/refund paths instead.
             case PaymentWebhookKind.PaymentVoided when payment.Status == PaymentStatus.Pending:
                 payment.Status = PaymentStatus.Voided;
-                await publisher.Publish(new PaymentFailed(payment.OrderId, payment.PaymentIntentId, ev.FailureReason ?? "voided"), ct);
+                await PublishFailedUnlessCancelledAsync(payment, ev.FailureReason ?? "voided", ct);
                 break;
 
             // A dispute opened / funds were withdrawn. ChargebackOpened is the legacy alias. All three book
@@ -247,6 +268,18 @@ public sealed class PaymentEventProcessor(
                 parked.EventId, parked.PaymentIntentId, parked.Attempts + 1, time.GetUtcNow() - parked.FirstSeenAt);
             PaymentWebhookMetrics.Record("resolved");
             PaymentWebhookMetrics.RecordBacklog(await db.UnmatchedWebhookEvents.CountAsync(ct));
+        }
+    }
+
+    /// <summary>
+    /// Tells the checkout saga its payment failed — unless the order is already cancelled (ADR-0076): its saga has finished,
+    /// so there is nobody left to tell.
+    /// </summary>
+    private async Task PublishFailedUnlessCancelledAsync(Payment payment, string reason, CancellationToken ct)
+    {
+        if (!await cancelledOrders.IsCancelledAsync(payment.OrderId, ct))
+        {
+            await publisher.Publish(new PaymentFailed(payment.OrderId, payment.PaymentIntentId, reason), ct);
         }
     }
 

@@ -31,6 +31,15 @@ public interface IPaymentProvider
     public Task<ProviderRefundResult> RefundAsync(string paymentIntentId, long amountMinor, string idempotencyKey, CancellationToken ct);
 
     /// <summary>
+    /// Cancels (voids) an intent that has not settled, so it can no longer be paid — the order it was for was cancelled
+    /// (ADR-0076). Never throws for an intent that is already final: one that already SUCCEEDED answers
+    /// <see cref="PaymentCancelOutcome.AlreadySucceeded"/> (its success webhook books the sale and the automatic refund),
+    /// one already cancelled answers <see cref="PaymentCancelOutcome.Cancelled"/>. Throws only when the provider cannot be
+    /// reached, so the caller's message is retried.
+    /// </summary>
+    public Task<ProviderCancelResult> CancelAsync(string paymentIntentId, string idempotencyKey, CancellationToken ct);
+
+    /// <summary>
     /// Verifies signature and parses; returns null if it cannot be trusted/parsed.
     /// <paramref name="secrets"/> are the active signing secrets, newest first (def_2 registry with
     /// config fallback) — verification accepts ANY of them so rotation never drops webhooks.
@@ -41,6 +50,22 @@ public interface IPaymentProvider
 public record SetupIntentResult(string SetupIntentId, string ClientSecret);
 
 public record ProviderRefundResult(string RefundId, bool Succeeded);
+
+/// <summary>What became of a <see cref="IPaymentProvider.CancelAsync"/> (ADR-0076).</summary>
+public record ProviderCancelResult(PaymentCancelOutcome Outcome);
+
+/// <summary>The provider-agnostic outcome of cancelling an intent. Numeric and append-only, like every enum here.</summary>
+public enum PaymentCancelOutcome
+{
+    /// <summary>The intent is cancelled (now, or it already was): it can no longer be paid.</summary>
+    Cancelled = 1,
+
+    /// <summary>The intent had already succeeded — the money moved; only a refund gives it back.</summary>
+    AlreadySucceeded = 2,
+
+    /// <summary>The provider cannot cancel it right now (Stripe: <c>processing</c>); its final webhook decides.</summary>
+    NotCancellable = 3,
+}
 
 /// <summary>
 /// Normalized webhook event — provider-agnostic so consumers never see Stripe types. <see cref="OrderId"/> is the

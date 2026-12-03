@@ -6,7 +6,8 @@ namespace ThreeCommerce.Payments.Infrastructure;
 /// Webhook events whose payment intent was not known on arrival (ADR-0075), exported through the service's OTel
 /// pipeline (the meter is added in Payments' Program.cs) → collector → Prometheus/Mimir, for the unmatched-webhook
 /// alerts (audit WP C3). <c>accepted</c> and <c>expired</c> are the ones to page on: each is a provider event — possibly
-/// a captured payment — that never reached its payment.
+/// a captured payment — that never reached its payment. The same meter carries the orphan-payment counters of ADR-0076
+/// (payments for cancelled orders, refunded automatically).
 /// </summary>
 public static class PaymentWebhookMetrics
 {
@@ -23,6 +24,20 @@ public static class PaymentWebhookMetrics
         description: "Webhook events waiting for their payment intent, as of the last unmatched-event change.");
 
     /// <param name="outcome">deferred | resolved | accepted | expired</param>
+    private static readonly Counter<long> OrphanRefunds = Meter.CreateCounter<long>(
+        "payments_orphan_payment_refunded_total",
+        description: "Payments that succeeded for an order already cancelled, booked and refunded in full automatically (ADR-0076), by trigger: late_success (the success webhook found the order cancelled) or order_cancelled (the cancellation arrived after the payment had succeeded).");
+
+    private static readonly Counter<long> CancelledOrderPayments = Meter.CreateCounter<long>(
+        "payments_cancelled_order_payment_total",
+        description: "What OrderCancelled did to the order's payment (ADR-0076), by outcome: voided (intent cancelled at the provider), voided_without_intent (never got one), already_succeeded / not_cancellable (the provider could not cancel it; a success is refunded), refunded (it had already succeeded), none (no open payment).");
+
+    public static void RecordOrphanRefund(string trigger) =>
+        OrphanRefunds.Add(1, new KeyValuePair<string, object?>("trigger", trigger));
+
+    public static void RecordCancelledOrderPayment(string outcome) =>
+        CancelledOrderPayments.Add(1, new KeyValuePair<string, object?>("outcome", outcome));
+
     public static void Record(string outcome, long count = 1)
     {
         if (count > 0)

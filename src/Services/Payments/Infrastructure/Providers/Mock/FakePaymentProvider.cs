@@ -57,6 +57,13 @@ public sealed class FakePaymentProvider : IPaymentProvider, IDirectDebitProvider
     public Task<ProviderRefundResult> RefundAsync(string paymentIntentId, long amountMinor, string idempotencyKey, CancellationToken ct) =>
         Task.FromResult(new ProviderRefundResult($"re_fake_{Guid.CreateVersion7():N}", Succeeded: true));
 
+    /// <summary>
+    /// A fake intent never settles on its own ("payment happened" is the dev simulate hook), so it is always cancellable.
+    /// A simulate fired after the cancel still books — exactly the late-success case the automatic refund covers (ADR-0076).
+    /// </summary>
+    public Task<ProviderCancelResult> CancelAsync(string paymentIntentId, string idempotencyKey, CancellationToken ct) =>
+        Task.FromResult(new ProviderCancelResult(PaymentCancelOutcome.Cancelled));
+
     public Task<MandateSetupResult> CreateMandateSetupAsync(string providerCustomerId, DirectDebitScheme scheme, string currency, CancellationToken ct)
     {
         var id = $"seti_dd_{scheme.ToString().ToLowerInvariant()}_{Guid.CreateVersion7():N}";

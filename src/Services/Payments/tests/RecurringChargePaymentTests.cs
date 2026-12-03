@@ -328,7 +328,7 @@ public class RecurringChargePaymentTests
 
     private static PaymentEventProcessor Processor(PaymentsDbContext db, RecordingProvider rail, RecordingPublisher publisher) =>
         new(db, publisher, new NoDedupe(), new FixedTime(Now.AddMonths(1)), new ListLogger<PaymentEventProcessor>(), Service(db, rail),
-            UsageBilling.For(db, rail, new FixedTime(Now.AddMonths(1)), publisher));
+            UsageBilling.For(db, rail, new FixedTime(Now.AddMonths(1)), publisher), CancelledOrders.For(db, publisher));
 
     private static PaymentWebhookEvent Event(string id, PaymentWebhookKind kind, string intent, long fee = 0) =>
         new(id, kind, intent, 0, fee, null, ProviderDisputeId: kind >= PaymentWebhookKind.DisputeCreated ? "dp_1" : null);
