@@ -254,6 +254,19 @@ you are touching before you push.
   must not update the rows itself: publish one per-key message (`GuestOrderOwnerVerified`) and consume it on
   the keyed endpoint through the SAME partitioner instance.
 
+- **A business timeout must not live in process memory (ADR-0073).** The checkout saga's 30-minute timeout used
+  to be a MassTransit `Schedule` on `UseInMemoryScheduler()`: every Ordering restart or redeploy inside the window
+  silently lost it, leaving the checkout `AwaitingPayment` and its coupon `Reserved` forever. The deadline is now
+  a column of the saga row (`CheckoutState.ExpiresAt`) and the `checkout-expiry` job fires it under a Postgres
+  advisory lock. Two things to copy for any similar timer: (1) when you ADD such a deadline column to a table
+  an older build still inserts into, give it a real DB default (`now() + interval '30 minutes'`), never the
+  EF-generated year 1 — otherwise the sweep cancels every row the old replica writes during the rollout;
+  (2) a sweep must never "cancel" a row whose owner has already finished (no saga) — that can be a paid order
+  whose `CheckoutCompleted` is still in flight or parked in an error queue; count and alert instead
+  (`ordering_checkout_orphan_attempts`). Also: a MassTransit `Schedule.Received` only fires for the message
+  carrying the saga's stored token, so a sweep cannot just publish the scheduled message type into a `Schedule`
+  — use a plain `Event` (as the checkout saga now does).
+
 ## Browser E2E (Playwright)
 
 - **A dashboard-panel failure naming a random panel ("Received: -1", "Test timeout of 60000ms exceeded") is a backend that died, not that

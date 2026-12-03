@@ -426,6 +426,10 @@
 #       for another storefront, another ship-to country/postcode, expired, negative, or in another currency (never
 #       converted); the keyless Fake quotes in the requested currency with its exponent (21.50 → EUR 2150, ¥22, KD 21.500)
 #       while a real carrier keeps its own; a recorded quote normalizes currency + destination and refuses a negative amount
+#   A3zt Unit · durable checkout timeout (ADR-0073, audit A3; CheckoutStateMachineTests, MassTransit harness): CartSubmitted
+#       stamps ExpiresAt = CreatedAt + 30 min on the saga row (no scheduled message); CheckoutExpired cancels with
+#       OrderCancelled("checkout timed out") and finalizes; an expiry after payment, or for an unknown order, is discarded
+#       (no OrderCancelled, no fault)
 #   A4  Integration · spine: outbox atomicity, durable redelivery, inbox idempotency
 #       (every fixture's teardown also fails the run if a test left a service host running —
 #       TestHostTracker; the check below treats an xUnit 'Cleanup Failure' as a failure)
@@ -579,6 +583,12 @@
 #       of the tenant (none → 4, unknown/foreign → 21, closed → 11); a valid store's totals and tax are unchanged
 #       (inclusive 20 % → 1750 of 10499, exclusive 8.25 % → 866, gross 11365). Phase3Fixture seeds a real default store
 #       and stamps it as the gateway would for a request with no store header
+#   A4lb Integration · durable checkout timeout sweep (ADR-0073, audit A3 / messaging F1, CheckoutExpirySweepTests, Phase3):
+#       a coupon checkout survives an Ordering RESTART inside its window and the restarted host's checkout-expiry sweep
+#       still times it out (attempt Cancelled, coupon hold Released, saga finalized, zero trial balance); the sweep
+#       re-sends an expiry only after its resend interval and counts sagas stuck past the grace; a held advisory lock
+#       (another replica) makes a run skip untouched; an AwaitingPayment attempt with NO saga is only counted
+#       (ordering_checkout_orphan_attempts), never auto-cancelled
 #   A5  Integration · Identity auth: register no-enumeration, logout revocation,
 #       /me requires claims, wrong password rejected, reset revokes sessions;
 #       master-admin user mgmt (list / reset temp password / change email) (AdminUserManagementTests);
@@ -1266,6 +1276,11 @@ run_automated() {
   if dotnet test "$ROOT/3commerce.sln" --no-build \
       --filter 'Category!=Integration&(FullyQualifiedName~ShippingChargeTests|FullyQualifiedName~CarrierAdapterTests)' 2>&1 \
       | grep -q 'Failed: *0'; then pass "A3zs shipping from a recorded quote"; else fail "A3zs shipping from a recorded quote"; fi
+
+  stage "A3zt Durable checkout timeout (ADR-0073) — saga deadline + the one expiry path, late expiries discarded"
+  if dotnet test "$ROOT/3commerce.sln" --no-build \
+      --filter 'Category!=Integration&FullyQualifiedName~CheckoutStateMachineTests' 2>&1 \
+      | grep -q 'Failed: *0'; then pass "A3zt durable checkout timeout"; else fail "A3zt durable checkout timeout"; fi
 
   stage "A4–A6  Integration tests (Testcontainers — Docker required)"
   local out; out="$(dotnet test "$ROOT/tests/3commerce.IntegrationTests" --no-build --filter 'Category=Integration' 2>&1)"

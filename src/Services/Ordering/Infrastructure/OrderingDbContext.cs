@@ -2,6 +2,7 @@ using System.Text.Json;
 using MassTransit;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
+using ThreeCommerce.BuildingBlocks.Infrastructure.Scheduling;
 using ThreeCommerce.Ordering.Domain;
 using ThreeCommerce.Ordering.Infrastructure.Sagas;
 
@@ -195,6 +196,8 @@ public class OrderingDbContext(DbContextOptions<OrderingDbContext> options) : Db
             attempt.Property(x => x.TaxDestinationCountry).HasMaxLength(2).HasDefaultValue(string.Empty);
             ConfigureBuyerIdentity(attempt);
             attempt.HasIndex(x => new { x.StorefrontId, x.Status });
+            // The expiry sweep counts AwaitingPayment attempts left without a saga (ADR-0073).
+            attempt.HasIndex(x => new { x.Status, x.CreatedAt });
             attempt.HasMany(x => x.Lines).WithOne().HasForeignKey(l => l.CheckoutAttemptId);
         });
 
@@ -252,7 +255,13 @@ public class OrderingDbContext(DbContextOptions<OrderingDbContext> options) : Db
         {
             s.HasKey(x => x.CorrelationId);
             s.Property(x => x.CurrentState).HasMaxLength(64);
+            // The checkout-expiry sweep's lookup (ADR-0073): AwaitingPayment sagas past their deadline.
+            s.HasIndex(x => new { x.CurrentState, x.ExpiresAt });
         });
+
+        // Scheduled-job run history + Job Manager schedule overrides (mt6_3) — the checkout-expiry sweep.
+        modelBuilder.ConfigureJobRuns();
+        modelBuilder.ConfigureScheduleOverrides();
 
         modelBuilder.AddInboxStateEntity();
         modelBuilder.AddOutboxMessageEntity();

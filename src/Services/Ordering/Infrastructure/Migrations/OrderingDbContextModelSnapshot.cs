@@ -191,6 +191,60 @@ namespace ThreeCommerce.Ordering.Infrastructure.Migrations
                     b.ToTable("OutboxState", "ordering");
                 });
 
+            modelBuilder.Entity("ThreeCommerce.BuildingBlocks.Infrastructure.Scheduling.JobRun", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("CompletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Error")
+                        .HasMaxLength(1024)
+                        .HasColumnType("character varying(1024)");
+
+                    b.Property<string>("JobName")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<DateTimeOffset>("StartedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("JobName", "StartedAt");
+
+                    b.ToTable("JobRuns", "ordering");
+                });
+
+            modelBuilder.Entity("ThreeCommerce.BuildingBlocks.Infrastructure.Scheduling.ScheduleOverride", b =>
+                {
+                    b.Property<string>("JobName")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<string>("Cron")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<bool>("Paused")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("JobName");
+
+                    b.ToTable("ScheduleOverrides", "ordering");
+                });
+
             modelBuilder.Entity("ThreeCommerce.Ordering.Domain.Cart", b =>
                 {
                     b.Property<Guid>("Id")
@@ -457,6 +511,8 @@ namespace ThreeCommerce.Ordering.Infrastructure.Migrations
                         .HasColumnType("text");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("Status", "CreatedAt");
 
                     b.HasIndex("StorefrontId", "Status");
 
@@ -1376,6 +1432,12 @@ namespace ThreeCommerce.Ordering.Infrastructure.Migrations
                     b.Property<string>("Email")
                         .HasColumnType("text");
 
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("ExpirySweptAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("PaymentIntentId")
                         .HasColumnType("text");
 
@@ -1383,6 +1445,8 @@ namespace ThreeCommerce.Ordering.Infrastructure.Migrations
                         .HasColumnType("uuid");
 
                     b.HasKey("CorrelationId");
+
+                    b.HasIndex("CurrentState", "ExpiresAt");
 
                     b.ToTable("CheckoutStates", "ordering");
                 });

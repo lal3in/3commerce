@@ -1,11 +1,13 @@
 using MassTransit;
 using Microsoft.EntityFrameworkCore;
+using OpenTelemetry.Metrics;
 using ThreeCommerce.BuildingBlocks.Contracts.Payments;
 using ThreeCommerce.BuildingBlocks.Infrastructure.Audit;
 using ThreeCommerce.BuildingBlocks.Infrastructure.Auth;
 using ThreeCommerce.BuildingBlocks.Infrastructure.Configuration;
 using ThreeCommerce.BuildingBlocks.Infrastructure.Messaging;
 using ThreeCommerce.BuildingBlocks.Infrastructure.Observability;
+using ThreeCommerce.BuildingBlocks.Infrastructure.Scheduling;
 using ThreeCommerce.BuildingBlocks.Infrastructure.Web;
 using ThreeCommerce.Ordering.Api;
 using ThreeCommerce.Ordering.Api.Endpoints;
@@ -13,6 +15,7 @@ using ThreeCommerce.Ordering.Infrastructure;
 using ThreeCommerce.Ordering.Infrastructure.Consumers;
 using ThreeCommerce.Ordering.Infrastructure.Projections;
 using ThreeCommerce.Ordering.Infrastructure.Sagas;
+using ThreeCommerce.Ordering.Infrastructure.Scheduling;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.AddContainerConfig();
@@ -51,9 +54,9 @@ builder.Services.AddServiceBus<OrderingDbContext>(builder.Configuration,
             });
         bus.AddRequestClient<AuthorizePayment>();
         bus.AddRequestClient<ThreeCommerce.BuildingBlocks.Contracts.Fulfillment.ResolveShippingQuote>(); // the charged shipping quote (ADR-0071)
-    },
-    // In-memory scheduler backs the saga's 30-min checkout timeout (no broker plugin needed).
-    configureTransport: (_, cfg) => cfg.UseInMemoryScheduler());
+    });
+// No message scheduler: the checkout timeout is a deadline on the saga row, fired by the checkout-expiry
+// sweep below (ADR-0073) — an in-memory scheduled message was lost on every restart or redeploy.
 
 builder.Services.AddServiceHealth<OrderingDbContext>();
 builder.Services.AddInternalClaimsAuth(builder.Configuration, builder.Environment);
@@ -65,6 +68,21 @@ builder.Services.AddScoped<CartService>();
 builder.Services.AddScoped<PromotionRedemptionService>();
 // Per-storefront order numbers, allocated atomically outside the confirming consumer's transaction (gaps allowed).
 builder.Services.AddScoped<OrderNumberAllocator>();
+
+// The durable checkout timeout (ADR-0073): every minute, cancel each checkout whose payment window ran out
+// (replica-safe via an advisory lock), recorded as a JobRun. Gated by Scheduling:Enabled (default on) like the
+// other services' jobs — integration tests boot many hosts in one process and call the sweeper directly.
+builder.Services.AddScoped<CheckoutExpirySweeper>();
+builder.Services.AddScoped<IJobRunStore, EfJobRunStore<OrderingDbContext>>();
+builder.Services.AddScoped<IScheduleOverrideStore, EfScheduleOverrideStore<OrderingDbContext>>();
+if (builder.Configuration.GetValue("Scheduling:Enabled", true))
+{
+    builder.Services.AddScheduledJobs(builder.Configuration, "ordering", jobs => jobs
+        .Add<CheckoutExpiryJob>(CheckoutExpiryJob.JobName, CheckoutExpiryJob.Cron));
+}
+
+// ordering_checkout_expiry_swept_total / _stuck_sagas / _orphan_attempts (the stuck-checkout alerts, audit C3).
+builder.Services.ConfigureOpenTelemetryMeterProvider(metrics => metrics.AddMeter(CheckoutExpiryMetrics.MeterName));
 
 ThreeCommerce.Ordering.Api.Endpoints.CartEndpoints.StoreCurrency = builder.Configuration["Store:Currency"] ?? "EUR";
 
@@ -79,6 +97,11 @@ if (app.Environment.IsDevelopment())
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapServiceHealth();
+if (app.Configuration.GetValue("Scheduling:Enabled", true))
+{
+    app.MapJobControl(); // JobControlService is only registered when the scheduler is enabled
+}
+
 app.MapCart();
 app.MapCheckout();
 app.MapOrders();
