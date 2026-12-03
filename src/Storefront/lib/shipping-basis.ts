@@ -7,7 +7,7 @@ import { getAddresses, type AddressDto, type CartDto } from "@/lib/gateway";
  * A free-shipping promotion is worth exactly the shipping amount, so a preview that guesses the amount
  * can pick a different winner than checkout. The fix is to stop guessing: whenever a shipping address is
  * known — a signed-in shopper's default one, or the one a guest already entered at checkout — quote the
- * SAME Fulfillment carrier endpoint whose amount rides the checkout POST as `selectedShippingAmountMinor`,
+ * SAME Fulfillment carrier endpoint whose recorded quote checkout charges (`selectedShippingQuoteId`, ADR-0071),
  * and hand Ordering that rate. Ordering then evaluates the promotion contest on the amount it will charge.
  *
  * When no address is known at all, `shippingMinor` is null and Ordering returns a PROVISIONAL verdict
@@ -153,12 +153,14 @@ export async function quoteCartShipping(
         destination,
         origin: QUOTE_ORIGIN,
         parcel: QUOTE_PARCEL,
+        // Rates in the cart's currency only (ADR-0071): checkout refuses any other, and nothing converts.
+        currency: cart.currency,
       }),
       cache: "no-store",
     });
     if (response.ok) {
-      const body = (await response.json()) as { rates: { amountMinor: number }[] };
-      amountMinor = body.rates[0]?.amountMinor ?? null;
+      const body = (await response.json()) as { rates: { amountMinor: number; currency: string }[] };
+      amountMinor = body.rates.find((rate) => rate.currency.toUpperCase() === cart.currency.toUpperCase())?.amountMinor ?? null;
     }
   } catch {
     // A carrier outage must never break the cart: fall through with no rate.

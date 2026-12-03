@@ -190,6 +190,8 @@
     "getRates": "Obtener tarifas de envío",
     "gettingRates": "Obteniendo tarifas…",
     "rateOption": "{service} · {days, plural, one {# día} other {# días}}",
+    "standardShippingFallback": "No hay tarifa de transportista en su moneda, así que se aplica el envío estándar de {amount}.",
+    "noShippingRate": "No hay ninguna tarifa de envío disponible en {currency}. Pruebe otra dirección o la recogida en almacén.",
     "shippingRateChoice": "Tarifa de envío",
     "payment": "Pago",
     "paymentOptions": "Opciones de pago",

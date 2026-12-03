@@ -28,6 +28,7 @@ builder.Services.AddServiceBus<FulfillmentDbContext>(builder.Configuration, bus 
     bus.AddConsumer<OrderDeliveredConsumer>();
     bus.AddConsumer<RestockRequestedConsumer>();
     bus.AddConsumer<FulfillmentStorefrontDuplicatedConsumer>(); // queue fulfillment-storefront-duplicated — Payments owns storefront-duplicated (ADR-0060)
+    bus.AddConsumer<ShippingQuoteResolutionConsumer>(); // checkout resolves the persisted quote it charges (ADR-0071)
 });
 builder.Services.AddServiceHealth<FulfillmentDbContext>();
 builder.Services.AddInternalClaimsAuth(builder.Configuration, builder.Environment);
@@ -55,6 +56,7 @@ builder.Services.AddSingleton<ICarrierRateProvider, PackAndSendRateProvider>();
 builder.Services.AddSingleton<CarrierRegistry>();
 builder.Services.AddSingleton<ParcelResolver>();
 builder.Services.AddScoped<ShippingQuoteService>();
+builder.Services.AddScoped<ShippingQuoteStore>();
 
 // Dropship (mt4_4b): Fake supplier-order provider until real suppliers onboard (per-source creds).
 builder.Services.AddSingleton<ThreeCommerce.Fulfillment.Domain.Dropship.ISupplierOrderProvider,

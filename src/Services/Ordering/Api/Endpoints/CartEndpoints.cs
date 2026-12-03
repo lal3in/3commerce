@@ -79,8 +79,8 @@ public static class CartEndpoints
     /// Shipping — the one input a preview may not know — is resolved in checkout's own order (ADR-0051):
     /// a cart with no shippable line, or one whose ship rules already cover shipping, pays 0 and is
     /// therefore never ambiguous; otherwise <paramref name="shippingMinor"/> carries the rate the client
-    /// quoted from Fulfillment for the shopper's shipping address — the SAME carrier quote whose amount
-    /// rides the checkout POST as <c>SelectedShippingAmountMinor</c>. Only a shippable cart with no
+    /// quoted from Fulfillment for the shopper's shipping address — the SAME recorded carrier quote checkout charges
+    /// by its <c>SelectedShippingQuoteId</c> (ADR-0071). Only a shippable cart with no
     /// address yet leaves the rate unknown, and there the evaluator returns a PROVISIONAL verdict rather
     /// than committing to a winner that could flip. It is never a charge input: shipping is charged from
     /// the quote checkout itself validates, so a client that sends a nonsense rate only mis-informs
@@ -95,7 +95,7 @@ public static class CartEndpoints
     private static async Task<Ok<CartSummaryResponse>> GetSummary(
         Guid? storefrontId, string? couponCode, long? shippingMinor, string? shipToCountry,
         HttpContext http, CartService carts, OrderingDbContext db,
-        PromotionRedemptionService redemptions, TimeProvider time, CancellationToken ct)
+        PromotionRedemptionService redemptions, TimeProvider time, IConfiguration config, CancellationToken ct)
     {
         var userId = UserId(http.User);
         var cart = await carts.GetOrCreateAsync(userId, EnsureCartKey(http), ct);
@@ -266,7 +266,8 @@ public static class CartEndpoints
             couponEvaluation.Status, enteredCode, couponEvaluation.Name, preview.Basis, renewals,
             unavailableLine is null ? CheckoutBlock.None : CheckoutBlock.SupplyUnavailable,
             unavailableLine is null ? null : CheckoutGate.SupplyUnavailableMessage(unavailableLine.Title),
-            storefrontCopy?.Currency));
+            storefrontCopy?.Currency,
+            CheckoutEndpoints.FlatShippingMinorFor(currency, config)));
     }
 
     private static Guid? HeaderGuid(HttpContext http, string name) =>
@@ -461,7 +462,10 @@ public record CartSummaryResponse(
     CheckoutBlock CheckoutBlock = CheckoutBlock.None,
     string? CheckoutBlockedReason = null,
     // The currency this storefront sells in (null when no storefront config is projected).
-    string? StorefrontCurrency = null);
+    string? StorefrontCurrency = null,
+    // What checkout charges for shipping when the shopper selects no carrier rate (ADR-0071): the cart currency's flat
+    // fallback in ITS minor units, or null when that currency has none (checkout then requires a quoted rate).
+    long? FlatShippingMinor = null);
 
 /// <summary>
 /// What the cart's recurring lines of one billing period cost per period after the first. <see cref="TaxAdded"/>

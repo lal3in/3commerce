@@ -322,6 +322,17 @@ the undiscounted price, a resolver that ignores price-less offers). Two resolver
 interchangeable at a call site (`ResolvePricingOffer` vs `ResolveSupplyOffer`/`ResolveLineOffer`, formerly `ResolveOffer`) are not. Trace the number
 into Support/RMA, Payments renewals, and a second live storefront sharing the currency.
 
+Checkout shipping (Ordering + Fulfillment, ADR-0071):
+
+- **Shipping is charged from a recorded Fulfillment quote, never a request amount.** A new order-creating path sends
+  `selectedShippingQuoteId` (a `quoteId` from `POST /api/fulfillment/shipping/quote`) or nothing (the flat fallback).
+  `selectedShippingAmountMinor` alone is a 400. A quote is bound to its tenant, storefront, ship-to country + postcode,
+  expiry and **currency**. A carrier rate in another currency is refused, never converted, so quote with
+  `currency = <cart currency>` and offer only in-currency rates. The flat fallback is per currency in MAJOR units
+  (`ShippingCharge.DefaultFlatFallbackMajor`, `Shipping:FlatFallback:<ISO>`). An unlisted currency has NONE unless
+  `Shipping:FlatFallback:Default` is set, so a fictional-currency test store needs a quote
+  (`Phase3Fixture.SeedShippingQuoteAsync`) or that host setting (Phase 3 sets `Default = 4.99`; `QXF` stays `off`).
+
 Checkout tax (Ordering, ADR-0063 P1):
 
 - **Never compute tax inline — ask `ITaxStrategy`** (`StorefrontRateTaxStrategy.For(storefrontCopy)`), and charge

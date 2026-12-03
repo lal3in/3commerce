@@ -139,6 +139,40 @@ public sealed class Phase3Fixture : IAsyncLifetime
     public WebApplicationFactory<ThreeCommerce.Catalog.Api.IApiMarker> Catalog =>
         _catalog ??= CreateFactory<ThreeCommerce.Catalog.Api.IApiMarker, ThreeCommerce.Catalog.Infrastructure.CatalogDbContext>("catalog_db");
 
+    private WebApplicationFactory<ThreeCommerce.Fulfillment.Api.IApiMarker>? _fulfillment;
+
+    /// <summary>
+    /// A Fulfillment host on the SAME broker as Ordering, created on first use: it records shipping quotes
+    /// (<c>POST /shipping/quote</c>) and answers checkout's <c>ResolveShippingQuote</c> (ADR-0071), so a test charges
+    /// shipping exactly the way production does — from a quote Fulfillment recorded, never a client amount.
+    /// </summary>
+    public WebApplicationFactory<ThreeCommerce.Fulfillment.Api.IApiMarker> Fulfillment =>
+        _fulfillment ??= CreateFactory<ThreeCommerce.Fulfillment.Api.IApiMarker, ThreeCommerce.Fulfillment.Infrastructure.FulfillmentDbContext>("fulfillment_db");
+
+    /// <summary>
+    /// Records a shipping quote in Fulfillment's own table — what <c>POST /shipping/quote</c> writes — with a chosen
+    /// amount, currency, destination and expiry, and returns its id for checkout's <c>selectedShippingQuoteId</c>.
+    /// The default storefront is the tenant id: what checkout resolves for a request with no store header.
+    /// </summary>
+    public async Task<Guid> SeedShippingQuoteAsync(
+        long amountMinor, string currency = "EUR", Guid? storefrontId = null, string country = "DE", string postcode = "10115",
+        DateTimeOffset? expiresAt = null)
+    {
+        var tenantId = new Guid("00000000-0000-0000-0000-000000000001");
+        var now = DateTimeOffset.UtcNow;
+        var quote = ThreeCommerce.Fulfillment.Domain.Carriers.ShippingQuote.From(
+            tenantId, storefrontId ?? tenantId,
+            new ThreeCommerce.Fulfillment.Domain.Carriers.CarrierRate(
+                ThreeCommerce.Fulfillment.Domain.CarrierCode.Fake, "standard", "Fake Standard", amountMinor, currency, 4),
+            new ThreeCommerce.Fulfillment.Domain.Carriers.ShipAddress("B", "1 St", "Berlin", postcode, country),
+            now, expiresAt ?? now.AddMinutes(30));
+        using var scope = Fulfillment.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ThreeCommerce.Fulfillment.Infrastructure.FulfillmentDbContext>();
+        db.ShippingQuotes.Add(quote);
+        await db.SaveChangesAsync();
+        return quote.Id;
+    }
+
     public async Task InitializeAsync()
     {
         await Task.WhenAll(_postgres.StartAsync(), _rabbitMq.StartAsync());
@@ -148,6 +182,8 @@ public sealed class Phase3Fixture : IAsyncLifetime
         // Catalog is started LAZILY (see Catalog) — only the suites that compare checkout with the
         // storefront listing pay for it. Its migrations need citext + pg_trgm (product search).
         await _postgres.ExecScriptAsync("CREATE DATABASE catalog_db;");
+        // Fulfillment (the recorded shipping quotes checkout charges, ADR-0071) is started lazily too.
+        await _postgres.ExecScriptAsync("CREATE DATABASE fulfillment_db;");
         var ext = await _postgres.ExecAsync(["psql", "-U", "postgres", "-d", "catalog_db", "-c",
             "CREATE EXTENSION IF NOT EXISTS citext; CREATE EXTENSION IF NOT EXISTS pg_trgm;"]);
         if (ext.ExitCode != 0)
@@ -285,6 +321,11 @@ public sealed class Phase3Fixture : IAsyncLifetime
             if (_catalog is not null)
             {
                 await _catalog.DisposeAsync();
+            }
+
+            if (_fulfillment is not null)
+            {
+                await _fulfillment.DisposeAsync();
             }
 
             leaked = await _hosts.DisposeLeakedAsync();
@@ -443,6 +484,11 @@ public sealed class Phase3Fixture : IAsyncLifetime
             builder.UseSetting("InternalAuth:PublicKey", PublicKeyPem);
             builder.UseSetting("Stripe:SecretKey", string.Empty); // force the fake provider
             builder.UseSetting("Scheduling:Enabled", "false");
+            // ADR-0071: an unlisted currency has NO flat shipping fallback in production (checkout needs a quoted rate).
+            // The suites here sell in fictional currencies (QBA, SGD…) to isolate their stores, so this host opts into
+            // the deployment-wide default for them; QXF stays off so the fail-closed refusal is still pinned over HTTP.
+            builder.UseSetting("Shipping:FlatFallback:Default", "4.99");
+            builder.UseSetting("Shipping:FlatFallback:QXF", "off");
             // Identity: no dev admin seeding (tests seed their own staff users).
             builder.UseSetting("Identity:SeedAdmin:Email", string.Empty);
             // Host start waits for the bus, so a disposed factory can't leave a zombie consumer on the

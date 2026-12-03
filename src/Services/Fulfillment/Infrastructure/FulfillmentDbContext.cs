@@ -17,6 +17,7 @@ public class FulfillmentDbContext(DbContextOptions<FulfillmentDbContext> options
     public DbSet<Domain.Dropship.SupplierAvailability> SupplierAvailabilities => Set<Domain.Dropship.SupplierAvailability>();
     public DbSet<OrderHold> OrderHolds => Set<OrderHold>();
     public DbSet<HeldOrder> HeldOrders => Set<HeldOrder>();
+    public DbSet<Domain.Carriers.ShippingQuote> ShippingQuotes => Set<Domain.Carriers.ShippingQuote>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -70,6 +71,19 @@ public class FulfillmentDbContext(DbContextOptions<FulfillmentDbContext> options
             carrier.Property(x => x.Status).HasConversion<string>().HasMaxLength(16);
             carrier.Property(x => x.CredentialRef).HasMaxLength(200);
             carrier.HasIndex(x => new { x.TenantId, x.StorefrontId });
+        });
+
+        // Persisted carrier quotes (ADR-0071): checkout charges shipping from the row it names, never a client amount.
+        modelBuilder.Entity<Domain.Carriers.ShippingQuote>(quote =>
+        {
+            quote.Property(x => x.Carrier).HasConversion<string>().HasMaxLength(24);
+            quote.Property(x => x.Service).HasMaxLength(64);
+            quote.Property(x => x.ServiceName).HasMaxLength(200);
+            quote.Property(x => x.Currency).HasMaxLength(3);
+            quote.Property(x => x.DestinationCountry).HasMaxLength(2);
+            quote.Property(x => x.DestinationPostcode).HasMaxLength(32);
+            // Pruning deletes by expiry, so it must not scan the table.
+            quote.HasIndex(x => x.ExpiresAt);
         });
 
         modelBuilder.Entity<Domain.Dropship.SupplierOrder>(order =>

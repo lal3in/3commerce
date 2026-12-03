@@ -50,6 +50,7 @@ builder.Services.AddServiceBus<OrderingDbContext>(builder.Configuration,
                 r.LockStatementProvider = new MassTransit.EntityFrameworkCoreIntegration.PostgresLockStatementProvider(enableSchemaCaching: false);
             });
         bus.AddRequestClient<AuthorizePayment>();
+        bus.AddRequestClient<ThreeCommerce.BuildingBlocks.Contracts.Fulfillment.ResolveShippingQuote>(); // the charged shipping quote (ADR-0071)
     },
     // In-memory scheduler backs the saga's 30-min checkout timeout (no broker plugin needed).
     configureTransport: (_, cfg) => cfg.UseInMemoryScheduler());

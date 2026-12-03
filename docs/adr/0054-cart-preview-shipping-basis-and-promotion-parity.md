@@ -56,7 +56,9 @@ Three facts shaped the fix.
    DISPLAY input only: shipping is charged from the quote **checkout itself** validates (service, expiry,
    revalidation), so a client that sends a nonsense rate only mis-informs itself. The value is clamped to
    a sane range before it is scored. This mirrors how checkout already receives
-   `SelectedShippingAmountMinor` from the client rather than re-quoting server-side.
+   `SelectedShippingAmountMinor` from the client rather than re-quoting server-side. *(Superseded for the
+   charge by [ADR-0071](./0071-shipping-charged-from-a-recorded-quote.md): checkout now charges the quote
+   Fulfillment recorded, sent as `selectedShippingQuoteId`; a client amount is never charged.)*
 
 3. **The storefront does the quoting, against the same endpoint and with the same request.** The cart and
    checkout pages resolve a destination — the address a shopper already entered (kept in an HttpOnly

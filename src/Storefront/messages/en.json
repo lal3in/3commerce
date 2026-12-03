@@ -190,6 +190,8 @@
     "getRates": "Get shipping rates",
     "gettingRates": "Getting rates…",
     "rateOption": "{service} · {days, plural, one {# day} other {# days}}",
+    "standardShippingFallback": "No carrier rate is available in your currency, so standard shipping of {amount} applies.",
+    "noShippingRate": "No shipping rate is available in {currency}. Try another address or collect at warehouse.",
     "shippingRateChoice": "Shipping rate",
     "payment": "Payment",
     "paymentOptions": "Payment options",

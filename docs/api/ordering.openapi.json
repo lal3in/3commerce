@@ -953,7 +953,8 @@
               "integer",
               "string"
             ],
-            "format": "int64"
+            "format": "int64",
+            "description": "OBSOLETE (ADR-0071): never charged. Refused (checkoutBlock 8) without selectedShippingQuoteId; ignored with one."
           },
           "selectedShippingExpiresAt": {
             "type": [
@@ -996,6 +997,14 @@
               }
             ],
             "description": "The optional business-purchase block (ADR-0063 P3). Null = a consumer purchase."
+          },
+          "selectedShippingQuoteId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid",
+            "description": "ADR-0071: the quoteId of a rate from POST /api/fulfillment/shipping/quote. Checkout charges the amount Fulfillment recorded for it. Null = the cart currency's flat fallback."
           }
         }
       },
@@ -1557,6 +1566,16 @@
               "null",
               "string"
             ]
+          },
+          "flatShippingMinor": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int64",
+            "description": "ADR-0071: the cart currency's flat shipping fallback in its minor units (charged when no rate is selected), or null when it has none."
           }
         }
       },

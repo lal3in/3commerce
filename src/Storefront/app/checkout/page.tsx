@@ -80,7 +80,7 @@ export default async function CheckoutPage({
       </div>
       <CouponBox code={enteredCoupon} status={couponStatus} promotionName={summary?.couponPromotionName ?? ""} />
       <CheckoutForm cart={cart} profile={profile} addresses={addresses} paymentMethods={paymentMethods} taxRateBasisPoints={taxRateBasisPoints} taxInclusive={taxInclusive} shipToCountries={shipToCountries} discountBps={discountBps} subtotalMinor={subtotalMinor} promotionDiscountMinor={promotionDiscountMinor} appliedPromotions={appliedPromotions} freeShippingApplied={freeShippingApplied} promotionBasis={promotionBasis} appliedCouponCode={appliedCouponCode}
-      renewals={renewals} />
+      renewals={renewals} flatShippingMinor={summary?.flatShippingMinor ?? null} />
     </div>
   );
 }

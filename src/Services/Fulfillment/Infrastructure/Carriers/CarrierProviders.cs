@@ -1,3 +1,4 @@
+using ThreeCommerce.BuildingBlocks.Contracts.Reference;
 using ThreeCommerce.Fulfillment.Domain;
 using ThreeCommerce.Fulfillment.Domain.Carriers;
 
@@ -15,12 +16,16 @@ public sealed class FakeCarrierProvider : ICarrierRateProvider, ICarrierLabelPro
     {
         var crossBorder = !string.Equals(request.Origin.Country, request.Destination.Country, StringComparison.OrdinalIgnoreCase);
         var weightUnits = Math.Max(1, request.Parcel.WeightGrams / 500);
-        var baseRate = 500 + (weightUnits * 150) + (crossBorder ? 1500 : 0);
+        // A price list in MAJOR units, quoted in the currency the order is charged in (ADR-0071) — AUD when none is
+        // asked for. Money.ToMinor applies that currency's exponent, so it is 6.50 AUD = 650, never ¥650 or 0.650 KWD.
+        // A fake carrier has no real tariff to convert from: this is a price list, not an exchange rate.
+        var currency = QuoteCurrency(request.Currency);
+        var baseRate = 5.00m + (weightUnits * 1.50m) + (crossBorder ? 15.00m : 0m);
 
         var rates = new List<CarrierRate>
         {
-            new(Carrier, "standard", "Fake Standard", baseRate, "AUD", crossBorder ? 10 : 4),
-            new(Carrier, "express", "Fake Express", baseRate + 800, "AUD", crossBorder ? 5 : 2),
+            new(Carrier, "standard", "Fake Standard", Money.ToMinor(baseRate, currency), currency, crossBorder ? 10 : 4),
+            new(Carrier, "express", "Fake Express", Money.ToMinor(baseRate + 8.00m, currency), currency, crossBorder ? 5 : 2),
         };
         return Task.FromResult(Filter(rates, request.Service));
     }
@@ -40,6 +45,13 @@ public sealed class FakeCarrierProvider : ICarrierRateProvider, ICarrierLabelPro
 
     public Task<TrackingStatus> GetTrackingAsync(string trackingNumber, CancellationToken ct) =>
         Task.FromResult(new TrackingStatus(trackingNumber, "in_transit", null));
+
+    /// <summary>The requested ISO 4217 code when it is one (three letters), else AUD — the Fake's historical currency.</summary>
+    internal static string QuoteCurrency(string? requested)
+    {
+        var code = (requested ?? string.Empty).Trim().ToUpperInvariant();
+        return code.Length == 3 && code.All(c => c is >= 'A' and <= 'Z') ? code : "AUD";
+    }
 
     internal static IReadOnlyList<CarrierRate> Filter(List<CarrierRate> rates, string? service) =>
         service is null ? rates : rates.Where(r => r.Service == service).ToList();

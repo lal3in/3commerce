@@ -190,6 +190,8 @@
     "getRates": "获取运费",
     "gettingRates": "获取运费中…",
     "rateOption": "{service} · {days, plural, one {# 天} other {# 天}}",
+    "standardShippingFallback": "没有以您的货币计价的承运商费率，因此适用 {amount} 的标准运费。",
+    "noShippingRate": "没有以 {currency} 计价的运费。请尝试其他地址或仓库自提。",
     "shippingRateChoice": "运费费率",
     "payment": "支付",
     "paymentOptions": "支付方式",
