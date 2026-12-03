@@ -1,5 +1,6 @@
 using MassTransit;
 using Microsoft.EntityFrameworkCore;
+using OpenTelemetry.Metrics;
 using ThreeCommerce.BuildingBlocks.Infrastructure.Audit;
 using ThreeCommerce.BuildingBlocks.Infrastructure.Auth;
 using ThreeCommerce.BuildingBlocks.Infrastructure.Authz;
@@ -62,6 +63,9 @@ builder.Services.AddPermissionGate(builder.Configuration);
 
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<PaymentEventProcessor>();
+// payments_webhook_unmatched_total{outcome} / payments_webhook_unmatched_backlog — webhooks that overtook their
+// payment intent (ADR-0075); the unmatched-webhook alerts are audit WP C3.
+builder.Services.ConfigureOpenTelemetryMeterProvider(metrics => metrics.AddMeter(PaymentWebhookMetrics.MeterName));
 builder.Services.AddScoped<WebhookSecretService>();
 builder.Services.AddScoped<WebhookRegistrationService>();
 builder.Services.AddScoped<SubscriptionService>();

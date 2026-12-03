@@ -28,8 +28,8 @@ public sealed class MockEmailPaymentProvider(IMockPaymentCapture capture) : IPay
         var baseResponse = await _core.AuthorizeAsync(request, ct);
         var intentId = baseResponse.PaymentIntentId;
 
-        // Capture the FULL would-be payload (redacted) BEFORE any state save — it rides the consumer's
-        // outbox so it commits atomically with the pending Payment (publish-before-SaveChangesAsync).
+        // Capture the FULL would-be payload (redacted) — it rides the consumer's outbox, so it commits with the
+        // authorization's answer (the pending Payment itself is committed before the provider call, ADR-0075).
         await capture.CaptureAuthorizeAsync(request, intentId, PaymentMode.LocalMock, ct);
 
         return (request.Scenario ?? MockScenario.Success) switch

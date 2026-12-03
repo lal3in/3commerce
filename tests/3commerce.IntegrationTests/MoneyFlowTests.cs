@@ -932,6 +932,24 @@ public class MoneyFlowTests(Phase3Fixture fixture)
     }
 
     [Fact]
+    public async Task A_webhook_for_an_unknown_intent_is_answered_409_and_not_recorded()
+    {
+        // ADR-0075: an event whose intent no payment carries yet is never recorded as processed — the endpoint answers a
+        // retryable 409 (a 4xx, so the 5xx SLO stays quiet) and parks it, so the provider's redelivery can still book it.
+        var intentId = $"pi_unknown_{Guid.CreateVersion7():N}";
+        using var payments = fixture.Payments.CreateClient();
+
+        var response = await payments.PostAsync($"/dev/simulate-payment/{intentId}?amountMinor=100", null);
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+        using var scope = fixture.Payments.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<PaymentsDbContext>();
+        Assert.False(await db.WebhookInbox.AnyAsync(x => x.EventId == $"evt_sim_{intentId}"));
+        Assert.True(await db.UnmatchedWebhookEvents.AnyAsync(u => u.EventId == $"evt_sim_{intentId}" && u.PaymentIntentId == intentId));
+    }
+
+    [Fact]
     public async Task Refund_reverses_the_sale_and_keeps_the_ledger_balanced()
     {
         var productId = await fixture.SeedProductAsync(8_000);

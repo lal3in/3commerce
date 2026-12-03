@@ -42,7 +42,12 @@ public record SetupIntentResult(string SetupIntentId, string ClientSecret);
 
 public record ProviderRefundResult(string RefundId, bool Succeeded);
 
-/// <summary>Normalized webhook event — provider-agnostic so consumers never see Stripe types.</summary>
+/// <summary>
+/// Normalized webhook event — provider-agnostic so consumers never see Stripe types. <see cref="OrderId"/> is the
+/// order the intent was created for, when the provider echoes it back (Stripe: the intent's <c>order_id</c> metadata,
+/// set at authorization): it lets an event that overtakes the intent id's write still find its order's payment
+/// (ADR-0075). Null when the provider carries no such reference (dispute events, the skeletons, the dev hooks).
+/// </summary>
 public record PaymentWebhookEvent(
     string EventId,
     PaymentWebhookKind Kind,
@@ -51,7 +56,8 @@ public record PaymentWebhookEvent(
     long FeeMinor,
     string? FailureReason,
     string? ProviderDisputeId = null,
-    string? DisputeStatusRaw = null);
+    string? DisputeStatusRaw = null,
+    Guid? OrderId = null);
 
 /// <summary>
 /// The normalized payment/dispute event set. Wire values are stable and numeric (platform invariant).

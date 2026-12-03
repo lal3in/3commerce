@@ -1,5 +1,6 @@
 using MassTransit;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using ThreeCommerce.BuildingBlocks.Contracts.Payments;
 using ThreeCommerce.BuildingBlocks.Infrastructure.Redis;
@@ -7,6 +8,22 @@ using ThreeCommerce.Payments.Domain;
 using ThreeCommerce.Payments.Domain.Ledger;
 
 namespace ThreeCommerce.Payments.Infrastructure;
+
+/// <summary>What became of one webhook delivery — the endpoint answers 409 only for <see cref="Deferred"/> (ADR-0075).</summary>
+public enum WebhookOutcome
+{
+    /// <summary>Processed now (or recorded with nothing to do): answer 2xx.</summary>
+    Processed = 1,
+
+    /// <summary>Already processed earlier (same provider event id): answer 2xx.</summary>
+    Duplicate = 2,
+
+    /// <summary>The event's payment intent is not known yet; NOT recorded — answer non-2xx so the provider redelivers it.</summary>
+    Deferred = 3,
+
+    /// <summary>The intent stayed unknown for the whole retry window; recorded unmatched and alerted on — answer 2xx.</summary>
+    AcceptedUnmatched = 4,
+}
 
 /// <summary>
 /// The single place a payment outcome becomes ledger truth. Both the real Stripe webhook
@@ -16,6 +33,13 @@ namespace ThreeCommerce.Payments.Infrastructure;
 /// A Redis dedupe fast-path (ADR-0044) drops already-processed duplicate deliveries before they touch
 /// Postgres. It is a positive cache populated only after the WebhookInbox row commits, so the Postgres
 /// WebhookInbox remains the exactly-once guarantee — a Redis outage or evicted key just falls through to it.
+///
+/// An event for an intent that is not known yet — it overtook the write of the intent id at checkout (ADR-0075) —
+/// is never recorded as processed: it is parked in <see cref="PaymentsDbContext.UnmatchedWebhookEvents"/> and answered
+/// <see cref="WebhookOutcome.Deferred"/>, so the provider redelivers it and a later delivery books it. Only after
+/// <c>Payments:Webhooks:UnmatchedRetryWindowHours</c> (default 24) since its first delivery is it accepted unmatched
+/// (recorded, error-logged, <c>payments_webhook_unmatched_total{outcome="accepted"}</c>), so an event that was never ours
+/// (another integration on the same provider account) cannot be redelivered forever.
 /// </summary>
 public sealed class PaymentEventProcessor(
     PaymentsDbContext db,
@@ -24,13 +48,25 @@ public sealed class PaymentEventProcessor(
     TimeProvider time,
     ILogger<PaymentEventProcessor> logger,
     SubscriptionService subscriptions,
-    Consumers.UsageChargeBilling usageCharges)
+    Consumers.UsageChargeBilling usageCharges,
+    IConfiguration? configuration = null)
 {
     // Covers the providers' redelivery window; Postgres backstops anything older, so this only bounds
     // how long the fast-path drops duplicates without a Postgres read.
     private static readonly TimeSpan DedupeTtl = TimeSpan.FromDays(3);
 
-    public async Task ProcessAsync(PaymentWebhookEvent ev, CancellationToken ct)
+    /// <summary>Unmatched events purged per delivery at most (the ones the provider stopped redelivering).</summary>
+    private const int PurgeBatch = 100;
+
+    /// <summary>
+    /// How long after its first delivery an event for an unknown intent is still answered "retry" (ADR-0075). Stripe
+    /// redelivers for up to 3 days and PayPal similarly; a real intent id is written within seconds of the provider call,
+    /// so 24 h leaves ample room for a stalled authorization to be redriven. 0 = accept at once (the pre-ADR-0075 behaviour).
+    /// </summary>
+    private TimeSpan UnmatchedRetryWindow { get; } = TimeSpan.FromHours(
+        configuration?.GetValue<double?>("Payments:Webhooks:UnmatchedRetryWindowHours") is { } hours and >= 0 ? hours : 24);
+
+    public async Task<WebhookOutcome> ProcessAsync(PaymentWebhookEvent ev, CancellationToken ct)
     {
         var dedupeKey = "webhook:" + ev.EventId;
 
@@ -39,7 +75,7 @@ public sealed class PaymentEventProcessor(
         {
             RedisMetrics.RecordIdempotencyDedupe("hit");
             logger.LogInformation("Webhook {EventId} already processed (Redis fast-path); skipping", ev.EventId);
-            return;
+            return WebhookOutcome.Duplicate;
         }
 
         RedisMetrics.RecordIdempotencyDedupe("miss");
@@ -50,12 +86,33 @@ public sealed class PaymentEventProcessor(
         {
             logger.LogInformation("Webhook {EventId} already processed; skipping", ev.EventId);
             await dedupe.MarkProcessedAsync(dedupeKey, DedupeTtl, ct); // re-prime the fast-path
-            return;
+            return WebhookOutcome.Duplicate;
         }
 
-        db.WebhookInbox.Add(new WebhookInboxEntry { EventId = ev.EventId, ReceivedAt = time.GetUtcNow() });
+        var inbox = new WebhookInboxEntry { EventId = ev.EventId, ReceivedAt = time.GetUtcNow() };
+        db.WebhookInbox.Add(inbox);
 
-        var payment = await db.Payments.SingleOrDefaultAsync(p => p.PaymentIntentId == ev.PaymentIntentId, ct);
+        // A redelivery of an event that was deferred earlier: it is processed now, so its parked row goes with it.
+        var parked = await db.UnmatchedWebhookEvents.SingleOrDefaultAsync(u => u.EventId == ev.EventId, ct);
+
+        var payment = ev.PaymentIntentId is { Length: > 0 }
+            ? await db.Payments.SingleOrDefaultAsync(p => p.PaymentIntentId == ev.PaymentIntentId, ct)
+            : null;
+        if (payment is null && ev.OrderId is { } orderId && ev.PaymentIntentId is { Length: > 0 })
+        {
+            // The event overtook the write of the intent id: checkout's Payment row is committed (Pending) BEFORE the
+            // provider is called, the intent id only after it answers (ADR-0075). The provider echoed the order back, so
+            // attach the intent to that order's payment — only one still waiting for its intent id, never another one.
+            payment = await db.Payments.SingleOrDefaultAsync(
+                p => p.OrderId == orderId && p.Kind == PaymentKind.Order && p.PaymentIntentId == string.Empty, ct);
+            if (payment is not null)
+            {
+                payment.PaymentIntentId = ev.PaymentIntentId;
+                logger.LogInformation(
+                    "Webhook {EventId} attached intent {Intent} to order {OrderId}'s payment ahead of the authorization", ev.EventId, ev.PaymentIntentId, orderId);
+            }
+        }
+
         if (payment is null
             && ev.Kind == PaymentWebhookKind.PaymentSucceeded
             && (await subscriptions.SettleAttemptAsync(ev.PaymentIntentId, ct)
@@ -64,20 +121,22 @@ public sealed class PaymentEventProcessor(
             // A subscription renewal attempt (no Payment row) settled later — the customer finished 3-D Secure on
             // the pay page (ADR-0057 amendment 2026-10-27) — or a usage charge attempt did (usage_charge_failure_feedback).
             // Settled with the inbox row, exactly once; its settled event (ADR-0063 P4b) commits with it.
-            await db.SaveChangesAsync(ct);
-            await dedupe.MarkProcessedAsync(dedupeKey, DedupeTtl, ct);
-            return;
+            await CommitAsync(dedupeKey, parked, ct);
+            return WebhookOutcome.Processed;
+        }
+
+        if (payment is null && await IsChargeAttemptAsync(ev.PaymentIntentId, ct))
+        {
+            // A renewal / usage charge attempt's other events (failed, voided …) carry nothing to book: the attempt's own
+            // answer already did. Known to us, so recorded — never parked for a redelivery.
+            logger.LogInformation("Webhook {EventId} ({Kind}) for charge attempt intent {Intent}: nothing to do", ev.EventId, ev.Kind, ev.PaymentIntentId);
+            await CommitAsync(dedupeKey, parked, ct);
+            return WebhookOutcome.Processed;
         }
 
         if (payment is null)
         {
-            // Webhook arrived before AuthorizePayment persisted — record the inbox entry and
-            // bail; the event will not be reprocessed, but for fake/dev this never happens and
-            // for Stripe the intent is always created by us first. Logged for visibility.
-            logger.LogWarning("No payment for intent {Intent}; webhook {EventId} recorded only", ev.PaymentIntentId, ev.EventId);
-            await db.SaveChangesAsync(ct);
-            await dedupe.MarkProcessedAsync(dedupeKey, DedupeTtl, ct);
-            return;
+            return await DeferOrAcceptAsync(ev, inbox, parked, dedupeKey, ct);
         }
 
         // A renewal / usage charge's payment exists only once the charge SETTLED and was booked (renewal_usage_refund_path),
@@ -90,9 +149,8 @@ public sealed class PaymentEventProcessor(
             logger.LogInformation(
                 "Webhook {EventId} ({Kind}) for charge {ChargeReference}: already settled and booked; nothing to do",
                 ev.EventId, ev.Kind, payment.ChargeReference);
-            await db.SaveChangesAsync(ct);
-            await dedupe.MarkProcessedAsync(dedupeKey, DedupeTtl, ct);
-            return;
+            await CommitAsync(dedupeKey, parked, ct);
+            return WebhookOutcome.Processed;
         }
 
         switch (ev.Kind)
@@ -163,10 +221,124 @@ public sealed class PaymentEventProcessor(
                 break;
         }
 
+        await CommitAsync(dedupeKey, parked, ct);
+        return WebhookOutcome.Processed;
+    }
+
+    /// <summary>
+    /// Commits the processed event — its inbox row, whatever it booked, and the removal of its parked row when an earlier
+    /// delivery was deferred — then primes the fast-path. Only after the commit, so Redis never claims an event is
+    /// processed that Postgres didn't record.
+    /// </summary>
+    private async Task CommitAsync(string dedupeKey, UnmatchedWebhookEvent? parked, CancellationToken ct)
+    {
+        if (parked is not null)
+        {
+            db.UnmatchedWebhookEvents.Remove(parked);
+        }
+
         await db.SaveChangesAsync(ct);
-        // Prime the fast-path only after the WebhookInbox row is durably committed, so Redis never claims
-        // an event is processed that Postgres didn't record.
         await dedupe.MarkProcessedAsync(dedupeKey, DedupeTtl, ct);
+
+        if (parked is not null)
+        {
+            logger.LogInformation(
+                "Webhook {EventId} for intent {Intent} matched on delivery {Attempts}, {Delay} after its first delivery",
+                parked.EventId, parked.PaymentIntentId, parked.Attempts + 1, time.GetUtcNow() - parked.FirstSeenAt);
+            PaymentWebhookMetrics.Record("resolved");
+            PaymentWebhookMetrics.RecordBacklog(await db.UnmatchedWebhookEvents.CountAsync(ct));
+        }
+    }
+
+    /// <summary>Whether the intent belongs to a subscription renewal or usage charge attempt (they have no Payment row until settled).</summary>
+    private async Task<bool> IsChargeAttemptAsync(string paymentIntentId, CancellationToken ct) =>
+        paymentIntentId is { Length: > 0 }
+        && (await db.SubscriptionChargeAttempts.AnyAsync(a => a.PaymentIntentId == paymentIntentId, ct)
+            || await db.UsageChargeAttempts.AnyAsync(a => a.PaymentIntentId == paymentIntentId, ct));
+
+    /// <summary>
+    /// An event whose intent is unknown (ADR-0075). Within the retry window since its first delivery it is parked, NOT
+    /// recorded in the inbox, and answered <see cref="WebhookOutcome.Deferred"/> so the provider redelivers it — the intent
+    /// id is normally written seconds later. Past the window it is accepted unmatched: recorded, so it stops coming back,
+    /// and error-logged + counted, because it may be a captured payment that never reached its order.
+    /// </summary>
+    private async Task<WebhookOutcome> DeferOrAcceptAsync(
+        PaymentWebhookEvent ev, WebhookInboxEntry inbox, UnmatchedWebhookEvent? parked, string dedupeKey, CancellationToken ct)
+    {
+        var now = time.GetUtcNow();
+        var firstSeenAt = parked?.FirstSeenAt ?? now;
+        var attempts = (parked?.Attempts ?? 0) + 1;
+
+        if (now - firstSeenAt < UnmatchedRetryWindow)
+        {
+            db.Entry(inbox).State = EntityState.Detached; // not processed: the provider must deliver it again
+            if (parked is null)
+            {
+                db.UnmatchedWebhookEvents.Add(new UnmatchedWebhookEvent
+                {
+                    EventId = ev.EventId,
+                    PaymentIntentId = ev.PaymentIntentId,
+                    Kind = ev.Kind,
+                    FirstSeenAt = now,
+                    LastSeenAt = now,
+                    Attempts = 1,
+                });
+            }
+            else
+            {
+                parked.LastSeenAt = now;
+                parked.Attempts = attempts;
+            }
+
+            var expired = await PurgeExpiredAsync(ev.EventId, now, ct);
+            await db.SaveChangesAsync(ct);
+            logger.LogWarning(
+                "No payment for intent {Intent} yet; webhook {EventId} ({Kind}) deferred for redelivery (delivery {Attempts}, first {FirstSeenAt:O})",
+                ev.PaymentIntentId, ev.EventId, ev.Kind, attempts, firstSeenAt);
+            PaymentWebhookMetrics.Record("deferred");
+            PaymentWebhookMetrics.Record("expired", expired);
+            PaymentWebhookMetrics.RecordBacklog(await db.UnmatchedWebhookEvents.CountAsync(ct));
+            return WebhookOutcome.Deferred;
+        }
+
+        // The retry window is over: record it (inbox row stays tracked) so the provider stops redelivering.
+        if (parked is not null)
+        {
+            db.UnmatchedWebhookEvents.Remove(parked);
+        }
+
+        await db.SaveChangesAsync(ct);
+        await dedupe.MarkProcessedAsync(dedupeKey, DedupeTtl, ct);
+        logger.LogError(
+            "Webhook {EventId} ({Kind}) for intent {Intent} never matched a payment within {Window} of its first delivery ({FirstSeenAt:O}, {Attempts} deliveries); recorded UNMATCHED — reconcile it with the provider",
+            ev.EventId, ev.Kind, ev.PaymentIntentId, UnmatchedRetryWindow, firstSeenAt, attempts);
+        PaymentWebhookMetrics.Record("accepted");
+        PaymentWebhookMetrics.RecordBacklog(await db.UnmatchedWebhookEvents.CountAsync(ct));
+        return WebhookOutcome.AcceptedUnmatched;
+    }
+
+    /// <summary>
+    /// Drops parked events the provider stopped redelivering (unseen for a whole retry window), error-logging each one:
+    /// like an accepted one, it may be a payment that never reached its order. Bounded per call; keeps the table to the
+    /// live backlog without a job.
+    /// </summary>
+    private async Task<int> PurgeExpiredAsync(string currentEventId, DateTimeOffset now, CancellationToken ct)
+    {
+        var cutoff = now - UnmatchedRetryWindow;
+        var expired = await db.UnmatchedWebhookEvents
+            .Where(u => u.LastSeenAt < cutoff && u.EventId != currentEventId)
+            .OrderBy(u => u.LastSeenAt)
+            .Take(PurgeBatch)
+            .ToListAsync(ct);
+        foreach (var gone in expired)
+        {
+            logger.LogError(
+                "Webhook {EventId} ({Kind}) for intent {Intent} stopped being redelivered without ever matching a payment (first {FirstSeenAt:O}, last {LastSeenAt:O}, {Attempts} deliveries); purged UNMATCHED — reconcile it with the provider",
+                gone.EventId, gone.Kind, gone.PaymentIntentId, gone.FirstSeenAt, gone.LastSeenAt, gone.Attempts);
+        }
+
+        db.UnmatchedWebhookEvents.RemoveRange(expired);
+        return expired.Count;
     }
 
     /// <summary>

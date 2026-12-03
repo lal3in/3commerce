@@ -16,6 +16,7 @@ public class PaymentsDbContext(DbContextOptions<PaymentsDbContext> options) : Db
     public DbSet<VoidPayment> VoidPayments => Set<VoidPayment>();
     public DbSet<Refund> Refunds => Set<Refund>();
     public DbSet<WebhookInboxEntry> WebhookInbox => Set<WebhookInboxEntry>();
+    public DbSet<UnmatchedWebhookEvent> UnmatchedWebhookEvents => Set<UnmatchedWebhookEvent>();
     public DbSet<IdempotencyRecord> IdempotencyRecords => Set<IdempotencyRecord>();
     public DbSet<SyncRun> SyncRuns => Set<SyncRun>();
     public DbSet<PaymentAccount> PaymentAccounts => Set<PaymentAccount>();
@@ -284,6 +285,16 @@ public class PaymentsDbContext(DbContextOptions<PaymentsDbContext> options) : Db
         });
 
         modelBuilder.Entity<WebhookInboxEntry>().HasKey(x => x.EventId);
+
+        // Webhook events whose intent is not known yet (ADR-0075): redelivered by the provider until matched or the
+        // retry window runs out. LastSeenAt drives the purge of events the provider stopped redelivering.
+        modelBuilder.Entity<UnmatchedWebhookEvent>(u =>
+        {
+            u.HasKey(x => x.EventId);
+            u.Property(x => x.EventId).HasMaxLength(255);
+            u.Property(x => x.PaymentIntentId).HasMaxLength(255);
+            u.HasIndex(x => x.LastSeenAt);
+        });
 
         // Signing-secret registry (def_2): platform-scoped (webhooks carry no tenant); resolution
         // filters Provider+Active, newest first.

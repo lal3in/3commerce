@@ -1007,9 +1007,10 @@ seed_scenario_publications() {
 }
 
 # Settle a payment, retrying until the checkout saga has created the payment intent — a bare
-# simulate-payment fired right after checkout races intent creation and 500s (leaving the order unpaid,
-# so it never posts to the ledger). Args: <intentId> <amountQuery e.g. "?amountMinor=1234" or ""> <jar>
-# <label>. Polls up to ~10s; records the final outcome for the run summary.
+# simulate-payment fired right after checkout can race intent creation and is answered 409 (ADR-0075:
+# not recorded, so a retry books it; it used to 500 and leave the order unpaid, never posting to the ledger).
+# Args: <intentId> <amountQuery e.g. "?amountMinor=1234" or ""> <jar> <label>. Polls up to ~10s; records the
+# final outcome for the run summary.
 settle_payment() {
   local intent="$1" amountQuery="$2" jar="$3" label="$4" code i bf
   bf="$OUT_DIR/${label//[^A-Za-z0-9_.-]/_}.json"
