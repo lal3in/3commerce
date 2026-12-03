@@ -153,7 +153,7 @@ public class CartCurrencyTests(Phase3Fixture fixture)
     [Fact]
     public async Task Checkout_attributes_the_order_to_the_storefront_from_headers()
     {
-        var storefrontId = Guid.CreateVersion7();
+        var storefrontId = await fixture.SeedStorefrontAsync(); // a real, live store of the tenant (ADR-0072)
         var tenantId = Guid.Parse("00000000-0000-0000-0000-000000000001");
         var productId = await fixture.SeedProductAsync(1_000, "EUR");
 

@@ -218,18 +218,6 @@ public class TaxBreakdownTests
     }
 
     [Fact]
-    public void No_projected_storefront_keeps_the_historical_no_tax_fallback()
-    {
-        var strategy = StorefrontRateTaxStrategy.For(null);
-        var breakdown = strategy.TaxFor(new TaxCalculationInput("AUD", "AU", [new TaxLineInput(10_000, 0)], 499));
-
-        Assert.Equal(0, strategy.RateBasisPoints);
-        Assert.False(strategy.TaxInclusive);
-        Assert.Equal(0, breakdown.TaxMinor);
-        Assert.Equal(10_000, breakdown.Lines[0].TaxableBaseMinor);
-    }
-
-    [Fact]
     public void For_reads_rate_and_regime_from_the_storefronts_own_copy()
     {
         var strategy = StorefrontRateTaxStrategy.For(new StorefrontTaxCopy

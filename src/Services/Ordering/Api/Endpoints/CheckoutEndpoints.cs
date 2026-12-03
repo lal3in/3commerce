@@ -101,26 +101,25 @@ public static class CheckoutEndpoints
         // Resolve tenant + storefront + the offer read model UP FRONT: an active, in-window offer for this
         // storefront (offer-as-price, ADR-0028) sets the CHARGED price, so it must be known before prices are
         // revalidated below. The storefront also gates shipping and rides AuthorizePayment for attribution.
-        var checkoutTenantId = HeaderGuid(http, "X-3C-Tenant-Id") ?? Guid.Parse("00000000-0000-0000-0000-000000000001");
-        var tenantId = checkoutTenantId;
-        // The first-party storefront app resolves the exact active store and sends it in the body, so it
-        // wins for attribution; the gateway's host-derived header is only a fallback (it collapses all
-        // path-based demo stores to one configured default), then the tenant default.
-        var storefrontId = request.StorefrontId ?? HeaderGuid(http, "X-3C-Storefront-Id") ?? tenantId;
-
-        // Every order must belong to a real storefront (rev_5). The gateway stamps its synthetic
-        // DefaultStorefrontId when a request carries no resolvable store context (no /{slug}, no
-        // domain) — that is not a real storefront (no published catalog, no ledger accounts), so
-        // reject rather than book an orphan order that lands on the shared revenue.sales /
-        // liability.tax_collected accounts. The first-party app always sends the active store.
-        var defaultStorefrontId = Guid.TryParse(config["Tenancy:DefaultStorefrontId"], out var d)
-            ? d
-            : Guid.Parse("00000000-0000-0000-0000-000000000101");
-        if (storefrontId == defaultStorefrontId)
+        //
+        // WHICH storefront, and whether it may sell at all, is ONE shared rule (StorefrontContext, ADR-0072): the
+        // gateway's real X-3C-Storefront-Id wins; the body's storefrontId is only a hint for when the gateway resolved
+        // none (its synthetic default — every path-based demo store), never trusted over it. Either way the store must
+        // be a projected copy of THIS tenant, sell in a currency and be live — an unknown, foreign or closed store is a
+        // 400, never the old ungated 0 %-tax "no copy" path. No store context at all is still StorefrontRequired
+        // (every order belongs to a real storefront, rev_5). This runs before anything is priced or authorized.
+        var storefront = await StorefrontContext.ResolveAsync(http, request.StorefrontId, db, config, ct);
+        if (!storefront.Admitted)
         {
-            return OrderingProblems.CheckoutRefused(
-                CheckoutBlock.StorefrontRequired, "A storefront is required to check out — no store context was resolved.");
+            return OrderingProblems.CheckoutRefused(storefront.Refusal, storefront.Message!);
         }
+
+        var checkoutTenantId = storefront.TenantId;
+        var tenantId = checkoutTenantId;
+        // THIS storefront's projected config (ADR-0008): its currency gates the cart here, and the same copy later
+        // drives the ship-to allowlist, the storefront-wide discount and tax.
+        var storefrontCopy = storefront.Storefront!;
+        var storefrontId = storefrontCopy.StorefrontId;
 
         var currency = cart.Items[0].Currency;
         // Carts are single-currency (guarded at add + merge); reject legacy/mixed data instead of
@@ -131,21 +130,13 @@ public static class CheckoutEndpoints
                 CheckoutBlock.MixedCurrencyCart, "Cart contains items in different currencies; empty it and re-add items.");
         }
 
-        // THIS storefront's projected config (ADR-0008): its currency gates the cart here, and the same copy
-        // later drives the ship-to allowlist, the storefront-wide discount and tax. Fetch the entity (not a
-        // .Select of a property) so EF applies the ShipToCountries value converter on materialization — a
-        // projected converted collection comes back empty.
-        var storefrontCopy = await db.StorefrontTaxCopies.AsNoTracking()
-            .FirstOrDefaultAsync(t => t.StorefrontId == storefrontId, ct);
-
         // An order's currency IS its storefront's currency (ADR-0038 storefront ↔ currency 1:1; ADR-0045
         // books the sale to that store's own ledger accounts). The cart cookie is shared by every store on a
         // host, so a cart filled on the EUR store can reach the AUD store's checkout — that used to book a
-        // EUR order to an AUD store. Refuse it before anything is priced or authorized (ADR-0059). A
-        // storefront with no projected copy has no known currency and keeps the historical behaviour.
+        // EUR order to an AUD store. Refuse it before anything is priced or authorized (ADR-0059).
         if (CheckoutGate.MismatchedCurrency(cart.Items.Select(i => i.Currency), storefrontCopy) is { } wrongCurrency)
         {
-            return OrderingProblems.CheckoutRefused(CheckoutBlock.CurrencyMismatch, CheckoutGate.CurrencyMismatchMessage(wrongCurrency, storefrontCopy!.Currency));
+            return OrderingProblems.CheckoutRefused(CheckoutBlock.CurrencyMismatch, CheckoutGate.CurrencyMismatchMessage(wrongCurrency, storefrontCopy.Currency));
         }
 
         // offerCopies is reused for the shipping gate, the offer price override, and the per-line attempt build.
@@ -231,7 +222,7 @@ public static class CheckoutEndpoints
         // BEFORE authorizing any payment. Empty allowlist / no projected config = ships worldwide.
         // storefrontId + storefrontCopy are resolved up front (above) — reuse them here.
         var shipToCountry = request.ShippingAddress.Country.Trim().ToUpperInvariant();
-        if (storefrontCopy is { ShipToCountries.Count: > 0 } && !storefrontCopy.ShipToCountries.Contains(shipToCountry))
+        if (storefrontCopy.ShipToCountries.Count > 0 && !storefrontCopy.ShipToCountries.Contains(shipToCountry))
         {
             return OrderingProblems.CheckoutRefused(
                 CheckoutBlock.ShipToNotServed, $"This storefront does not ship to {shipToCountry}.",
@@ -257,7 +248,7 @@ public static class CheckoutEndpoints
         // (it rides on whatever the shopper was charged per line). Basis points come from the same projected
         // StorefrontTaxCopy (by storefront id) fetched for the ship-to gate. Capped at the subtotal so the
         // discount can never exceed the goods value (nor turn the order negative), matching PricingEngine.
-        var discountBps = storefrontCopy?.DiscountBasisPoints ?? 0;
+        var discountBps = storefrontCopy.DiscountBasisPoints;
         // It is combined with the promotion discount (ADR-0051) only AFTER shipping is final — see below.
         var storefrontDiscountMinor = discountBps > 0
             ? (long)Math.Round(subtotal * discountBps / 10000.0, MidpointRounding.AwayFromZero)
@@ -396,17 +387,8 @@ public static class CheckoutEndpoints
         // Inclusive regimes (AU GST / EU VAT): the tenant's shelf prices already CONTAIN the tax — the
         // shopper pays exactly the listed amount and the contained portion is reported informationally.
         // Exclusive regimes (US sales tax): tax is added on goods + shipping.
-        //
-        // NOT LIVE = NOT SELLING. A projected copy whose storefront is Draft/Paused/Archived (IsLive
-        // false — Catalog sets it from Active/Preview) is refused outright rather than silently charging
-        // zero tax: the old query filtered `IsLive`, so a paused store never contributed a rate, and
-        // quietly under-collecting tax on a sale nobody meant to make is the worse of the two failures.
-        // A storefront with NO projected copy at all keeps the historical no-tax fallback — that is the
-        // tenant-default context, not a store that was switched off.
-        if (storefrontCopy is { IsLive: false })
-        {
-            return OrderingProblems.CheckoutRefused(CheckoutBlock.StorefrontNotOpen, "This storefront is not currently open for orders.");
-        }
+        // A closed (not live), unknown or foreign storefront never reaches this point: StorefrontContext refused it up
+        // front (ADR-0072), so there is no silent 0 % "no copy" tax any more.
 
         // Checkout does not compute tax: it describes each line to THE tax seam (ADR-0063 § 7.1, P1) — its value,
         // its share of the discount, and whether its ship rule exempts it — and charges what the strategy answers.
@@ -446,7 +428,7 @@ public static class CheckoutEndpoints
         string LineTaxDestination(int index) => tax.LineDestinations?[index] ?? shipToCountry;
         // ADR-0063 § 16, per-destination OSS tax accounts: the OSS part of the tax by Member State of consumption, so Payments
         // posts each destination's VAT to its own liability account (an OSS return is filed per destination).
-        var ossTax = OssTaxShares.Of(tax, storefrontCopy?.TaxJurisdiction, shipToCountry);
+        var ossTax = OssTaxShares.Of(tax, storefrontCopy.TaxJurisdiction, shipToCountry);
 
         // Inclusive (AU GST / EU VAT, ADR-0038): the listed price IS the charge and the tax is contained in it.
         // Exclusive (US sales tax): the tax is added on top.
@@ -597,7 +579,7 @@ public static class CheckoutEndpoints
             ShippingExemptionReason = tax.Shipping.ExemptionReason,
             TaxScheme = tax.Scheme,
             TaxInclusive = tax.TaxInclusive,
-            TaxJurisdiction = storefrontCopy?.TaxJurisdiction ?? string.Empty,
+            TaxJurisdiction = storefrontCopy.TaxJurisdiction,
             TaxDestinationCountry = taxDestination,
             GrossMinor = intent.GrossMinor,
             Currency = currency,
@@ -730,9 +712,6 @@ public static class CheckoutEndpoints
         });
     }
 
-    private static Guid? HeaderGuid(HttpContext http, string name) =>
-        Guid.TryParse(http.Request.Headers[name].FirstOrDefault(), out var id) ? id : null;
-
     // Shared with GET /cart/summary (CartShipping): the preview must answer "does this cart pay shipping?"
     // exactly as the charge does, or a free-shipping promotion is worth a different amount in each.
     private static bool LineRequiresShipping(OfferCopy? offer, ProductTypeShippingPolicyCopy? policy) =>
@@ -784,9 +763,10 @@ public record CheckoutRequest(
     // "Collect at warehouse" (mt4 / ADR-0028): collect from the fulfilling supplier's warehouse instead of
     // carrier delivery — zero shipping, no carrier. Requires an eligible Warehouse-fulfilment line.
     bool CollectAtWarehouse = false,
-    // The active storefront (phase 2). The gateway derives the trusted X-3C-Storefront-Id from the host,
-    // which can't distinguish path-based demo storefronts, so the first-party storefront app also sends
-    // it here for per-storefront order/ledger attribution. Header wins when present.
+    // The active storefront (phase 2) — a HINT (ADR-0072). The gateway derives the trusted X-3C-Storefront-Id from
+    // the host, which can't distinguish path-based demo storefronts, so the first-party storefront app also sends
+    // it here. A real gateway header always wins (a disagreeing hint is ignored); the hint is used only when the
+    // gateway resolved no store, and must still be a live storefront of this tenant (else 400 checkoutBlock 21/11).
     Guid? StorefrontId = null,
     // The coupon code the shopper entered (ADR-0052). Null/blank = no coupon. Matched case-insensitively
     // against the tenant's code-gated promotions; a code that does not apply is a 400 naming the reason.

@@ -15,7 +15,7 @@ public class OrderingProblemsTests
     public void CheckoutBlock_wire_values_are_stable()
     {
         Assert.Equal(
-            [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20],
+            [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21],
             Enum.GetValues<CheckoutBlock>().Select(b => (int)b));
         Assert.Equal(3, (int)CheckoutBlock.CartEmpty);
         Assert.Equal(10, (int)CheckoutBlock.CouponRefused);
@@ -25,6 +25,7 @@ public class OrderingProblemsTests
         Assert.Equal(18, (int)CheckoutBlock.ShippingQuoteCurrencyMismatch);
         Assert.Equal(19, (int)CheckoutBlock.ShippingUnavailable);
         Assert.Equal(20, (int)CheckoutBlock.ShippingRateRequired);
+        Assert.Equal(21, (int)CheckoutBlock.UnknownStorefront);
     }
 
     [Fact]
@@ -41,6 +42,7 @@ public class OrderingProblemsTests
     [InlineData(CheckoutBlock.ShippingQuoteCurrencyMismatch, StatusCodes.Status400BadRequest)]
     [InlineData(CheckoutBlock.ShippingUnavailable, StatusCodes.Status503ServiceUnavailable)]
     [InlineData(CheckoutBlock.ShippingRateRequired, StatusCodes.Status400BadRequest)]
+    [InlineData(CheckoutBlock.UnknownStorefront, StatusCodes.Status400BadRequest)]
     public void Checkout_refusal_status_follows_the_code(CheckoutBlock block, int status) =>
         Assert.Equal(status, OrderingProblems.StatusFor(block));
 

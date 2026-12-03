@@ -69,8 +69,10 @@
 #       distributed so the parts sum exactly, and the subtotal clamp never allocating more than the
 #       order actually discounted;
 #       Ordering CHECKOUT GATES (ADR-0059, CheckoutGateTests + OfferResolutionTests): a cart in another
-#       currency than its storefront's is refused (message names both currencies; no projected copy = not
-#       gated), and supply availability is Catalog's ADR-0048 rule per storefront AND currency — offerless
+#       currency than its storefront's is refused (message names both currencies), STOREFRONT ADMISSION (ADR-0072):
+#       a real gateway store header wins over a disagreeing client id, the client id counts only behind the synthetic
+#       default, and an unknown / other-tenant / no-currency store is UnknownStorefront (21), a not-live one
+#       StorefrontNotOpen (11) — no "no copy" pass; and supply availability is Catalog's ADR-0048 rule per storefront AND currency — offerless
 #       = available, an approved offer only for another store/currency neither unlocks nor blocks, window
 #       ignored for coverage; and ONE offer decides price, supply (supplier/fulfilment/billing) and COGS
 #       (ResolveLineOffer, owner 2026-10-15): drawn from that same set — another store's or another currency's
@@ -569,6 +571,14 @@
 #       (8), an expired one (9), an AUD quote on a EUR cart (18, never converted); with no quote the flat fallback is
 #       per currency (EUR 499, JPY 500, KWD 1500), and a currency without one needs a quoted rate (20). MoneyFlowTests /
 #       PromotionMatrixTests select their shipping the same way (Phase3Fixture.SeedShippingQuoteAsync)
+#   A4la Integration · checkout + cart preview sell only for a REAL storefront of the tenant (ADR-0072, audit A2,
+#       StorefrontTrustTests, Phase3): an unknown store → 400 checkoutBlock 21 on checkout AND /cart/summary (never 0 %
+#       tax), another tenant's live store → 21, a not-live store → 11; a body/query storefrontId disagreeing with the
+#       gateway header never wins (header store's catalogue price + 10 % tax charged, the private store's offer price
+#       and 50 % discount ignored); behind the synthetic default header the body id is used only when it is a live store
+#       of the tenant (none → 4, unknown/foreign → 21, closed → 11); a valid store's totals and tax are unchanged
+#       (inclusive 20 % → 1750 of 10499, exclusive 8.25 % → 866, gross 11365). Phase3Fixture seeds a real default store
+#       and stamps it as the gateway would for a request with no store header
 #   A5  Integration · Identity auth: register no-enumeration, logout revocation,
 #       /me requires claims, wrong password rejected, reset revokes sessions;
 #       master-admin user mgmt (list / reset temp password / change email) (AdminUserManagementTests);
