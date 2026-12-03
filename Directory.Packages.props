@@ -15,9 +15,9 @@
     <PackageVersion Include="MassTransit" Version="$(MassTransitVersion)" />
     <PackageVersion Include="MassTransit.RabbitMQ" Version="$(MassTransitVersion)" />
     <PackageVersion Include="MassTransit.EntityFrameworkCore" Version="$(MassTransitVersion)" />
-    <!-- Ordering uses MassTransit.Quartz for saga message scheduling (its bus only). -->
-    <PackageVersion Include="MassTransit.Quartz" Version="$(MassTransitVersion)" />
-    <!-- Shared scheduling (mt6_3) uses STANDALONE host-scoped DI Quartz — NOT MassTransit.Quartz, whose
+    <!-- No MassTransit message scheduler (ADR-0073): the checkout saga's timeout is a deadline on its row, fired by a
+         sweep job — MassTransit.Quartz (and its in-memory scheduler) was removed with it.
+         Shared scheduling (mt6_3) uses STANDALONE host-scoped DI Quartz — NOT MassTransit.Quartz, whose
          global scheduler bus observer breaks across host create/dispose when wired into every service. -->
     <PackageVersion Include="Quartz.Extensions.Hosting" Version="3.18.1" />
     <!-- Data -->

@@ -97,6 +97,10 @@ public sealed class SpineFixture : IAsyncLifetime
         {
             builder.UseSetting("ConnectionStrings:Database", connectionString);
             builder.UseSetting("ConnectionStrings:RabbitMq", RabbitMqUri);
+            // No Quartz job scheduler, as in every other fixture: since ADR-0073 Ordering hosts the checkout-expiry job,
+            // and Quartz's DI integration binds its process-global LogProvider to THIS host's ILoggerFactory — the
+            // next Ordering host then dies with ObjectDisposedException('LoggerFactory') once SpineTests disposes this one.
+            builder.UseSetting("Scheduling:Enabled", "false");
             // Host start waits for the bus. SpineTests creates Ordering and disposes it right away to declare
             // its durable queue, and without the wait that left a zombie consumer on the queue (TestBusHosting).
             builder.ConfigureServices(services => services.AddTestBusHosting(tracked));

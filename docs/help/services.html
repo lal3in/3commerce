@@ -139,13 +139,13 @@
           <li>Bill the unbilled overage once at period end (re-billing is a no-op).</li>
         </ul>
         <h2 id="job-control">Scheduled-job control (<code>/admin/jobs/*</code>)</h2>
-        <p>Marketing, Usage and Payments each map the same shared control surface for the jobs <em>they</em> host (<code>JobControlEndpoints</code> in BuildingBlocks), mapped only when <code>Scheduling:Enabled</code> is true (the default). Workflow's <code>GET /admin/workflow/jobs</code> is the read-only roll-up across all of them; Mission Control sends control actions to the owning service. See <a href="scheduled-jobs.html">Scheduled jobs</a>.</p>
+        <p>Marketing, Usage, Payments and Ordering each map the same shared control surface for the jobs <em>they</em> host (<code>JobControlEndpoints</code> in BuildingBlocks), mapped only when <code>Scheduling:Enabled</code> is true (the default). Workflow's <code>GET /admin/workflow/jobs</code> is the read-only roll-up across all of them; Mission Control sends control actions to the owning service. See <a href="scheduled-jobs.html">Scheduled jobs</a>.</p>
         <table><thead><tr><th>Method</th><th>Path</th><th>Auth</th><th>Purpose</th></tr></thead><tbody>
               <tr><td><code>GET</code></td><td><code>/admin/jobs</code></td><td>admin</td><td>Describe this host's jobs (schedule, state)</td></tr>
               <tr><td><code>POST</code></td><td><code>/admin/jobs/{name}/run|pause|resume</code></td><td>admin</td><td>Run now, pause, resume (404 for an unknown job)</td></tr>
               <tr><td><code>PUT</code></td><td><code>/admin/jobs/{name}/schedule</code></td><td>admin</td><td>Reschedule <code>{ cron }</code> (400 on a bad cron)</td></tr>
         </tbody></table>
-        <p>Payments additionally exposes <code>GET /admin/jobs/runs?job=</code> (its local run history).</p>
+        <p>Payments additionally exposes <code>GET /admin/jobs/runs?job=</code> (its local run history). Ordering's one job is <code>checkout-expiry</code> (every minute, ADR-0073): the durable checkout timeout — it cancels each checkout whose 30-minute payment window ran out, one replica at a time (advisory lock); pausing it pauses checkout timeouts.</p>
         <h2 id="seller-tax-identity">Seller tax identity <span style="opacity:.6">(Entity <code>/api/entity</code> · Catalog <code>/api/catalog</code> — ADR-0063 P2)</span></h2>
         <p>Who sells, under which tax IDs, from where — the seller half of a tax invoice (EU Art. 226(3),(5)). The <b>seller of record</b> is the tenant's Entity record with the TenantOwner profile (exactly one per tenant); its tax IDs are ordinary entity identifiers with per-scheme format validation; its <b>establishments</b> are addresses with a tax jurisdiction and a stable key. Each storefront names its <b>tax jurisdiction</b> and the establishment it sells from. No tax document is issued yet — this is phase 0 of the invoicing work.</p>
         <table><thead><tr><th>Method</th><th>Path</th><th>Auth</th><th>Purpose</th></tr></thead><tbody>
