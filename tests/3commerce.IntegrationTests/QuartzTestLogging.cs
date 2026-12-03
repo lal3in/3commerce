@@ -8,6 +8,9 @@ namespace ThreeCommerce.IntegrationTests;
 /// saga scheduler) tie it to one host's ILoggerFactory, which is then disposed when that host is —
 /// poisoning the next host's scheduler start with an ObjectDisposedException. Disabling Quartz's global
 /// logging here (it is noise in tests) severs that tie so schedulers start cleanly across hosts.
+/// GOTCHA: this does NOT cover the DI Quartz of the mt6_3 job scheduler (<c>AddScheduledJobs</c>) — building its
+/// scheduler re-binds the provider to the host's ILoggerFactory. So every fixture that boots a host with scheduled jobs
+/// (Payments, Usage, Marketing and, since ADR-0073, Ordering) must set <c>Scheduling:Enabled=false</c>.
 /// </summary>
 internal static class QuartzTestLogging
 {
