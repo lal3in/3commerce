@@ -413,12 +413,16 @@ export const CheckoutBlock = {
   SubscriptionRequiresVerifiedEmail: 13,
   SubscriptionRequiresSavedPaymentMethod: 14,
   PricesChanged: 15, // 409
-  PaymentUnavailable: 16, // 503 — nothing was booked; retry
+  PaymentUnavailable: 16, // 503 — the order is recorded and may be paid (ADR-0074): retry with the SAME Idempotency-Key
   InvalidBuyerIdentity: 17, // ADR-0063 P3: the business-purchase block; `field` names the input
   ShippingQuoteCurrencyMismatch: 18, // ADR-0071: the selected rate is in another currency — refused, never converted
   ShippingUnavailable: 19, // 503 — Fulfillment did not resolve the quote; retry
   ShippingRateRequired: 20, // ADR-0071: no rate selected and the currency has no flat fallback
   UnknownStorefront: 21, // ADR-0072: not a storefront of this tenant (unknown, foreign, or no currency)
+  InvalidIdempotencyKey: 22, // ADR-0074: the Idempotency-Key header is unusable
+  CheckoutInProgress: 23, // 409 — ADR-0074: another request just checked this cart out
+  CheckoutClosed: 24, // 409 — ADR-0074: this key's checkout was cancelled/expired; use a new key
+  PaymentNotAuthorized: 25, // 402 — ADR-0074: Payments refused; the cart is restored, check out again with a new key
 } as const;
 export type CheckoutBlock = (typeof CheckoutBlock)[keyof typeof CheckoutBlock];
 

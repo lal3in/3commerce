@@ -61,7 +61,9 @@ export async function seedPaidOrder(request: APIRequestContext): Promise<{ order
 
   // In the store's currency: checkout refuses a cart in any other currency (ADR-0059).
   await request.post(`${GATEWAY}/api/ordering/cart/items`, { data: { productId, quantity: 1, currency } });
+  // An Idempotency-Key per checkout (ADR-0074): a retry with it can never charge twice.
   const checkout = await request.post(`${GATEWAY}/api/ordering/checkout`, {
+    headers: { "Idempotency-Key": crypto.randomUUID() },
     data: {
       email: "buyer@example.com",
       storefrontId,

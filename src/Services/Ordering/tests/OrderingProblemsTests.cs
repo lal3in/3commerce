@@ -15,8 +15,13 @@ public class OrderingProblemsTests
     public void CheckoutBlock_wire_values_are_stable()
     {
         Assert.Equal(
-            [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21],
+            [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25],
             Enum.GetValues<CheckoutBlock>().Select(b => (int)b));
+        // ADR-0074 (checkout idempotency).
+        Assert.Equal(22, (int)CheckoutBlock.InvalidIdempotencyKey);
+        Assert.Equal(23, (int)CheckoutBlock.CheckoutInProgress);
+        Assert.Equal(24, (int)CheckoutBlock.CheckoutClosed);
+        Assert.Equal(25, (int)CheckoutBlock.PaymentNotAuthorized);
         Assert.Equal(3, (int)CheckoutBlock.CartEmpty);
         Assert.Equal(10, (int)CheckoutBlock.CouponRefused);
         Assert.Equal(15, (int)CheckoutBlock.PricesChanged);
@@ -43,6 +48,10 @@ public class OrderingProblemsTests
     [InlineData(CheckoutBlock.ShippingUnavailable, StatusCodes.Status503ServiceUnavailable)]
     [InlineData(CheckoutBlock.ShippingRateRequired, StatusCodes.Status400BadRequest)]
     [InlineData(CheckoutBlock.UnknownStorefront, StatusCodes.Status400BadRequest)]
+    [InlineData(CheckoutBlock.InvalidIdempotencyKey, StatusCodes.Status400BadRequest)]
+    [InlineData(CheckoutBlock.CheckoutInProgress, StatusCodes.Status409Conflict)]
+    [InlineData(CheckoutBlock.CheckoutClosed, StatusCodes.Status409Conflict)]
+    [InlineData(CheckoutBlock.PaymentNotAuthorized, StatusCodes.Status402PaymentRequired)]
     public void Checkout_refusal_status_follows_the_code(CheckoutBlock block, int status) =>
         Assert.Equal(status, OrderingProblems.StatusFor(block));
 

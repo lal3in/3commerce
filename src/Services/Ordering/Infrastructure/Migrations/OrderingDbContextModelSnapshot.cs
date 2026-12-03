@@ -328,6 +328,9 @@ namespace ThreeCommerce.Ordering.Infrastructure.Migrations
                     b.Property<string>("AppliedPromotionNames")
                         .HasColumnType("text");
 
+                    b.Property<string>("AuthorizePaymentJson")
+                        .HasColumnType("text");
+
                     b.Property<string>("BillCity")
                         .HasColumnType("text");
 
@@ -366,6 +369,9 @@ namespace ThreeCommerce.Ordering.Infrastructure.Migrations
                         .HasMaxLength(120)
                         .HasColumnType("character varying(120)");
 
+                    b.Property<Guid?>("CartId")
+                        .HasColumnType("uuid");
+
                     b.Property<bool>("CollectAtWarehouse")
                         .HasColumnType("boolean");
 
@@ -393,6 +399,10 @@ namespace ThreeCommerce.Ordering.Infrastructure.Migrations
 
                     b.Property<long>("GrossMinor")
                         .HasColumnType("bigint");
+
+                    b.Property<string>("IdempotencyKey")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
 
                     b.Property<long>("NetMinor")
                         .HasColumnType("bigint");
@@ -511,6 +521,10 @@ namespace ThreeCommerce.Ordering.Infrastructure.Migrations
                         .HasColumnType("text");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("CartId", "IdempotencyKey")
+                        .IsUnique()
+                        .HasFilter("\"IdempotencyKey\" IS NOT NULL");
 
                     b.HasIndex("Status", "CreatedAt");
 

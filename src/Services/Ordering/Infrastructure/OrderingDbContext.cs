@@ -198,6 +198,10 @@ public class OrderingDbContext(DbContextOptions<OrderingDbContext> options) : Db
             attempt.HasIndex(x => new { x.StorefrontId, x.Status });
             // The expiry sweep counts AwaitingPayment attempts left without a saga (ADR-0073).
             attempt.HasIndex(x => new { x.Status, x.CreatedAt });
+            // ADR-0074: one checkout per (cart, Idempotency-Key) — a retry or a concurrent double submit with the same key
+            // finds this row and re-attaches instead of charging a second time.
+            attempt.Property(x => x.IdempotencyKey).HasMaxLength(CheckoutIdempotency.MaxKeyLength);
+            attempt.HasIndex(x => new { x.CartId, x.IdempotencyKey }).IsUnique().HasFilter("\"IdempotencyKey\" IS NOT NULL");
             attempt.HasMany(x => x.Lines).WithOne().HasForeignKey(l => l.CheckoutAttemptId);
         });
 

@@ -49,6 +49,9 @@ interface CheckoutFormProps {
   // What checkout charges for shipping when no carrier rate is selected (ADR-0071): the cart currency's flat fallback
   // in its minor units, or null when that currency has none (a quoted rate is then required).
   flatShippingMinor: number | null;
+  // This checkout's Idempotency-Key base (ADR-0074), minted per page render on the server. The form posts it with the
+  // attempt counter the action returns, so a double click or a retry after a timeout never charges twice.
+  idempotencyKey: string;
 }
 
 // Wire values are fixed; the visible label comes from the `checkout.methods.*` catalog (i18n_1).
@@ -60,7 +63,7 @@ const PAYMENT_OPTIONS = [
   { value: "PayPal", labelKey: "payPal", icon: <PayPalIcon /> },
 ];
 
-export function CheckoutForm({ cart, profile, addresses, paymentMethods, taxRateBasisPoints, taxInclusive, shipToCountries, discountBps, subtotalMinor, promotionDiscountMinor, appliedPromotions, freeShippingApplied, promotionBasis, appliedCouponCode, renewals, flatShippingMinor }: CheckoutFormProps) {
+export function CheckoutForm({ cart, profile, addresses, paymentMethods, taxRateBasisPoints, taxInclusive, shipToCountries, discountBps, subtotalMinor, promotionDiscountMinor, appliedPromotions, freeShippingApplied, promotionBasis, appliedCouponCode, renewals, flatShippingMinor, idempotencyKey }: CheckoutFormProps) {
   const t = useTranslations("checkout");
   const [state, action, pending] = useActionState<CheckoutState, FormData>(submitCheckout, {});
   const businessError = businessFieldErrorKey(state.field);
@@ -209,6 +212,8 @@ export function CheckoutForm({ cart, profile, addresses, paymentMethods, taxRate
 
   return (
     <form action={action} className="space-y-6">
+      {/* One key per checkout (ADR-0074): the same while an answer said "retry", a new one after any other answer. */}
+      <input type="hidden" name="checkoutKey" value={`${idempotencyKey}:${state.attempt ?? 0}`} />
       {/* Rides the POST so Ordering charges the same coupon it priced. The apply/remove UI is its own
           GET form on the page (forms cannot nest), which is why this is a hidden field. */}
       {appliedCouponCode && <input type="hidden" name="couponCode" value={appliedCouponCode} />}

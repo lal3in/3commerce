@@ -3,7 +3,7 @@
 import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { GATEWAY_URL, getCartSummary, readProblem, type CartSummaryDto } from "./gateway";
+import { CheckoutBlock, GATEWAY_URL, getCartSummary, readProblem, type CartSummaryDto } from "./gateway";
 import { resolveStorefront } from "./storefront-context";
 import { isCompleteDestination, QUOTE_ORIGIN, QUOTE_PARCEL, rememberShipDestination } from "./shipping-basis";
 
@@ -59,7 +59,10 @@ export async function removeFromCart(productId: string, variantId?: string | nul
 }
 
 // `field`: the request field a refused checkout names (ADR-0063 P3 business block, e.g. "buyer.taxId").
-export type CheckoutState = { error?: string; field?: string };
+// attempt (ADR-0074): checkout answers this form has had that SPENT their Idempotency-Key. The form sends
+// `<key minted per page render>:<attempt>`, so a retry after a timeout re-attaches to the same order (same key), while a
+// submission after any other answer — a refusal the shopper fixes, a declined card — is a new checkout (new key).
+export type CheckoutState = { error?: string; field?: string; attempt?: number };
 // quoteId (ADR-0071): the quote Fulfillment RECORDED for this rate. Checkout is sent the id, never the amount, and
 // charges what Fulfillment recorded.
 export type ShippingRate = { carrier: string; service: string; serviceName: string; amountMinor: number; currency: string; estimatedDays: number; expiresAt: string; quoteId: string };
@@ -145,8 +148,13 @@ export async function summaryForShippingRate(
   return getCartSummary(storefront?.id, couponCode ?? undefined, { shippingMinor, shipToCountry });
 }
 
-export async function submitCheckout(_prev: CheckoutState, formData: FormData): Promise<CheckoutState> {
+export async function submitCheckout(prev: CheckoutState, formData: FormData): Promise<CheckoutState> {
   const headers = await cartHeaders();
+  // The checkout's Idempotency-Key (ADR-0074): minted per page render + this form's attempt counter (CheckoutForm).
+  // A double click or a retry after a timeout carries the same key, and Ordering answers with the SAME order instead of
+  // charging again.
+  const checkoutKey = String(formData.get("checkoutKey") ?? "");
+  const attempt = prev.attempt ?? 0;
   const profileResponse = await fetch(`${GATEWAY_URL}/api/identity/me`, { headers, cache: "no-store" });
   const profile = profileResponse.ok ? ((await profileResponse.json()) as { email: string }) : null;
   const email = profile?.email ?? String(formData.get("email") ?? "");
@@ -205,6 +213,7 @@ export async function submitCheckout(_prev: CheckoutState, formData: FormData): 
     checkoutHeaders["X-3C-Tenant-Id"] = storefront.tenantId;
     checkoutHeaders["X-3C-Storefront-Id"] = storefront.id;
   }
+  if (checkoutKey) checkoutHeaders["Idempotency-Key"] = checkoutKey;
 
   const response = await fetch(`${GATEWAY_URL}/api/ordering/checkout`, {
     method: "POST",
@@ -219,7 +228,10 @@ export async function submitCheckout(_prev: CheckoutState, formData: FormData): 
     // A refused business block also names the input at fault (`field`), so the form can mark it and explain
     // it in the shopper's language.
     const field = typeof problem?.field === "string" ? problem.field : undefined;
-    return { error: detail || "Checkout failed. Please review your cart and details.", field };
+    // Only "Payments did not answer in time" keeps the key: the order is recorded and may be paid, and submitting again
+    // with the same key re-attaches to it. Every other answer spends the key — the next submission is a new checkout.
+    const retrySameKey = problem?.checkoutBlock === CheckoutBlock.PaymentUnavailable;
+    return { error: detail || "Checkout failed. Please review your cart and details.", field, attempt: retrySameKey ? attempt : attempt + 1 };
   }
   const result = (await response.json()) as { orderId: string };
   // mem_2: "Save to my account for next time" — only once the order is placed, only for a signed-in shopper.

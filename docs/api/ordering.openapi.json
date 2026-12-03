@@ -27,17 +27,35 @@
         },
         "responses": {
           "201": {
-            "description": "Created",
+            "description": "Created — the order is recorded and its payment intent exists. A re-attached retry answers with the SAME body (clientSecret null once the order is placed) and the response header Idempotent-Replayed: true.",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/CheckoutResponse"
                 }
               }
+            },
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "true when this answer re-attached to the checkout an earlier request with the same Idempotency-Key started (ADR-0074).",
+                "schema": {
+                  "type": "string"
+                }
+              }
             }
           },
           "400": {
-            "description": "Bad Request — the cart/request must change (checkoutBlock 1-14, 17, 18, 20, 21). application/problem+json; detail is the shopper-facing reason.",
+            "description": "Bad Request — the cart/request must change (checkoutBlock 1-14, 17, 18, 20, 21, 22 invalid Idempotency-Key). application/problem+json; detail is the shopper-facing reason. Nothing was recorded.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckoutProblem"
+                }
+              }
+            }
+          },
+          "402": {
+            "description": "Payment Required — Payments refused to authorize the payment, e.g. a declined saved card (checkoutBlock 25, ADR-0074). The attempt is cancelled through its saga, the coupon hold released and the cart restored; extension orderId. Check out again with a NEW Idempotency-Key.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -47,7 +65,7 @@
             }
           },
           "409": {
-            "description": "Conflict — a catalog price drifted since the cart was priced (checkoutBlock 15). The cart has been re-priced; the extensions carry the re-priced totals under CheckoutResponse's field names (plus the legacy message). Review and resubmit.",
+            "description": "Conflict — (checkoutBlock 15) a catalog price drifted since the cart was priced: the cart has been re-priced and the extensions carry the re-priced totals under CheckoutResponse's field names (plus the legacy message); review and resubmit. (23) This cart was just checked out by another request — nothing of this request was recorded. (24) The checkout this Idempotency-Key started is closed (cancelled, or too old to re-authorize); extensions orderId + numeric attemptStatus; start a new checkout with a new key (ADR-0074).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -57,7 +75,7 @@
             }
           },
           "503": {
-            "description": "Service Unavailable — Payments did not answer in time (checkoutBlock 16). Nothing was booked and any coupon hold was released; retry.",
+            "description": "Service Unavailable — (checkoutBlock 16) Payments did not answer in time. The order IS recorded and may already be paid (ADR-0074): extensions orderId and retryable (true when the request carried an Idempotency-Key), header Retry-After. Retry with the SAME key — it re-attaches, never a second charge. Any coupon hold stays with the order; the saga releases it if the checkout is cancelled. (19) Fulfillment did not resolve the shipping quote — nothing was recorded; retry.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -66,7 +84,21 @@
               }
             }
           }
-        }
+        },
+        "summary": "Check out the cart (Idempotency-Key recommended)",
+        "description": "Records the checkout attempt, starts its saga and clears the cart in ONE transaction BEFORE Payments is asked to authorize, under a per-cart lock (ADR-0074, audit A4): money only ever moves for a recorded order, and a double submit of one cart never reaches Payments twice. Send an Idempotency-Key per checkout and reuse it on every retry: a request with a key this cart already used re-attaches to that checkout (same orderId, same payment key, same intent; header Idempotent-Replayed: true) instead of charging again. Without a key a retry is a new checkout (of an already-empty cart).",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "Optional; one key per checkout, reused on every retry of it (ADR-0074). Up to 200 printable ASCII characters (a UUID is typical); anything else is a 400 (checkoutBlock 22). Scoped to the cart (the member, or the guest cart cookie). A used key re-attaches: the attempt awaiting payment is re-authorized (within 12 h), a placed order is answered again (clientSecret null), a cancelled one is a 409 (checkoutBlock 24).",
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            }
+          }
+        ]
       }
     },
     "/orders/{id}/status": {
@@ -1184,7 +1216,8 @@
             "type": [
               "null",
               "string"
-            ]
+            ],
+            "description": "The PSP client secret of the intent; null when a re-attached retry answers for an order that is already placed (ADR-0074)."
           },
           "netMinor": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
@@ -1759,7 +1792,7 @@
       },
       "CheckoutBlock": {
         "type": "integer",
-        "description": "Numeric checkout refusal code (crosses HTTP as a number; append-only, never renumbered). 0 None, 1 CurrencyMismatch, 2 SupplyUnavailable (the ADR-0059 storefront gates; GET /cart/summary only ever reports 0-2), 3 CartEmpty, 4 StorefrontRequired, 5 MixedCurrencyCart, 6 ShipToNotServed, 7 CollectNotEligible, 8 InvalidShippingSelection, 9 ShippingQuoteExpired, 10 CouponRefused, 11 StorefrontNotOpen, 12 SubscriptionRequiresMember, 13 SubscriptionRequiresVerifiedEmail, 14 SubscriptionRequiresSavedPaymentMethod, 15 PricesChanged (409), 16 PaymentUnavailable (503), 17 InvalidBuyerIdentity (the business-purchase block; see field), 18 ShippingQuoteCurrencyMismatch, 19 ShippingUnavailable (503), 20 ShippingRateRequired (ADR-0071), 21 UnknownStorefront (ADR-0072: not a projected storefront of this tenant). GET /cart/summary refuses a non-empty cart for no / an unknown or foreign / a not-live store with a 400 problem carrying 4 / 21 / 11."
+        "description": "Numeric checkout refusal code (crosses HTTP as a number; append-only, never renumbered). 0 None, 1 CurrencyMismatch, 2 SupplyUnavailable (the ADR-0059 storefront gates; GET /cart/summary only ever reports 0-2), 3 CartEmpty, 4 StorefrontRequired, 5 MixedCurrencyCart, 6 ShipToNotServed, 7 CollectNotEligible, 8 InvalidShippingSelection, 9 ShippingQuoteExpired, 10 CouponRefused, 11 StorefrontNotOpen, 12 SubscriptionRequiresMember, 13 SubscriptionRequiresVerifiedEmail, 14 SubscriptionRequiresSavedPaymentMethod, 15 PricesChanged (409), 16 PaymentUnavailable (503), 17 InvalidBuyerIdentity (the business-purchase block; see field), 18 ShippingQuoteCurrencyMismatch, 19 ShippingUnavailable (503), 20 ShippingRateRequired (ADR-0071), 21 UnknownStorefront (ADR-0072: not a projected storefront of this tenant), 22 InvalidIdempotencyKey, 23 CheckoutInProgress (409), 24 CheckoutClosed (409), 25 PaymentNotAuthorized (402) (ADR-0074). GET /cart/summary refuses a non-empty cart for no / an unknown or foreign / a not-live store with a 400 problem carrying 4 / 21 / 11."
       },
       "CartRefusal": {
         "type": "integer",
@@ -1895,6 +1928,23 @@
               }
             },
             "description": "InvalidBuyerIdentity only: ValidationProblemDetails-style, keyed by field."
+          },
+          "orderId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid",
+            "description": "PaymentUnavailable (503), CheckoutClosed (409) and PaymentNotAuthorized (402) only: the recorded order this checkout is (ADR-0074)."
+          },
+          "retryable": {
+            "type": "boolean",
+            "description": "PaymentUnavailable (Payments) only: true when re-sending with the same Idempotency-Key re-attaches to the recorded order."
+          },
+          "attemptStatus": {
+            "type": "integer",
+            "format": "int32",
+            "description": "CheckoutClosed only: the attempt's numeric status (1 AwaitingPayment, 2 Confirmed, 3 Cancelled)."
           }
         },
         "required": [

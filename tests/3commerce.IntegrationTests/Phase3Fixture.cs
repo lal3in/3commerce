@@ -546,7 +546,15 @@ public sealed class Phase3Fixture : IAsyncLifetime
         return debits - credits;
     }
 
-    private WebApplicationFactory<TMarker> CreateFactory<TMarker, TDbContext>(string database)
+    /// <summary>
+    /// A SECOND Ordering host on the same database and broker — another replica — with <paramref name="configureServices"/>
+    /// applied after the app's own registrations (e.g. a stand-in request client). Its bus shares the queues with
+    /// <see cref="Ordering"/>, exactly like a scaled-out deployment. The test owns it: dispose it (<c>await using</c>).
+    /// </summary>
+    public WebApplicationFactory<ThreeCommerce.Ordering.Api.IApiMarker> CreateOrderingReplica(Action<IServiceCollection> configureServices) =>
+        CreateFactory<ThreeCommerce.Ordering.Api.IApiMarker, OrderingDbContext>("ordering_db", configureServices);
+
+    private WebApplicationFactory<TMarker> CreateFactory<TMarker, TDbContext>(string database, Action<IServiceCollection>? configureServices = null)
         where TMarker : class
         where TDbContext : DbContext
     {
@@ -584,6 +592,10 @@ public sealed class Phase3Fixture : IAsyncLifetime
 
             // Refund endpoints ask the PDP — the in-process Identity host (refund_permission_enforcement).
             PdpTestSupport.RoutePdpTo(builder, () => Identity);
+            if (configureServices is not null)
+            {
+                builder.ConfigureServices(configureServices);
+            }
         });
 
         tracked.Factory = factory;

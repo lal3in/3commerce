@@ -82,8 +82,9 @@
 #       the line offer IS the pricing offer whenever one exists (prices unchanged) and is always gate-eligible;
 #       offerless = Unassigned;
 #       CheckoutTests: the supply offer's supplier + unit cost ride the attempt onto the order line unbooked;
-#       Ordering REFUSAL CODES (OrderingProblemsTests): the numeric checkoutBlock 0–20 / cartRefusal 0–5 wire
-#       values never renumber, the status per code (409 price drift, 503 payment / shipping unavailable, 409 cart
+#       Ordering REFUSAL CODES (OrderingProblemsTests): the numeric checkoutBlock 0–25 / cartRefusal 0–5 wire
+#       values never renumber, the status per code (409 price drift / cart being checked out / closed checkout, 402
+#       payment not authorized, 503 payment / shipping unavailable, 409 cart
 #       currency conflict, else 400/404), one stable title per code (ADR-0059's two gates keep #282's shared
 #       title), and the problem result carries code + detail + extra extensions; orderRefusal 0–4 (admin
 #       cancel / mark-delivered, all 409) likewise never renumbers, has one title per code, and the
@@ -430,6 +431,13 @@
 #       stamps ExpiresAt = CreatedAt + 30 min on the saga row (no scheduled message); CheckoutExpired cancels with
 #       OrderCancelled("checkout timed out") and finalizes; an expiry after payment, or for an unknown order, is discarded
 #       (no OrderCancelled, no fault)
+#   A3zu Unit · checkout idempotency (ADR-0074, audit A4; CheckoutIdempotencyTests + CheckoutStateMachineTests): an
+#       Idempotency-Key is optional, trimmed, ≤ 200 printable ASCII (else refused); a used key re-authorizes an attempt
+#       awaiting payment only within 12 h (inside the PSP's 24 h key memory), replays a placed order, refuses a cancelled
+#       one; the saga starts with an EMPTY intent id and still confirms, CheckoutAuthorizationFailed cancels with
+#       OrderCancelled("payment not authorized"), and is discarded for a finished checkout; Payments' re-attach
+#       (CheckoutReattachAuthorizeTests) repeats the first PSP call exactly — same key, amount, card, SetupFutureUsage — and
+#       keeps ONE Payment
 #   A4  Integration · spine: outbox atomicity, durable redelivery, inbox idempotency
 #       (every fixture's teardown also fails the run if a test left a service host running —
 #       TestHostTracker; the check below treats an xUnit 'Cleanup Failure' as a failure)
@@ -589,6 +597,14 @@
 #       re-sends an expiry only after its resend interval and counts as stuck a saga whose expiry was sent > the grace ago; a held advisory lock
 #       (another replica) makes a run skip untouched; an AwaitingPayment attempt with NO saga is only counted
 #       (ordering_checkout_orphan_attempts), never auto-cancelled
+#   A4lc Integration · checkout idempotency (ADR-0074, audit A4 / money F23 + messaging F14, CheckoutIdempotencyTests,
+#       Phase3 + a second Ordering replica): a retry with the same Idempotency-Key re-attaches — same order + intent,
+#       Idempotent-Replayed, ONE Payment and ONE sale, a placed order replayed; a concurrent double submit with one key
+#       answers both with one order and one Payment; with different keys (or none) the cart is checked out once (the
+#       loser gets CartEmpty / CheckoutInProgress, never Payments); a lost Payments answer is a retryable 503 (orderId,
+#       Retry-After, never "nothing was booked") and the same-key retry re-attaches with no second charge; a refused
+#       authorization is a 402 that cancels the attempt and restores the cart, the spent key is 409 CheckoutClosed; a new
+#       key on a new cart is a new order; a malformed key is a 400 (checkoutBlock 22)
 #   A5  Integration · Identity auth: register no-enumeration, logout revocation,
 #       /me requires claims, wrong password rejected, reset revokes sessions;
 #       master-admin user mgmt (list / reset temp password / change email) (AdminUserManagementTests);
@@ -855,7 +871,9 @@
 #   L15 Cart: add a product SELLABLE on the demo store (its own listing, in its currency) → cart accepts it
 #   L16 Checkout on that store, shipped to a country it serves: order + clientSecret + gross (returns at
 #       intent); a refusal prints the HTTP status + its problem+json title/detail/checkoutBlock (raw body
-#       if it is not problem+json)
+#       if it is not problem+json); the checkout carries an Idempotency-Key (ADR-0074)
+#   L16b The same checkout re-sent with the SAME Idempotency-Key through the gateway → 201 with the same order id and
+#       `Idempotent-Replayed: true` (re-attached — no second checkout or charge; ADR-0074)
 #   L17 Simulate payment → saga confirms the order
 #   L17b The confirmed order reached EVERY OrderConfirmed subscriber: a Fulfillment shipment (or hold) AND the
 #       Notifications confirmation email (ADR-0060 — a queue shared by two services splits them)
@@ -1282,6 +1300,11 @@ run_automated() {
       --filter 'Category!=Integration&FullyQualifiedName~CheckoutStateMachineTests' 2>&1 \
       | grep -q 'Failed: *0'; then pass "A3zt durable checkout timeout"; else fail "A3zt durable checkout timeout"; fi
 
+  stage "A3zu Checkout idempotency (ADR-0074) — key rules + re-attach decision + the saga started before authorization"
+  if dotnet test "$ROOT/3commerce.sln" --no-build \
+      --filter 'Category!=Integration&(FullyQualifiedName~CheckoutIdempotencyTests|FullyQualifiedName~CheckoutStateMachineTests|FullyQualifiedName~CheckoutReattachAuthorizeTests)' 2>&1 \
+      | grep -q 'Failed: *0'; then pass "A3zu checkout idempotency"; else fail "A3zu checkout idempotency"; fi
+
   stage "A4–A6  Integration tests (Testcontainers — Docker required)"
   local out; out="$(dotnet test "$ROOT/tests/3commerce.IntegrationTests" --no-build --filter 'Category=Integration' 2>&1)"
   # The whole run is kept: a one-off failure must be diagnosable after the fact, not only by a rerun that passes.
@@ -1704,8 +1727,10 @@ import json, sys
 c = sys.argv[1]
 city, pc = {"AU": ("Melbourne", "3000"), "DE": ("Berlin", "10115"), "US": ("New York", "10001")}.get(c, ("Capital", "1000"))
 print(json.dumps({"name": "E", "line1": "1 St", "city": city, "postcode": pc, "country": c}))' "$sfship")"
-    local cobody=/tmp/3c-e2e-checkout.json cocode co
-    cocode="$(curl -s -o "$cobody" -w '%{http_code}' -b "$cartjar" -X POST $GATEWAY/api/ordering/checkout -H 'content-type: application/json' -d "{\"email\":\"e2e@example.com\",\"storefrontId\":\"$sfid\",\"shippingAddress\":$shipjson}")"
+    local cobody=/tmp/3c-e2e-checkout.json cocode co cokey
+    # One Idempotency-Key per checkout (ADR-0074) — L16b re-sends it.
+    cokey="$(python3 -c 'import uuid; print(uuid.uuid4())')"
+    cocode="$(curl -s -o "$cobody" -w '%{http_code}' -b "$cartjar" -X POST $GATEWAY/api/ordering/checkout -H 'content-type: application/json' -H "Idempotency-Key: $cokey" -d "{\"email\":\"e2e@example.com\",\"storefrontId\":\"$sfid\",\"shippingAddress\":$shipjson}")"
     co="$(cat "$cobody" 2>/dev/null)"
     local oid gross secret
     oid="$(grep -oE '"orderId":"[^"]+"' <<<"$co" | cut -d'"' -f4)"
@@ -1714,6 +1739,16 @@ print(json.dumps({"name": "E", "line1": "1 St", "city": city, "postcode": pc, "c
     # A refusal prints its HTTP status + problem+json title/detail/code, so it is diagnosable from the log alone.
     { [[ -n "$oid" && -n "$secret" && "${gross:-0}" -gt 0 ]] && pass "L16 checkout (gross=$gross $sfcur, ship to $sfship, intent returned)"; } \
       || fail "L16 checkout on $sfslug ($sfcur, ship to $sfship) -> HTTP $cocode: $(problem_summary "$cobody")"
+
+    # L16b (ADR-0074): the shopper retries (a timeout, a lost answer, a double click) with the SAME key — the gateway
+    # passes the header through and Ordering re-attaches: the same order and intent, marked Idempotent-Replayed, never a
+    # second checkout or charge (the cart is already empty, so without the key this would be a 400).
+    local rebody=/tmp/3c-e2e-checkout-retry.json rehead=/tmp/3c-e2e-checkout-retry.head recode reoid
+    recode="$(curl -s -D "$rehead" -o "$rebody" -w '%{http_code}' -b "$cartjar" -X POST $GATEWAY/api/ordering/checkout -H 'content-type: application/json' -H "Idempotency-Key: $cokey" -d "{\"email\":\"e2e@example.com\",\"storefrontId\":\"$sfid\",\"shippingAddress\":$shipjson}")"
+    reoid="$(grep -oE '"orderId":"[^"]+"' "$rebody" 2>/dev/null | cut -d'"' -f4)"
+    { [[ "$recode" == 201 && -n "$oid" && "$reoid" == "$oid" ]] && grep -qi '^idempotent-replayed: *true' "$rehead" \
+        && pass "L16b checkout retry with the same Idempotency-Key re-attaches (same order $oid, replayed)"; } \
+      || fail "L16b checkout retry with the same key -> HTTP $recode, order '${reoid:-none}' (first '${oid:-none}'): $(problem_summary "$rebody")"
 
     # Wait for the saga to start, then simulate the payment.
     sleep 3

@@ -57,7 +57,10 @@ public enum CheckoutBlock
     /// <summary>A catalog price drifted since the cart was priced (409) — the cart was re-priced; review it.</summary>
     PricesChanged = 15,
 
-    /// <summary>The payment service did not answer in time (503) — nothing was booked; retry.</summary>
+    /// <summary>
+    /// The payment service did not answer in time (503). The checkout IS recorded and may already be paid (ADR-0074): retry
+    /// with the SAME <c>Idempotency-Key</c> to re-attach to it — never a second charge.
+    /// </summary>
     PaymentUnavailable = 16,
 
     /// <summary>
@@ -81,6 +84,27 @@ public enum CheckoutBlock
     /// whether it exists elsewhere — and never the old silent 0 % tax.
     /// </summary>
     UnknownStorefront = 21,
+
+    /// <summary>The <c>Idempotency-Key</c> header is unusable: too long, or not printable ASCII (ADR-0074).</summary>
+    InvalidIdempotencyKey = 22,
+
+    /// <summary>
+    /// This cart was just checked out by another request (a double submit with a different or no key) — 409. Nothing was
+    /// charged by THIS request; the other one owns the order (ADR-0074).
+    /// </summary>
+    CheckoutInProgress = 23,
+
+    /// <summary>
+    /// The checkout this <c>Idempotency-Key</c> started is closed — cancelled, or too old to re-authorize — 409. The key
+    /// is spent: review the cart and check out again with a new key (ADR-0074).
+    /// </summary>
+    CheckoutClosed = 24,
+
+    /// <summary>
+    /// Payments refused to authorize the payment (e.g. a saved card was declined) — 402. The attempt is cancelled and the
+    /// cart restored; check out again with a new key, perhaps with another card (ADR-0074).
+    /// </summary>
+    PaymentNotAuthorized = 25,
 }
 
 /// <summary>

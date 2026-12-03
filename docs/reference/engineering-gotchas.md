@@ -481,6 +481,19 @@ Ledger postings (Payments):
   wrong tenant: it returns nothing and the code degrades. Carry the tenant on the message (`AuthorizePayment.TenantId`),
   fall back to the host default only for an old message and log it, and test money paths with a SECOND tenant — the
   seeded `…0001` is also the host default, so a single-tenant test cannot see this class of bug.
+- **Record the thing a charge belongs to BEFORE asking the PSP for it** (ADR-0074, audit A4). Checkout used to
+  authorize first and record the attempt + start the saga after: a saved card is charged off-session the moment
+  Payments asks Stripe, so a timeout, a crash or a double submit left a captured payment with no order, and the old
+  503 told the shopper "nothing was booked, retry" — a second charge. Now the attempt, `CartSubmitted` and the cart
+  clear commit first (per-cart advisory lock), the payment key is the order id, and a retry with the same
+  `Idempotency-Key` re-sends the attempt's STORED `AuthorizePayment`. Any new charging path: persist + key first, call
+  the PSP second, and never answer a timeout with "nothing happened". Re-sending to the PSP under the same key is only
+  safe with IDENTICAL parameters (Stripe refuses a reused key with different ones — the `existing` branch of
+  `AuthorizePaymentConsumer` had dropped `SetupFutureUsage`) and only while the PSP remembers the key (Stripe 24 h;
+  checkout re-attaches for 12 h).
+- **A problem+json extension must not reuse an RFC 9457 member name** (`type`, `title`, `status`, `detail`,
+  `instance`): `TypedResults.Problem(extensions: …)` lets an extension called `status` overwrite the numeric status
+  with a string, and every client reading `status` breaks. Name it for what it is (`attemptStatus`, numeric).
 
 ## Privacy and telemetry
 
