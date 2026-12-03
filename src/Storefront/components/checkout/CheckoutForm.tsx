@@ -46,6 +46,9 @@ interface CheckoutFormProps {
   // with the checkout: a refused one is shown as its reason on the coupon box and left out, so the charge
   // always equals the total rendered here.
   appliedCouponCode: string | null;
+  // What checkout charges for shipping when no carrier rate is selected (ADR-0071): the cart currency's flat fallback
+  // in its minor units, or null when that currency has none (a quoted rate is then required).
+  flatShippingMinor: number | null;
 }
 
 // Wire values are fixed; the visible label comes from the `checkout.methods.*` catalog (i18n_1).
@@ -57,7 +60,7 @@ const PAYMENT_OPTIONS = [
   { value: "PayPal", labelKey: "payPal", icon: <PayPalIcon /> },
 ];
 
-export function CheckoutForm({ cart, profile, addresses, paymentMethods, taxRateBasisPoints, taxInclusive, shipToCountries, discountBps, subtotalMinor, promotionDiscountMinor, appliedPromotions, freeShippingApplied, promotionBasis, appliedCouponCode, renewals }: CheckoutFormProps) {
+export function CheckoutForm({ cart, profile, addresses, paymentMethods, taxRateBasisPoints, taxInclusive, shipToCountries, discountBps, subtotalMinor, promotionDiscountMinor, appliedPromotions, freeShippingApplied, promotionBasis, appliedCouponCode, renewals, flatShippingMinor }: CheckoutFormProps) {
   const t = useTranslations("checkout");
   const [state, action, pending] = useActionState<CheckoutState, FormData>(submitCheckout, {});
   const businessError = businessFieldErrorKey(state.field);
@@ -106,6 +109,8 @@ export function CheckoutForm({ cart, profile, addresses, paymentMethods, taxRate
   // server-side at checkout, which rejects an ineligible cart so the shopper falls back to a shipped rate.
   const [collect, setCollect] = useState(false);
   const [quoteError, setQuoteError] = useState<string | null>(null);
+  // Rates were asked for and none can be charged in this cart's currency (ADR-0071): the flat fallback applies.
+  const [noCarrierRate, setNoCarrierRate] = useState(false);
   const [paymentOption, setPaymentOption] = useState("CreditCard");
   const paymentGroupRef = useRef<HTMLDivElement>(null);
   const [quoting, startQuote] = useTransition();
@@ -144,7 +149,9 @@ export function CheckoutForm({ cart, profile, addresses, paymentMethods, taxRate
   // inclusive regimes extract the contained portion; exclusive regimes add on goods + shipping.
   // Collect-at-warehouse already yields 0; a free-shipping promotion zeroes whatever rate remains, so
   // the two never double-handle each other.
-  const shippingShownMinor = collect || promotion.freeShipping ? 0 : (selectedRate?.amountMinor ?? 0);
+  // No selected rate after a quote → checkout charges the currency's flat fallback, so that is what is shown.
+  const fallbackShippingMinor = noCarrierRate ? (flatShippingMinor ?? 0) : 0;
+  const shippingShownMinor = collect || promotion.freeShipping ? 0 : (selectedRate?.amountMinor ?? fallbackShippingMinor);
   const shippingMinorForTax = shippingShownMinor;
   // Storefront-wide discount: deducted from the ITEMS' subtotal only (never shipping, never tax), applied
   // after the per-line offer/catalog price the shopper already sees. Capped at the subtotal. The tax base
@@ -164,16 +171,19 @@ export function CheckoutForm({ cart, profile, addresses, paymentMethods, taxRate
   const quoteShipping = (form: HTMLFormElement) => {
     startQuote(async () => {
       setQuoteError(null);
-      const result = await quoteCheckoutShipping(new FormData(form));
+      const result = await quoteCheckoutShipping(new FormData(form), cart.currency, flatShippingMinor);
       if (result.error) {
         setShippingRates([]);
         setSelectedRate(null);
+        setNoCarrierRate(false);
         setQuoteError(result.error);
         return;
       }
+      // Only rates recorded in the cart's currency come back (ADR-0071) — checkout charges no other.
       const rates = result.rates ?? [];
       setShippingRates(rates);
       setSelectedRate(rates[0] ?? null);
+      setNoCarrierRate(rates.length === 0);
       // The quote also re-prices the cart on the rate about to be preselected, so the promotion rows and
       // the totals settle in the same round trip the address did.
       adopt(result.summary ?? null);
@@ -242,10 +252,12 @@ export function CheckoutForm({ cart, profile, addresses, paymentMethods, taxRate
                 : promotion.freeShipping
                   ? t("freeShipping")
                   : selectedRate
-                    ? formatMoney(selectedRate.amountMinor, selectedRate.currency)
-                    : t("chooseRate")
+                    ? formatMoney(selectedRate.amountMinor, cart.currency)
+                    : noCarrierRate && flatShippingMinor !== null
+                      ? formatMoney(flatShippingMinor, cart.currency)
+                      : t("chooseRate")
             }
-            muted={!collect && !promotion.freeShipping && !selectedRate}
+            muted={!collect && !promotion.freeShipping && !selectedRate && !(noCarrierRate && flatShippingMinor !== null)}
           />
           <Row
             label={taxInclusive ? t("includesTax", { percent: formatRate(taxRateBasisPoints) }) : t("taxAdded")}
@@ -324,6 +336,15 @@ export function CheckoutForm({ cart, profile, addresses, paymentMethods, taxRate
         </button>
         )}
         {!collect && quoteError && <p className="text-sm text-red-700">{quoteError}</p>}
+        {!collect && noCarrierRate && (
+          flatShippingMinor !== null ? (
+            <p className="text-sm text-neutral-600" data-testid="standard-shipping-fallback">
+              {t("standardShippingFallback", { amount: formatMoney(flatShippingMinor, cart.currency) })}
+            </p>
+          ) : (
+            <p className="text-sm text-red-700">{t("noShippingRate", { currency: cart.currency })}</p>
+          )
+        )}
         {!collect && shippingRates.length > 0 && (
           <div className="space-y-2" role="radiogroup" aria-label={t("shippingRateChoice")}>
             {shippingRates.map((rate) => (
@@ -342,16 +363,16 @@ export function CheckoutForm({ cart, profile, addresses, paymentMethods, taxRate
                   />
                   <span>{t("rateOption", { service: rate.serviceName, days: rate.estimatedDays })}</span>
                 </span>
-                <span>{formatMoney(rate.amountMinor, rate.currency)}</span>
+                <span>{formatMoney(rate.amountMinor, cart.currency)}</span>
               </label>
             ))}
           </div>
         )}
         {!collect && selectedRate && (
           <>
+            {/* The recorded quote, never the amount (ADR-0071): checkout charges what Fulfillment recorded. */}
+            <input type="hidden" name="selectedShippingQuoteId" value={selectedRate.quoteId} />
             <input type="hidden" name="selectedShippingService" value={selectedRate.service} />
-            <input type="hidden" name="selectedShippingAmountMinor" value={selectedRate.amountMinor} />
-            <input type="hidden" name="selectedShippingExpiresAt" value={selectedRate.expiresAt} />
           </>
         )}
       </section>

@@ -28,7 +28,7 @@ public class PromotionMatrixTests(Phase3Fixture fixture)
 {
     private static readonly Guid TenantId = new("00000000-0000-0000-0000-000000000001");
 
-    /// <summary>The rate the preview used to guess before the parity fix (CheckoutEndpoints.FlatShippingMinor).</summary>
+    /// <summary>The rate the preview used to guess before the parity fix (the old flat CheckoutEndpoints.FlatShippingMinor).</summary>
     private const long FlatFallback = 499;
 
     // CheckoutResponse's promotion fields are APPENDED positional record members with defaults (ADR-0051).
@@ -497,25 +497,24 @@ public class PromotionMatrixTests(Phase3Fixture fixture)
         return (await response.Content.ReadFromJsonAsync<SummaryDto>())!;
     }
 
-    private static async Task<CheckoutResponseDto> CheckoutAsync(
+    /// <summary>
+    /// Checks out with a recorded Fulfillment quote of <paramref name="shippingMinor"/> in the cart's currency for the
+    /// shopper's storefront (ADR-0071: shipping is charged from the quote, never a client amount). With no rate given it
+    /// selects a quote at the old flat 499 — these stores sell in fictional currencies, which have no flat fallback.
+    /// </summary>
+    private async Task<CheckoutResponseDto> CheckoutAsync(
         HttpClient shopper, long? shippingMinor = null, string? couponCode = null)
     {
-        object body = shippingMinor is { } rate
-            ? new
-            {
-                email = "buyer@example.com",
-                shippingAddress = new { name = "B", line1 = "1 St", city = "Berlin", postcode = "10115", country = "DE" },
-                selectedShippingService = "fake-standard",
-                selectedShippingAmountMinor = rate,
-                selectedShippingExpiresAt = DateTimeOffset.UtcNow.AddMinutes(30),
-                couponCode,
-            }
-            : new
-            {
-                email = "buyer@example.com",
-                shippingAddress = new { name = "B", line1 = "1 St", city = "Berlin", postcode = "10115", country = "DE" },
-                couponCode,
-            };
+        var storefrontId = Guid.Parse(shopper.DefaultRequestHeaders.GetValues("X-3C-Storefront-Id").Single());
+        var currency = (await SummaryAsync(shopper, storefrontId)).Currency;
+        var quoteId = await fixture.SeedShippingQuoteAsync(shippingMinor ?? FlatFallback, currency, storefrontId);
+        var body = new
+        {
+            email = "buyer@example.com",
+            shippingAddress = new { name = "B", line1 = "1 St", city = "Berlin", postcode = "10115", country = "DE" },
+            selectedShippingQuoteId = quoteId,
+            couponCode,
+        };
 
         var response = await shopper.PostAsJsonAsync("/checkout", body);
         response.EnsureSuccessStatusCode();

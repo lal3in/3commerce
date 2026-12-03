@@ -60,9 +60,21 @@ export async function removeFromCart(productId: string, variantId?: string | nul
 
 // `field`: the request field a refused checkout names (ADR-0063 P3 business block, e.g. "buyer.taxId").
 export type CheckoutState = { error?: string; field?: string };
-export type ShippingRate = { carrier: string; service: string; serviceName: string; amountMinor: number; currency: string; estimatedDays: number; expiresAt: string };
+// quoteId (ADR-0071): the quote Fulfillment RECORDED for this rate. Checkout is sent the id, never the amount, and
+// charges what Fulfillment recorded.
+export type ShippingRate = { carrier: string; service: string; serviceName: string; amountMinor: number; currency: string; estimatedDays: number; expiresAt: string; quoteId: string };
 
-export async function quoteCheckoutShipping(formData: FormData): Promise<{ rates?: ShippingRate[]; summary?: CartSummaryDto | null; error?: string }> {
+/**
+ * Quote the entered destination and offer the rates checkout can actually charge (ADR-0071): only those Fulfillment
+ * recorded IN THE CART'S CURRENCY. A carrier that answers in another currency is not offered — nothing converts
+ * currencies, and checkout would refuse it. With no rate left, checkout charges the currency's flat fallback
+ * (`flatShippingMinor`, from the cart summary), and the preview is re-priced on that.
+ */
+export async function quoteCheckoutShipping(
+  formData: FormData,
+  cartCurrency: string,
+  flatShippingMinor: number | null,
+): Promise<{ rates?: ShippingRate[]; summary?: CartSummaryDto | null; error?: string }> {
   const destination = {
     name: String(formData.get("shippingName") || "Checkout"),
     line1: String(formData.get("shippingLine1") || ""),
@@ -79,18 +91,21 @@ export async function quoteCheckoutShipping(formData: FormData): Promise<{ rates
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({
+      // The tenant + storefront the quote is recorded for: checkout refuses a quote asked for another store.
+      tenantId: storefront?.tenantId ?? null,
       storefrontId: storefront?.id ?? null,
       destination,
       // Shared with the cart preview's quote (ADR-0051): the same origin and parcel, so the rate the
       // preview scored free shipping against is the rate offered here.
       origin: QUOTE_ORIGIN,
       parcel: QUOTE_PARCEL,
+      currency: cartCurrency,
     }),
     cache: "no-store",
   });
   if (!response.ok) return { error: "Could not retrieve shipping rates. Try again." };
-  const body = (await response.json()) as { rates: Omit<ShippingRate, "expiresAt">[]; expiresAt: string };
-  const rates = body.rates.map((rate) => ({ ...rate, expiresAt: body.expiresAt }));
+  const body = (await response.json()) as { rates: (Omit<ShippingRate, "expiresAt" | "quoteId"> & { quoteId?: string | null })[]; expiresAt: string };
+  const rates = inCurrency(body.rates, cartCurrency).map((rate) => ({ ...rate, expiresAt: body.expiresAt }));
 
   // Remember where this order is going. A guest has no saved address, so this is the only way the CART
   // preview learns the destination — and the shipping address is required for anything that ships, so it
@@ -102,7 +117,7 @@ export async function quoteCheckoutShipping(formData: FormData): Promise<{ rates
   // must be the ones checkout will charge for the chosen rate — not the ones from before the address
   // was known.
   const summary = await summaryForShippingRate(
-    rates[0]?.amountMinor ?? null,
+    rates[0]?.amountMinor ?? flatShippingMinor,
     destination.country,
     String(formData.get("couponCode") || "") || null,
   );
@@ -115,6 +130,12 @@ export async function quoteCheckoutShipping(formData: FormData): Promise<{ rates
  * upgrading to express can legitimately change which promotion wins, and the page must show the winner
  * checkout will apply rather than the one that won at the previous rate.
  */
+/** The recorded rates checkout can charge: a quote id, and the cart's own currency (ADR-0071). */
+function inCurrency<T extends { currency: string; quoteId?: string | null }>(rates: T[], currency: string): (T & { quoteId: string })[] {
+  return rates.filter((rate): rate is T & { quoteId: string } =>
+    Boolean(rate.quoteId) && rate.currency.toUpperCase() === currency.toUpperCase());
+}
+
 export async function summaryForShippingRate(
   shippingMinor: number | null,
   shipToCountry: string | null,
@@ -150,9 +171,10 @@ export async function submitCheckout(_prev: CheckoutState, formData: FormData): 
       postcode: String(formData.get("shippingPostcode") || formData.get("postcode") || ""),
       country: String(formData.get("shippingCountry") || formData.get("country") || ""),
     },
+    // The selected rate is sent as the quote Fulfillment recorded (ADR-0071) — never an amount: checkout charges the
+    // recorded figure. None selected → checkout charges the cart currency's flat fallback.
+    selectedShippingQuoteId: String(formData.get("selectedShippingQuoteId") || "") || null,
     selectedShippingService: String(formData.get("selectedShippingService") || "") || null,
-    selectedShippingAmountMinor: Number(formData.get("selectedShippingAmountMinor") || "") || null,
-    selectedShippingExpiresAt: String(formData.get("selectedShippingExpiresAt") || "") || null,
     // Collect at warehouse (zero shipping, no carrier). The checkout endpoint validates eligibility
     // (a warehouse-fulfilled line) and rejects an ineligible cart.
     collectAtWarehouse: formData.get("collectAtWarehouse") === "true",

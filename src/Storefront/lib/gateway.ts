@@ -388,6 +388,9 @@ export type CartSummaryDto = {
   checkoutBlock?: CheckoutBlock;
   checkoutBlockedReason?: string | null;
   storefrontCurrency?: string | null;
+  // What checkout charges for shipping when no carrier rate is selected (ADR-0071): the cart currency's flat
+  // fallback in ITS minor units, or null when that currency has none (checkout then needs a quoted rate).
+  flatShippingMinor?: number | null;
 };
 
 // Mirrors Ordering's CheckoutBlock (ADR-0059). Wire values — never renumbered. GET /cart/summary only ever
@@ -411,6 +414,9 @@ export const CheckoutBlock = {
   PricesChanged: 15, // 409
   PaymentUnavailable: 16, // 503 — nothing was booked; retry
   InvalidBuyerIdentity: 17, // ADR-0063 P3: the business-purchase block; `field` names the input
+  ShippingQuoteCurrencyMismatch: 18, // ADR-0071: the selected rate is in another currency — refused, never converted
+  ShippingUnavailable: 19, // 503 — Fulfillment did not resolve the quote; retry
+  ShippingRateRequired: 20, // ADR-0071: no rate selected and the currency has no flat fallback
 } as const;
 export type CheckoutBlock = (typeof CheckoutBlock)[keyof typeof CheckoutBlock];
 

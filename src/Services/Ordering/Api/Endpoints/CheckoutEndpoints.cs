@@ -3,6 +3,7 @@ using System.Security.Claims;
 using MassTransit;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
+using ThreeCommerce.BuildingBlocks.Contracts.Fulfillment;
 using ThreeCommerce.BuildingBlocks.Contracts.Ordering;
 using ThreeCommerce.BuildingBlocks.Contracts.Payments;
 using ThreeCommerce.BuildingBlocks.Contracts.Supply;
@@ -14,8 +15,39 @@ namespace ThreeCommerce.Ordering.Api.Endpoints;
 
 public static class CheckoutEndpoints
 {
-    /// <summary>Fallback shipping for clients that have not selected a Fulfillment quote yet. Minor units.</summary>
-    internal const long FlatShippingMinor = 499;
+    /// <summary>How long checkout waits for Fulfillment to resolve the selected shipping quote (ADR-0071).</summary>
+    private static readonly RequestTimeout ShippingQuoteTimeout = RequestTimeout.After(s: 10);
+
+    /// <summary>
+    /// The deployment's flat-fallback configuration (<c>Shipping:FlatFallback:&lt;ISO&gt;</c> and the opt-in
+    /// <c>Shipping:FlatFallback:Default</c>, MAJOR units, invariant culture; ADR-0071). <c>off</c> disables a currency's
+    /// fallback (null); a negative or unparseable value is ignored. See <see cref="ShippingCharge.FlatFallbackMinor"/>.
+    /// </summary>
+    public static IReadOnlyDictionary<string, decimal?> FlatFallbackOverrides(IConfiguration config)
+    {
+        var overrides = new Dictionary<string, decimal?>(StringComparer.OrdinalIgnoreCase);
+        foreach (var entry in config.GetSection("Shipping:FlatFallback").GetChildren())
+        {
+            var key = entry.Key.Trim().ToUpperInvariant() == ShippingCharge.DefaultKey.ToUpperInvariant()
+                ? ShippingCharge.DefaultKey
+                : entry.Key.Trim().ToUpperInvariant();
+            if (string.Equals(entry.Value?.Trim(), "off", StringComparison.OrdinalIgnoreCase))
+            {
+                overrides[key] = null;
+            }
+            else if (decimal.TryParse(entry.Value, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var major)
+                && major >= 0)
+            {
+                overrides[key] = major;
+            }
+        }
+
+        return overrides;
+    }
+
+    /// <summary>The flat fallback for <paramref name="currency"/> in minor units on this deployment, or null when it has none.</summary>
+    public static long? FlatShippingMinorFor(string currency, IConfiguration config) =>
+        ShippingCharge.FlatFallbackMinor(currency, FlatFallbackOverrides(config));
 
     public static IEndpointRouteBuilder MapCheckout(this IEndpointRouteBuilder app)
     {
@@ -35,6 +67,7 @@ public static class CheckoutEndpoints
         CartService carts,
         OrderingDbContext db,
         IRequestClient<AuthorizePayment> authorize,
+        IRequestClient<ResolveShippingQuote> shippingQuotes,
         IPublishEndpoint publisher,
         PromotionRedemptionService redemptions,
         TimeProvider time,
@@ -259,28 +292,55 @@ public static class CheckoutEndpoints
                 .FirstOrDefaultAsync(w => w.SupplierId == warehouseOffer.SupplierId, ct);
         }
 
-        var requestedShippingMinor = request.SelectedShippingAmountMinor ?? FlatShippingMinor;
-        if (requestedShippingMinor < 0)
-        {
-            return OrderingProblems.CheckoutRefused(CheckoutBlock.InvalidShippingSelection, "Selected shipping amount cannot be negative.");
-        }
-
-        // Nothing shippable, or collect-at-warehouse → no carrier and no shipping charge, whatever the client sent.
-        var shippingMinor = (anyShippable && !request.CollectAtWarehouse) ? requestedShippingMinor : 0L;
-
-        // Carrier-rate validation applies to shipped orders only; a collect order ignores any selected rate.
+        // Shipping is NEVER a client amount (ADR-0071, audit F6/F20). The shopper's selected rate is a quote id that
+        // Fulfillment recorded when it quoted; checkout asks Fulfillment for that record and charges ITS amount, after
+        // checking the quote was for this storefront, this ship-to country + postcode, is unexpired and is in the cart's
+        // currency (a rate in another currency is refused — nothing here converts currencies). With no selected rate, the
+        // charge is the cart currency's flat fallback (exponent-aware). A client that still posts an amount without a
+        // quote is refused rather than silently charged a different figure than it showed; with a quote, it is ignored.
+        // Collect-at-warehouse ignores any selection (no carrier, zero shipping).
+        var shipsByCarrier = anyShippable && !request.CollectAtWarehouse;
+        var shippingMinor = 0L;
         if (!request.CollectAtWarehouse)
         {
-            if (request.SelectedShippingAmountMinor is not null &&
-                (string.IsNullOrWhiteSpace(request.SelectedShippingService) || request.SelectedShippingExpiresAt is null))
+            if (request.SelectedShippingQuoteId is { } quoteId)
             {
-                return OrderingProblems.CheckoutRefused(CheckoutBlock.InvalidShippingSelection, "Selected shipping requires a service and expiry.");
-            }
+                ShippingQuoteResolution quote;
+                try
+                {
+                    quote = (await shippingQuotes.GetResponse<ShippingQuoteResolution>(
+                        new ResolveShippingQuote(quoteId, checkoutTenantId), ct, ShippingQuoteTimeout)).Message;
+                }
+                catch (RequestTimeoutException)
+                {
+                    // 503, not 400: nothing was reserved or booked yet, so the client may simply retry.
+                    return OrderingProblems.CheckoutRefused(CheckoutBlock.ShippingUnavailable, "Shipping service unavailable; please retry.");
+                }
 
-            if (request.SelectedShippingExpiresAt is { } expiresAt && expiresAt <= time.GetUtcNow())
+                var (quoteBlock, quoteDetail) = ShippingCharge.JudgeQuote(
+                    quote, storefrontId, currency, shipToCountry, request.ShippingAddress.Postcode, now);
+                if (quoteBlock != CheckoutBlock.None)
+                {
+                    return OrderingProblems.CheckoutRefused(quoteBlock, quoteDetail!);
+                }
+
+                shippingMinor = shipsByCarrier ? quote.AmountMinor : 0L;
+            }
+            else if (request.SelectedShippingAmountMinor is not null)
             {
                 return OrderingProblems.CheckoutRefused(
-                    CheckoutBlock.ShippingQuoteExpired, "Selected shipping quote has expired; refresh shipping options.");
+                    CheckoutBlock.InvalidShippingSelection,
+                    "A shipping amount is not accepted; select a quoted shipping rate (selectedShippingQuoteId).");
+            }
+            else if (shipsByCarrier && !allShippingCovered)
+            {
+                if (FlatShippingMinorFor(currency, config) is not { } flat)
+                {
+                    return OrderingProblems.CheckoutRefused(
+                        CheckoutBlock.ShippingRateRequired, $"Select a shipping rate: there is no standard shipping charge in {currency.ToUpperInvariant()}.");
+                }
+
+                shippingMinor = flat;
             }
         }
 
@@ -715,7 +775,10 @@ public record CheckoutRequest(
     bool SavePaymentMethod = false,
     string? PaymentOption = null,
     string? PaymentInstrumentSummary = null,
+    // Informational only (ADR-0071): the service and expiry come from the recorded quote, never from these.
     string? SelectedShippingService = null,
+    // OBSOLETE (ADR-0071): a client shipping amount is never charged. Sent WITHOUT a quote id it is refused (400
+    // InvalidShippingSelection); sent with one it is ignored.
     long? SelectedShippingAmountMinor = null,
     DateTimeOffset? SelectedShippingExpiresAt = null,
     // "Collect at warehouse" (mt4 / ADR-0028): collect from the fulfilling supplier's warehouse instead of
@@ -732,7 +795,10 @@ public record CheckoutRequest(
     // bill-to — every order placed since P3 has one.
     AddressRequest? BillingAddress = null,
     // The optional business-purchase block (ADR-0063 P3). Null = a consumer purchase. Never changes the charge.
-    BuyerRequest? Buyer = null);
+    BuyerRequest? Buyer = null,
+    // The shopper's selected shipping rate (ADR-0071): the quoteId Fulfillment's POST /shipping/quote returned for it.
+    // Checkout charges the amount Fulfillment recorded for this quote. Null = the currency's flat fallback.
+    Guid? SelectedShippingQuoteId = null);
 
 /// <summary>
 /// "Business purchase" at checkout (ADR-0063 P3, § 8): the buying company's name and, optionally, its tax ID with

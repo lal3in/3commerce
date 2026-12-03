@@ -190,6 +190,8 @@
     "getRates": "Obtenir les tarifs de livraison",
     "gettingRates": "Obtention des tarifs…",
     "rateOption": "{service} · {days, plural, one {# jour} other {# jours}}",
+    "standardShippingFallback": "Aucun tarif transporteur n’est disponible dans votre devise ; la livraison standard de {amount} s’applique.",
+    "noShippingRate": "Aucun tarif de livraison n’est disponible en {currency}. Essayez une autre adresse ou le retrait en entrepôt.",
     "shippingRateChoice": "Tarif de livraison",
     "payment": "Paiement",
     "paymentOptions": "Options de paiement",

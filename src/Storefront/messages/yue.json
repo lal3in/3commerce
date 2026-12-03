@@ -190,6 +190,8 @@
     "getRates": "取得運費報價",
     "gettingRates": "取得緊報價…",
     "rateOption": "{service} · {days, plural, one {# 日} other {# 日}}",
+    "standardShippingFallback": "冇用你貨幣計嘅運輸公司收費，所以會收標準運費 {amount}。",
+    "noShippingRate": "冇用 {currency} 計嘅運費。試下第二個地址或者去倉庫自取。",
     "shippingRateChoice": "運費方案",
     "payment": "付款",
     "paymentOptions": "付款選項",

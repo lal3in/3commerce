@@ -5,7 +5,12 @@ public sealed record Parcel(int WeightGrams, int LengthMm, int WidthMm, int Heig
 
 public sealed record ShipAddress(string Name, string Line1, string City, string Postcode, string Country);
 
-public sealed record RateRequest(ShipAddress Origin, ShipAddress Destination, Parcel Parcel, string? Service = null);
+/// <summary>
+/// A rate request. <paramref name="Currency"/> (ISO 4217, ADR-0071) is the currency the order will be charged in: only
+/// the keyless Fake honours it (it has no price list of its own); a real carrier quotes in its own currency regardless,
+/// and checkout refuses a rate whose currency is not the cart's — nothing converts between currencies.
+/// </summary>
+public sealed record RateRequest(ShipAddress Origin, ShipAddress Destination, Parcel Parcel, string? Service = null, string? Currency = null);
 
 /// <summary>One quoted shipping option from a carrier.</summary>
 public sealed record CarrierRate(

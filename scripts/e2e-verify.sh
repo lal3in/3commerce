@@ -80,8 +80,8 @@
 #       the line offer IS the pricing offer whenever one exists (prices unchanged) and is always gate-eligible;
 #       offerless = Unassigned;
 #       CheckoutTests: the supply offer's supplier + unit cost ride the attempt onto the order line unbooked;
-#       Ordering REFUSAL CODES (OrderingProblemsTests): the numeric checkoutBlock 0–16 / cartRefusal 0–5 wire
-#       values never renumber, the status per code (409 price drift, 503 payment unavailable, 409 cart
+#       Ordering REFUSAL CODES (OrderingProblemsTests): the numeric checkoutBlock 0–20 / cartRefusal 0–5 wire
+#       values never renumber, the status per code (409 price drift, 503 payment / shipping unavailable, 409 cart
 #       currency conflict, else 400/404), one stable title per code (ADR-0059's two gates keep #282's shared
 #       title), and the problem result carries code + detail + extra extensions; orderRefusal 0–4 (admin
 #       cancel / mark-delivered, all 409) likewise never renumbers, has one title per code, and the
@@ -418,6 +418,12 @@
 #       is loaded (Linux + CORECLR_ENABLE_PROFILING=1 + PYROSCOPE_PROFILING_ENABLED; never on macOS bare-run); every
 #       .NET Dockerfile carries the byte-identical, checksum-pinned profiler stage, copies it, names the CLR profiler,
 #       never enables it itself, and sets PYROSCOPE_APPLICATION_NAME = the service.name its Program.cs registers
+#   A3zs Unit · shipping from a recorded quote (ADR-0071, audit F6/F20; ShippingChargeTests + CarrierAdapterTests): the
+#       flat fallback is per currency in its own minor units (499 AUD/USD/EUR, ¥500, KD 1.500 = 1500, ¥35.00 CNY), none
+#       for an unlisted currency, a Shipping:FlatFallback override (major units) wins; a quote is refused when unknown,
+#       for another storefront, another ship-to country/postcode, expired, negative, or in another currency (never
+#       converted); the keyless Fake quotes in the requested currency with its exponent (21.50 → EUR 2150, ¥22, KD 21.500)
+#       while a real carrier keeps its own; a recorded quote normalizes currency + destination and refuses a negative amount
 #   A4  Integration · spine: outbox atomicity, durable redelivery, inbox idempotency
 #       (every fixture's teardown also fails the run if a test left a service host running —
 #       TestHostTracker; the check below treats an xUnit 'Cleanup Failure' as a failure)
@@ -556,6 +562,13 @@
 #       consumer outbox): tenant B's checkout settles on tenant B's polar account and charges B's vault + card; tenant A's
 #       on A's stripe account; negative controls — the same B order without a tenant resolves in the host default (A):
 #       synthetic stripe, no vault (RLS hides B's), a warning; tenant A naming storefront B never reaches B's account
+#   A4kz Integration · shipping charged from Fulfillment's recorded quote (ADR-0071, ShippingQuoteCheckoutTests, Phase3 +
+#       a lazy Fulfillment host on the same broker): POST /shipping/quote records every rate and returns its quoteId (EUR
+#       asked → EUR 2150); checkout with that quoteId charges 2150 and IGNORES a tampered selectedShippingAmountMinor=1; a
+#       client amount without a quote is refused (8); an unknown / other-storefront / other-destination quote is refused
+#       (8), an expired one (9), an AUD quote on a EUR cart (18, never converted); with no quote the flat fallback is
+#       per currency (EUR 499, JPY 500, KWD 1500), and a currency without one needs a quoted rate (20). MoneyFlowTests /
+#       PromotionMatrixTests select their shipping the same way (Phase3Fixture.SeedShippingQuoteAsync)
 #   A5  Integration · Identity auth: register no-enumeration, logout revocation,
 #       /me requires claims, wrong password rejected, reset revokes sessions;
 #       master-admin user mgmt (list / reset temp password / change email) (AdminUserManagementTests);
@@ -623,7 +636,7 @@
 #       longer blocks a listed product → listed AND 201 at catalogue price; approved here → listed AND
 #       201 at the offer price; offerless → listed AND 201 (CheckoutOfferGateParityTests);
 #       EVERY CART/CHECKOUT REFUSAL IS problem+json (CheckoutProblemDetailsTests + ProblemAssert): empty cart,
-#       no real storefront, negative / incomplete / expired selected shipping, an unknown coupon (with its
+#       no real storefront, an unknown coupon (with its
 #       couponStatus + couponCode), a catalog price drift (409 carrying the re-priced totals, and the retry
 #       then sells), unknown product / variant, a currency the product is not priced in, a missing cart
 #       line — each application/problem+json with the old sentence as detail, a title, a traceId and its
@@ -1238,6 +1251,11 @@ run_automated() {
   if dotnet test "$ROOT/tests/3commerce.IntegrationTests" --no-build \
       --filter 'Category!=Integration&FullyQualifiedName~ProfilingTests' 2>&1 \
       | grep -q 'Failed: *0'; then pass "A3zr continuous profiling (Pyroscope)"; else fail "A3zr continuous profiling (Pyroscope)"; fi
+
+  stage "A3zs Shipping from a recorded quote (ADR-0071) — per-currency fallback, quote judgement, Fake quote currency"
+  if dotnet test "$ROOT/3commerce.sln" --no-build \
+      --filter 'Category!=Integration&(FullyQualifiedName~ShippingChargeTests|FullyQualifiedName~CarrierAdapterTests)' 2>&1 \
+      | grep -q 'Failed: *0'; then pass "A3zs shipping from a recorded quote"; else fail "A3zs shipping from a recorded quote"; fi
 
   stage "A4–A6  Integration tests (Testcontainers — Docker required)"
   local out; out="$(dotnet test "$ROOT/tests/3commerce.IntegrationTests" --no-build --filter 'Category=Integration' 2>&1)"

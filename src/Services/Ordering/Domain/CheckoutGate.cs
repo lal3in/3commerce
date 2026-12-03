@@ -65,6 +65,15 @@ public enum CheckoutBlock
     /// reverse), or a tax ID whose format does not fit its scheme. The problem's <c>field</c> names the input.
     /// </summary>
     InvalidBuyerIdentity = 17,
+
+    /// <summary>The selected shipping quote is in another currency than the cart (ADR-0071) — refused, never converted.</summary>
+    ShippingQuoteCurrencyMismatch = 18,
+
+    /// <summary>Fulfillment did not answer in time to resolve the selected shipping quote (503) — nothing was booked; retry.</summary>
+    ShippingUnavailable = 19,
+
+    /// <summary>The cart ships, no shipping rate was selected, and its currency has no flat fallback (ADR-0071).</summary>
+    ShippingRateRequired = 20,
 }
 
 /// <summary>

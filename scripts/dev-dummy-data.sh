@@ -699,8 +699,10 @@ checkout_scenario() {
   empty_cart "$jar" "history-$code"
   api "history-$code-cart-add" POST "/api/ordering/cart/items" "$jar" \
     "{\"productId\":\"$product_id\",\"variantId\":\"$variant_id\",\"quantity\":$quantity}" "must_2xx" >/dev/null
+  # No shipping selection: checkout charges the EUR store's flat standard shipping (4.99 EUR). A client amount is
+  # never accepted (ADR-0071) — a quoted rate would be selected by its quoteId.
   order_body=$(checkout_order "history-$code-checkout" "$jar" \
-    "{\"email\":\"$customer_email\",\"storefrontId\":\"$eu_store\",\"shippingAddress\":$(shipping_address_json "Demo Customer" "42 Example Street" "$ship_country"),\"selectedShippingService\":\"Fake Ground\",\"selectedShippingAmountMinor\":499,\"selectedShippingExpiresAt\":\"2999-01-01T00:00:00Z\"$payment_json}")
+    "{\"email\":\"$customer_email\",\"storefrontId\":\"$eu_store\",\"shippingAddress\":$(shipping_address_json "Demo Customer" "42 Example Street" "$ship_country")$payment_json}")
   order_id=$(printf '%s' "$order_body" | json_get orderId)
   client_secret=$(printf '%s' "$order_body" | json_get clientSecret)
   if [[ -z "$order_id" ]]; then

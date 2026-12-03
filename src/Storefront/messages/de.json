@@ -190,6 +190,8 @@
     "getRates": "Versandtarife abrufen",
     "gettingRates": "Tarife werden abgerufen…",
     "rateOption": "{service} · {days, plural, one {# Tag} other {# Tage}}",
+    "standardShippingFallback": "Für Ihre Währung ist kein Versandtarif verfügbar, daher gilt der Standardversand von {amount}.",
+    "noShippingRate": "In {currency} ist kein Versandtarif verfügbar. Versuchen Sie eine andere Adresse oder die Abholung im Lager.",
     "shippingRateChoice": "Versandtarif",
     "payment": "Zahlung",
     "paymentOptions": "Zahlungsoptionen",

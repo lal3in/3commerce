@@ -34,6 +34,49 @@ public class CarrierAdapterTests
         Assert.True(international > domestic);
     }
 
+    // ADR-0071: the Fake quotes in the currency the order is charged in, with that currency's exponent — a price list,
+    // not an exchange rate. 500 g AU → DE standard is 5.00 + 1.50 + 15.00 = 21.50 (express + 8.00).
+    [Theory]
+    [InlineData(null, "AUD", 2_150, 2_950)]
+    [InlineData("eur", "EUR", 2_150, 2_950)]
+    [InlineData("JPY", "JPY", 22, 30)]          // ¥22 (21.5 rounded away from zero) — never ¥2150
+    [InlineData("KWD", "KWD", 21_500, 29_500)]  // KD 21.500 — three decimals
+    [InlineData("not-a-code", "AUD", 2_150, 2_950)]
+    public async Task Fake_quotes_in_the_requested_currency_with_its_exponent(
+        string? requested, string currency, long standardMinor, long expressMinor)
+    {
+        var rates = await new FakeCarrierProvider().GetRatesAsync(International(500) with { Currency = requested }, default);
+
+        Assert.All(rates, r => Assert.Equal(currency, r.Currency));
+        Assert.Equal(standardMinor, rates.Single(r => r.Service == "standard").AmountMinor);
+        Assert.Equal(expressMinor, rates.Single(r => r.Service == "express").AmountMinor);
+    }
+
+    [Fact]
+    public async Task A_real_carrier_keeps_its_own_currency_whatever_is_requested()
+    {
+        // No FX anywhere (ADR-0071): DHL answers in EUR even when asked for JPY; checkout then refuses the rate.
+        var rates = await new DhlRateProvider().GetRatesAsync(International(500) with { Currency = "JPY" }, default);
+        Assert.NotEmpty(rates);
+        Assert.All(rates, r => Assert.Equal("EUR", r.Currency));
+    }
+
+    [Fact]
+    public void A_recorded_quote_normalizes_its_currency_and_destination_and_refuses_a_negative_amount()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var quote = ShippingQuote.From(
+            Guid.CreateVersion7(), Guid.CreateVersion7(), new CarrierRate(CarrierCode.Fake, "standard", "Fake Standard", 650, "eur", 4),
+            new ShipAddress("B", "2 St", "Berlin", " 10115 ", "de"), now, now.AddMinutes(30));
+
+        Assert.Equal("EUR", quote.Currency);
+        Assert.Equal("DE", quote.DestinationCountry);
+        Assert.Equal("10115", quote.DestinationPostcode);
+        Assert.Equal(650, quote.AmountMinor);
+        Assert.Throws<FulfillmentRuleException>(() => ShippingQuote.From(
+            Guid.CreateVersion7(), null, new CarrierRate(CarrierCode.Fake, "standard", "Fake Standard", -1, "EUR", 4), De, now, now));
+    }
+
     [Fact]
     public async Task Fake_service_filter_narrows_results()
     {

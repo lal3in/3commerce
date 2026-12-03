@@ -40,7 +40,7 @@ public static class OrderingProblems
     public static int StatusFor(CheckoutBlock block) => block switch
     {
         CheckoutBlock.PricesChanged => StatusCodes.Status409Conflict,
-        CheckoutBlock.PaymentUnavailable => StatusCodes.Status503ServiceUnavailable,
+        CheckoutBlock.PaymentUnavailable or CheckoutBlock.ShippingUnavailable => StatusCodes.Status503ServiceUnavailable,
         _ => StatusCodes.Status400BadRequest,
     };
 
@@ -64,6 +64,9 @@ public static class OrderingProblems
         CheckoutBlock.PricesChanged => "Prices changed since the cart was priced.",
         CheckoutBlock.PaymentUnavailable => "The payment service is unavailable.",
         CheckoutBlock.InvalidBuyerIdentity => "The business purchase details are invalid.",
+        CheckoutBlock.ShippingQuoteCurrencyMismatch => "The selected shipping rate is in another currency.",
+        CheckoutBlock.ShippingUnavailable => "The shipping service is unavailable.",
+        CheckoutBlock.ShippingRateRequired => "A shipping rate must be selected.",
         _ => "The checkout was refused.",
     };
 

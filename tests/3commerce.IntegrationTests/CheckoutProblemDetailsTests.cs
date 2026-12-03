@@ -24,17 +24,12 @@ public class CheckoutProblemDetailsTests(Phase3Fixture fixture)
         shippingAddress = new { name = "B", line1 = "1 St", city = "Berlin", postcode = "10115", country = "DE" },
     };
 
-    private static object CheckoutWith(
-        long? selectedShippingAmountMinor = null, string? selectedShippingService = null,
-        DateTimeOffset? selectedShippingExpiresAt = null, string? couponCode = null) => new
-        {
-            email = "buyer@example.com",
-            shippingAddress = new { name = "B", line1 = "1 St", city = "Berlin", postcode = "10115", country = "DE" },
-            selectedShippingAmountMinor,
-            selectedShippingService,
-            selectedShippingExpiresAt,
-            couponCode,
-        };
+    private static object CheckoutWith(string? couponCode = null) => new
+    {
+        email = "buyer@example.com",
+        shippingAddress = new { name = "B", line1 = "1 St", city = "Berlin", postcode = "10115", country = "DE" },
+        couponCode,
+    };
 
     private async Task<HttpClient> ShopperWithCartAsync(long priceMinor = 2_000)
     {
@@ -66,37 +61,8 @@ public class CheckoutProblemDetailsTests(Phase3Fixture fixture)
         Assert.Equal("A storefront is required to check out.", body.GetProperty("title").GetString());
     }
 
-    [Fact]
-    public async Task A_negative_shipping_amount_is_a_problem()
-    {
-        using var shopper = await ShopperWithCartAsync();
-        var response = await shopper.PostAsJsonAsync("/checkout", CheckoutWith(
-            selectedShippingAmountMinor: -1, selectedShippingService: "standard",
-            selectedShippingExpiresAt: DateTimeOffset.UtcNow.AddMinutes(10)));
-        await ProblemAssert.CheckoutRefusedAsync(
-            response, HttpStatusCode.BadRequest, 8, "Selected shipping amount cannot be negative."); // InvalidShippingSelection
-    }
-
-    [Fact]
-    public async Task A_shipping_amount_without_service_and_expiry_is_a_problem()
-    {
-        using var shopper = await ShopperWithCartAsync();
-        var response = await shopper.PostAsJsonAsync("/checkout", CheckoutWith(selectedShippingAmountMinor: 700));
-        await ProblemAssert.CheckoutRefusedAsync(
-            response, HttpStatusCode.BadRequest, 8, "Selected shipping requires a service and expiry.");
-    }
-
-    [Fact]
-    public async Task An_expired_shipping_quote_is_a_problem()
-    {
-        using var shopper = await ShopperWithCartAsync();
-        var response = await shopper.PostAsJsonAsync("/checkout", CheckoutWith(
-            selectedShippingAmountMinor: 700, selectedShippingService: "standard",
-            selectedShippingExpiresAt: DateTimeOffset.UtcNow.AddMinutes(-1)));
-        await ProblemAssert.CheckoutRefusedAsync(
-            response, HttpStatusCode.BadRequest, 9, // ShippingQuoteExpired
-            "Selected shipping quote has expired; refresh shipping options.");
-    }
+    // Shipping-selection refusals (tampered amount, unknown/expired/foreign-currency quote, ADR-0071) are pinned in
+    // ShippingQuoteCheckoutTests.
 
     [Fact]
     public async Task An_unknown_coupon_is_a_problem_carrying_its_coupon_status()

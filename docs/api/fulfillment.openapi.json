@@ -1142,7 +1142,8 @@
             "type": "string"
           },
           "postcode": {
-            "type": "string"
+            "type": "string",
+            "maxLength": 32
           },
           "country": {
             "maxLength": 2,
@@ -1699,6 +1700,15 @@
               "null",
               "string"
             ]
+          },
+          "currency": {
+            "maxLength": 3,
+            "minLength": 3,
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "ADR-0071: ISO 4217 currency the order is charged in. Honoured by the keyless Fake only; real carriers quote in their own currency."
           }
         }
       },
@@ -1759,6 +1769,14 @@
               "string"
             ],
             "format": "int32"
+          },
+          "quoteId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid",
+            "description": "ADR-0071: the recorded quote checkout charges by (selectedShippingQuoteId). Null on the group and revalidation forms."
           }
         }
       },
