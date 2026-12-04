@@ -414,11 +414,11 @@ public sealed class PaymentEventProcessor(
         var accounts = payment.StorefrontId is { } sid
             ? await db.StorefrontLedgerAccounts.AsNoTracking().SingleOrDefaultAsync(x => x.StorefrontId == sid, ct)
             : null;
-        // Proportional tax + shipping slice of the disputed gross (banker's rounding, as refunds).
-        var tax = payment.AmountMinor == 0 ? 0
-            : (long)Math.Round((decimal)payment.TaxMinor * disputedGross / payment.AmountMinor, MidpointRounding.ToEven);
-        var shipping = payment.AmountMinor == 0 ? 0
-            : (long)Math.Round((decimal)payment.ShippingMinor * disputedGross / payment.AmountMinor, MidpointRounding.ToEven);
+        // The chargeback reverses everything still standing, so it takes the tax and shipping its earlier refunds left
+        // (ADR-0077): read from their entries, it nets both to exactly zero whatever they were attributed or rounded to.
+        var before = await PaymentReversals.BeforeAsync(db, payment, accounts, ct);
+        var (tax, shipping) = ReversalSplit.For(
+            payment.AmountMinor, payment.TaxMinor, payment.ShippingMinor, disputedGross, null, null, final: true, before);
         // ADR-0063 § 16: the chargeback reverses everything still standing, so each OSS account gives back exactly its remainder.
         var ossReversal = await OssTaxReversals.ForAsync(db, payment, accounts?.TaxAccountCode, tax, final: true, ct);
         db.JournalEntries.Add(Ledger.Chargeback(

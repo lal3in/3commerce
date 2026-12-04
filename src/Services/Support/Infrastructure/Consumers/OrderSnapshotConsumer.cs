@@ -1,6 +1,7 @@
 using MassTransit;
 using Microsoft.EntityFrameworkCore;
 using ThreeCommerce.BuildingBlocks.Contracts.Ordering;
+using ThreeCommerce.BuildingBlocks.Contracts.Tax.Facts;
 using ThreeCommerce.Support.Domain;
 
 namespace ThreeCommerce.Support.Infrastructure.Consumers;
@@ -65,6 +66,9 @@ public sealed class OrderSnapshotConsumer(SupportDbContext db) : IConsumer<Order
             UserId = m.UserId,
             GrossMinor = m.AmountMinor,
             Currency = m.Currency,
+            // ADR-0077: whether the tax is inside the prices (AU GST / EU VAT) or was added on top (US/CA). A pre-P5 event
+            // reads false, but its lines' tax is unknown (null below), so nothing is added for it.
+            TaxInclusive = m.TaxInclusive,
             Lines = m.Lines.Select(l => new OrderSnapshotLine
             {
                 Id = Guid.CreateVersion7(),
@@ -80,6 +84,10 @@ public sealed class OrderSnapshotConsumer(SupportDbContext db) : IConsumer<Order
                 // back to the list price, capped by GrossMinor, exactly as it behaved before.
                 DiscountMinor = l.DiscountMinor,
                 Quantity = l.Quantity,
+                // The line's recorded tax (ADR-0063 P1) — what a return of it gives back on a tax-exclusive store and
+                // what Payments reverses for it (ADR-0077). An event without tax facts (pre-P5, or a line Ordering never
+                // recorded) reads NotRecorded: unknown, never "zero tax".
+                TaxMinor = l.TaxCategory == TaxCategory.NotRecorded ? null : l.TaxMinor,
             }).ToList(),
         };
 }

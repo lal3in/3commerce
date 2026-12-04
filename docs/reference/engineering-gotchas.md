@@ -511,6 +511,14 @@ Ledger postings (Payments):
 - **A refund debits contra-revenue, not the sale's revenue account.** `Ledger.Refund` reverses product revenue into
   `revenue.refunds` (or the store's own contra account), so after a sale and its full refund `revenue.sales` still
   shows the credit. A "back to zero" assertion must pair `revenue.*` and check that cash, tax and shipping net to zero.
+- **A refund's reversal follows its attribution; the last one takes the remainder (ADR-0077).** A refund that names
+  `Lines` (+ `ShippingMinor`) must put each line's tax in `RefundLine.TaxMinor` (the tax INSIDE its amount, in both
+  regimes): Payments reverses exactly Σ line tax and the named shipping — the credit note's numbers — and pro-rates only
+  amount-only refunds. Lines that don't add up to the amount are treated as amount-only. On a tax-EXCLUSIVE store a
+  refund of a line's value must ADD its tax (`OrderSnapshotLine.Refund`); forgetting it under-refunds every US/CA return.
+  The reversal that completes a payment (and every chargeback) takes the tax + shipping still standing from the earlier
+  refund ENTRIES (`PaymentReversals`) — never re-round a "final" share. `Payment.ShippingMinor` is shipping INCOME, net
+  of the shipping's own tax: on an inclusive store send the charge minus its VAT, or the sale books that VAT twice.
 - **A payment for a cancelled order is refunded, never confirmed (ADR-0076).** Anything new that publishes
   `OrderCancelled` must only do so for an UNPAID order: Payments refunds a captured payment of every order it sees
   cancelled. (The admin cancel endpoint used to allow Delivered/Refunded orders.)

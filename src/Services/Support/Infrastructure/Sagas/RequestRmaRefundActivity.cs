@@ -14,6 +14,9 @@ namespace ThreeCommerce.Support.Infrastructure.Sagas;
 /// An RMA whose lines cannot be attributed (a snapshot projected before P5) still refunds exactly as before — the same
 /// amount, just without lines, i.e. amount-only. The saga sets <see cref="RmaState.RefundId"/> before this runs.
 /// </para>
+/// <para>
+/// Each line states the tax inside its amount (ADR-0077), which is what Payments reverses for it.
+/// </para>
 /// </summary>
 public sealed class RequestRmaRefundActivity(SupportDbContext db) : IStateMachineActivity<RmaState>
 {
@@ -57,7 +60,7 @@ public sealed class RequestRmaRefundActivity(SupportDbContext db) : IStateMachin
         var shares = RmaRefundAttribution.For(lines, saga.AmountMinor);
         return new RefundRequested(
             saga.RefundId, saga.OrderId, saga.AmountMinor, saga.Reason ?? "rma", "rma",
-            Lines: shares?.Select(s => new RefundLine(s.OrderLineId, s.Quantity, s.AmountMinor)).ToList(),
+            Lines: shares?.Select(s => new RefundLine(s.OrderLineId, s.Quantity, s.AmountMinor, s.TaxMinor)).ToList(),
             // An RMA returns goods: its lines carry the whole amount and no shipping is credited.
             ShippingMinor: shares is null ? null : 0,
             Kind: RefundKind.Return);

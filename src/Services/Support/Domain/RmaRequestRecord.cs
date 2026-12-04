@@ -39,6 +39,18 @@ public class RmaRequestLine
     /// </summary>
     public long DiscountMinor { get; init; }
 
-    /// <summary>What these units are worth back to the shopper — the number the refund is built from.</summary>
-    public long RefundableMinor() => Math.Max(0, (UnitPriceMinor * Quantity) - DiscountMinor);
+    /// <summary>
+    /// The tax these units carried (ADR-0077): their share of the order line's recorded tax — inside the value on an
+    /// inclusive store, added to it on an exclusive one (<see cref="TaxInclusive"/>). <c>null</c> when the snapshot did
+    /// not know the order's tax facts (the request then refunds the pre-tax value, and Payments pro-rates the tax).
+    /// </summary>
+    public long? TaxMinor { get; init; }
+
+    /// <summary>Whether the order's prices contained the tax (<see cref="OrderSnapshot.TaxInclusive"/>).</summary>
+    public bool TaxInclusive { get; init; }
+
+    /// <summary>What these units are worth back to the shopper — the number the refund is built from: the discounted
+    /// value, plus the added tax on a tax-exclusive store.</summary>
+    public long RefundableMinor() =>
+        Math.Max(0, (UnitPriceMinor * Quantity) - DiscountMinor) + (TaxInclusive ? 0 : TaxMinor ?? 0);
 }

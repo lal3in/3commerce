@@ -73,7 +73,8 @@ public class Payment
     public required string PaymentIntentId { get; set; }
     public long AmountMinor { get; init; }
     public long TaxMinor { get; init; }
-    /// <summary>Shipping portion of <see cref="AmountMinor"/> — booked to income.shipping (its own P&amp;L line).</summary>
+    /// <summary>Shipping portion of <see cref="AmountMinor"/> — booked to income.shipping (its own P&amp;L line). Net of the
+    /// shipping's own tax, which <see cref="TaxMinor"/> contains (ADR-0077); rows written before it hold the charge.</summary>
     public long ShippingMinor { get; init; }
 
     /// <summary>

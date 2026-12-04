@@ -333,6 +333,49 @@ public class MoneyFlowTests(Phase3Fixture fixture)
         Assert.Equal(0, await fixture.TrialBalanceAsync());
     }
 
+    [Fact]
+    public async Task An_inclusive_store_books_shipping_income_net_of_its_vat()
+    {
+        // ADR-0077: on an inclusive store the shipping charge CONTAINS its VAT, which is already inside TaxMinor. Payments
+        // must book shipping income net of it — sending the charge booked the shipping's VAT twice (as tax and as shipping
+        // income) and short-booked product revenue by the same amount, so a line-attributed refund then drove revenue
+        // negative. 20 % inclusive: goods 12000 (VAT 2000) + shipping 600 (VAT 100).
+        const string currency = "QIV";
+        var storefrontId = Guid.CreateVersion7();
+        var tenantId = new Guid("00000000-0000-0000-0000-000000000001");
+        await fixture.PublishAsync(new StorefrontConfigChanged(
+            storefrontId, tenantId, "Inclusive Store", currency, 2_000, IsLive: true, TaxInclusive: true));
+        await WaitForLiveTaxCopyAsync(currency, 2_000);
+
+        var productId = await fixture.SeedProductAsync(12_000, currency);
+        using var shopper = fixture.Ordering.CreateClient();
+        shopper.DefaultRequestHeaders.Add("X-3C-Storefront-Id", storefrontId.ToString());
+        await shopper.PostAsJsonAsync("/cart/items", new { productId, quantity = 1 });
+        var order = (await (await shopper.PostAsJsonAsync("/checkout", await CheckoutWithShipping(600, currency, storefrontId))).Content.ReadFromJsonAsync<CheckoutResponseDto>())!;
+        Assert.Equal((12_600L, 2_100L, 600L), (order.GrossMinor, order.TaxMinor, order.ShippingMinor));
+
+        await SimulatePaymentAsync(order.OrderId, order.GrossMinor);
+        await WaitForStatusAsync(shopper, order.OrderId, "Confirmed");
+
+        using var scope = fixture.Payments.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<PaymentsDbContext>();
+        var payment = await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.SingleAsync(
+            db.Payments.Where(p => p.OrderId == order.OrderId));
+        Assert.Equal((2_100L, 500L), (payment.TaxMinor, payment.ShippingMinor));
+
+        var entry = await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.SingleAsync(
+            db.JournalEntries.Where(e => e.Reference == order.OrderId.ToString()));
+        var lines = await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.ToListAsync(
+            db.JournalLines.Where(l => l.EntryId == entry.Id));
+        long Credited(string shared, string storePrefix) =>
+            lines.Where(l => l.AccountCode == shared || l.AccountCode.StartsWith(storePrefix, StringComparison.Ordinal)).Sum(l => l.CreditMinor);
+        Assert.Equal(
+            (10_000L, 500L, 2_100L),
+            (Credited(Accounts.RevenueSales, "revenue.store-"), Credited(Accounts.ShippingIncome, "shipping.store-"),
+                Credited(Accounts.LiabilityTaxCollected, "tax.store-")));
+        Assert.Equal(lines.Sum(l => l.DebitMinor), lines.Sum(l => l.CreditMinor));
+    }
+
     private async Task WaitForLiveTaxCopyAsync(string currency, int bps)
     {
         await Eventually.UntilAsync(

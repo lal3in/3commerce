@@ -554,9 +554,14 @@ public static class CheckoutEndpoints
             couponReserved = true;
         }
 
+        // The shipping INCOME the ledger books (ADR-0077): net of the shipping's own tax, which is already inside TaxMinor.
+        // On an inclusive store the shipping charge contains its VAT/GST, so sending the charge booked that tax twice —
+        // once as tax, once as shipping income — and short-booked product revenue by the same amount.
+        var shippingIncomeMinor = tax.TaxInclusive ? Math.Max(0, shippingMinor - tax.Shipping.TaxMinor) : shippingMinor;
+
         // The exact authorization this checkout asks for — stored on the attempt so a retry re-sends it verbatim (the PSP
         // sees identical parameters under the same idempotency key, ADR-0074).
-        var authorizeMessage = new AuthorizePayment(orderId, netMinor, currency, paymentKey, userId, request.SavedPaymentMethodId, request.SavePaymentMethod, request.ShippingAddress.Country, paymentOption, storefrontId, taxMinor, shippingMinor, TenantId: tenantId,
+        var authorizeMessage = new AuthorizePayment(orderId, netMinor, currency, paymentKey, userId, request.SavedPaymentMethodId, request.SavePaymentMethod, request.ShippingAddress.Country, paymentOption, storefrontId, taxMinor, shippingIncomeMinor, TenantId: tenantId,
             OssTax: ossTax.Count == 0 ? null : ossTax.Select(s => new OssTaxDestination(s.Country, s.TaxMinor)).ToArray());
 
         // Each line's supply is the lineOffers entry resolved up front (ResolveLineOffer — the offer that also
