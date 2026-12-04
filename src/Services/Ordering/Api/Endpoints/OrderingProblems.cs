@@ -81,6 +81,8 @@ public static class OrderingProblems
         CheckoutBlock.PaymentNotAuthorized => "The payment was not authorized.",
         CheckoutBlock.OutOfStock => "Not enough stock for this cart.",
         CheckoutBlock.StockUnavailable => "The stock service is unavailable.",
+        CheckoutBlock.ProductUnavailable => "A product in the cart is not for sale on this storefront.",
+        CheckoutBlock.NotPricedInCurrency => "A product in the cart has no price in the cart's currency.",
         _ => "The checkout was refused.",
     };
 
@@ -97,6 +99,9 @@ public static class OrderingProblems
         CartRefusal.NotPricedInCurrency => "The product is not sold in this currency.",
         CartRefusal.CurrencyConflict => "The cart is in another currency.",
         CartRefusal.LineNotFound => "The item is not in the cart.",
+        CartRefusal.ProductInactive => "The product is not for sale.",
+        CartRefusal.ProductNotPublished => "The product is not sold on this storefront.",
+        CartRefusal.ProductDeleted => "The product no longer exists.",
         _ => "The cart change was refused.",
     };
 

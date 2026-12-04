@@ -7,7 +7,8 @@ import { formatMoney } from "@/lib/money";
 import { removeFromCart, updateCartQuantity } from "@/lib/cart-actions";
 import { SafeImage } from "@/components/SafeImage";
 
-export function CartItemRow({ item }: { item: CartItemDto }) {
+// `unavailableNote`: why checkout would refuse this line (ADR-0079), already translated by the cart page.
+export function CartItemRow({ item, unavailableNote }: { item: CartItemDto; unavailableNote?: string }) {
   const t = useTranslations("cart");
   const [pending, start] = useTransition();
   const variantId = item.variantId ?? null;
@@ -32,6 +33,11 @@ export function CartItemRow({ item }: { item: CartItemDto }) {
         <p className="text-sm text-neutral-500">
           {t("each", { price: formatMoney(item.unitPriceMinor, item.currency) })}
         </p>
+        {unavailableNote && (
+          <p data-testid="cart-line-unavailable" className="text-xs font-medium text-amber-800">
+            {unavailableNote}
+          </p>
+        )}
       </div>
       <div className="inline-flex items-center rounded-md border border-neutral-300">
         <button

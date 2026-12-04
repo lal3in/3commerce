@@ -59,6 +59,14 @@ public static class StorefrontContext
             : new Resolution(tenantId, null, refusal, CheckoutGate.StorefrontRefusalMessage(refusal));
     }
 
+    /// <summary>
+    /// The storefront a request names, by the same precedence as <see cref="ResolveAsync"/> (gateway header first, the
+    /// client's hint only when the gateway resolved none) but WITHOUT admitting it — null when there is no store context.
+    /// Add-to-cart uses it to refuse a product not published on that store (ADR-0079); checkout re-checks the admitted store.
+    /// </summary>
+    public static Guid? ChosenStorefrontId(HttpContext http, Guid? clientStorefrontId, IConfiguration config) =>
+        CheckoutGate.ChooseStorefrontId(HeaderGuid(http, StorefrontHeader), clientStorefrontId, SyntheticDefaultStorefrontId(config));
+
     private static Guid? HeaderGuid(HttpContext http, string name) =>
         Guid.TryParse(http.Request.Headers[name].FirstOrDefault(), out var id) ? id : null;
 }

@@ -264,6 +264,11 @@ public static class StorefrontEndpoints
                 // Preserve the source's publication State (Published stays Published) + per-variant visibility.
                 clonedPublication.CopyPublicationStateFrom(pub, now);
                 db.ProductPublications.Add(clonedPublication);
+                if (clonedPublication.State == PublicationState.Published)
+                {
+                    // ADR-0079: the clone sells what it publishes — tell Ordering (same outbox tx as the clone).
+                    await publisher.Publish(ProductFacts.PublicationOf(clonedPublication), cancellationToken);
+                }
             }
 
             // Copy the source's storefront navigation items (same categories, labels, ordering).
@@ -537,12 +542,12 @@ public static class StorefrontEndpoints
     }
 
     private static Task<Results<Ok<ProductPublicationResponse>, NotFound, ValidationProblem>> PublishProduct(
-        Guid id, Guid productId, CatalogDbContext db, ProductTypeShippingPolicyService policySvc, IAuditRecorder audit, ClaimsPrincipal user, TimeProvider time, CancellationToken cancellationToken) =>
-        ProductTransition(id, productId, "publish", db, policySvc, audit, user, (publication, product, requiresShipping) => publication.Publish(product, requiresShipping, time.GetUtcNow()), cancellationToken);
+        Guid id, Guid productId, CatalogDbContext db, ProductTypeShippingPolicyService policySvc, IPublishEndpoint publisher, IAuditRecorder audit, ClaimsPrincipal user, TimeProvider time, CancellationToken cancellationToken) =>
+        ProductTransition(id, productId, "publish", db, policySvc, publisher, audit, user, (publication, product, requiresShipping) => publication.Publish(product, requiresShipping, time.GetUtcNow()), cancellationToken);
 
     private static Task<Results<Ok<ProductPublicationResponse>, NotFound, ValidationProblem>> UnpublishProduct(
-        Guid id, Guid productId, CatalogDbContext db, ProductTypeShippingPolicyService policySvc, IAuditRecorder audit, ClaimsPrincipal user, TimeProvider time, CancellationToken cancellationToken) =>
-        ProductTransition(id, productId, "unpublish", db, policySvc, audit, user, (publication, _, _) => publication.Unpublish(time.GetUtcNow()), cancellationToken);
+        Guid id, Guid productId, CatalogDbContext db, ProductTypeShippingPolicyService policySvc, IPublishEndpoint publisher, IAuditRecorder audit, ClaimsPrincipal user, TimeProvider time, CancellationToken cancellationToken) =>
+        ProductTransition(id, productId, "unpublish", db, policySvc, publisher, audit, user, (publication, _, _) => publication.Unpublish(time.GetUtcNow()), cancellationToken);
 
     private static async Task<Results<Ok<ProductPublicationResponse>, NotFound, ValidationProblem>> ProductTransition(
         Guid storefrontId,
@@ -550,6 +555,7 @@ public static class StorefrontEndpoints
         string transitionName,
         CatalogDbContext db,
         ProductTypeShippingPolicyService policySvc,
+        IPublishEndpoint publisher,
         IAuditRecorder audit,
         ClaimsPrincipal user,
         Action<ProductPublication, Product, bool> transition,
@@ -567,6 +573,8 @@ public static class StorefrontEndpoints
         {
             var policy = await policySvc.GetOrDefaultAsync(product.TenantId, cancellationToken);
             transition(publication, product, policy.RequiresShipping(product.ProductType));
+            // ADR-0079: Ordering sells a product on a storefront only while it is published there — same outbox tx.
+            await publisher.Publish(ProductFacts.PublicationOf(publication), cancellationToken);
             await audit.RecordAsync(user.Mutation(
                 publication.TenantId, "ProductPublication", publication.Id.ToString(), $"catalog.product.{transitionName}", product.Title), cancellationToken);
             await db.SaveChangesAsync(cancellationToken);

@@ -691,6 +691,43 @@
           "404": {
             "description": "Not Found"
           }
+        },
+        "description": "Deletes a product (audited). ADR-0079: publishes ProductStatusChanged(Deleted) — terminal; Ordering then refuses the product at add-to-cart and checkout — and deactivates every offer of the product (OfferChanged Active=false), in the same outbox transaction."
+      }
+    },
+    "/admin/products/republish-facts": {
+      "post": {
+        "tags": [
+          "Admin"
+        ],
+        "summary": "Re-publish product sellability facts (ADR-0079)",
+        "description": "Admin. Re-publishes ProductStatusChanged for every product of the tenant and ProductPublicationChanged for every publication of a product that still exists — the backfill for Ordering copies that predate these facts, and the repair for a consumer that missed one. Idempotent (each message carries the entity's UpdatedAt as AsOf). Asynchronous: answers 202 at once and publishes the RepublishProductFacts command; Catalog handles it 500 facts per outbox transaction, chaining the next batch. Audited (catalog.product.republish_facts).",
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": [
+                "null",
+                "string"
+              ],
+              "format": "uuid"
+            },
+            "description": "The tenant to republish; defaults to the deployment's default tenant."
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Accepted — the republish runs in the background.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RepublishProductFacts"
+                }
+              }
+            }
+          }
         }
       }
     },
@@ -4320,6 +4357,32 @@
             "items": {
               "$ref": "#/components/schemas/CurrencyPriceDto"
             }
+          }
+        }
+      },
+      "RepublishProductFacts": {
+        "type": "object",
+        "properties": {
+          "tenantId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "afterProductId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "productsDone": {
+            "type": "boolean"
+          },
+          "afterPublicationId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
           }
         }
       }

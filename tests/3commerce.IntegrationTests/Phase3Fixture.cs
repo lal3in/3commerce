@@ -286,8 +286,111 @@ public sealed class Phase3Fixture : IAsyncLifetime
 
                 return nextMiddleware(context);
             });
+            app.Use(CatalogPublicationStandInAsync);
             next(app);
         };
+    }
+
+    /// <summary>
+    /// Products a test seeded straight into Ordering's copies (<see cref="SeedProductAsync"/>,
+    /// <see cref="MarkSellableEverywhereAsync"/>) — standing in for products Catalog has Active and published on every
+    /// storefront the suites shop on (ADR-0079). Products made through Catalog's API, or seeded without this, are not in
+    /// it: their sellability comes from the real events, which is what the ADR-0079 suites exercise.
+    /// </summary>
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, byte> SellableEverywhere = new();
+
+    /// <summary>
+    /// Records <paramref name="productId"/> (already in Ordering's ProductCopies) as Active in Ordering's status copy and
+    /// published on every storefront a test request names (<see cref="CatalogPublicationStandInAsync"/>) — the Catalog
+    /// facts (ADR-0079) a directly-seeded product would have. Checkout refuses a product without them.
+    /// </summary>
+    public async Task MarkSellableEverywhereAsync(Guid productId, Guid? tenantId = null)
+    {
+        using var scope = Ordering.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<OrderingDbContext>();
+        if (!await db.ProductStatusCopies.AnyAsync(s => s.ProductId == productId))
+        {
+            db.ProductStatusCopies.Add(new ProductStatusCopy
+            {
+                ProductId = productId,
+                TenantId = tenantId ?? DefaultTenantId,
+                Status = ProductSaleStatus.Active,
+                AsOf = new DateTimeOffset(2000, 1, 1, 0, 0, 0, TimeSpan.Zero),
+            });
+            await db.SaveChangesAsync();
+        }
+
+        SellableEverywhere.TryAdd(productId, 0);
+    }
+
+    /// <summary>
+    /// Stands in for Catalog publishing every <see cref="SellableEverywhere"/> product on the storefront a cart/checkout
+    /// request names (the gateway header and the client's <c>storefrontId</c> hint, query or JSON body) — inserted only
+    /// where Ordering holds no publication fact yet, so a test that unpublishes a product keeps its own state.
+    /// </summary>
+    private static async Task CatalogPublicationStandInAsync(HttpContext context, RequestDelegate next)
+    {
+        var path = context.Request.Path.Value ?? string.Empty;
+        if (!SellableEverywhere.IsEmpty && (path.StartsWith("/checkout", StringComparison.OrdinalIgnoreCase)
+            || path.StartsWith("/cart", StringComparison.OrdinalIgnoreCase)))
+        {
+            var stores = new HashSet<Guid>();
+            if (Guid.TryParse(context.Request.Headers["X-3C-Storefront-Id"].FirstOrDefault(), out var header))
+            {
+                stores.Add(header);
+            }
+
+            if (Guid.TryParse(context.Request.Query["storefrontId"].FirstOrDefault(), out var query))
+            {
+                stores.Add(query);
+            }
+
+            if (HttpMethods.IsPost(context.Request.Method)
+                && (context.Request.ContentType ?? string.Empty).Contains("json", StringComparison.OrdinalIgnoreCase))
+            {
+                context.Request.EnableBuffering();
+                try
+                {
+                    using var body = await System.Text.Json.JsonDocument.ParseAsync(context.Request.Body, cancellationToken: context.RequestAborted);
+                    if (body.RootElement.ValueKind == System.Text.Json.JsonValueKind.Object)
+                    {
+                        foreach (var property in body.RootElement.EnumerateObject())
+                        {
+                            if (string.Equals(property.Name, "storefrontId", StringComparison.OrdinalIgnoreCase)
+                                && property.Value.ValueKind == System.Text.Json.JsonValueKind.String
+                                && Guid.TryParse(property.Value.GetString(), out var hint))
+                            {
+                                stores.Add(hint);
+                            }
+                        }
+                    }
+                }
+                catch (System.Text.Json.JsonException)
+                {
+                    // Not JSON after all — the endpoint answers it (a 400 problem).
+                }
+                finally
+                {
+                    context.Request.Body.Position = 0;
+                }
+            }
+
+            if (stores.Count > 0)
+            {
+                var db = context.RequestServices.GetRequiredService<OrderingDbContext>();
+                var products = SellableEverywhere.Keys.ToArray();
+                foreach (var store in stores)
+                {
+                    await db.Database.ExecuteSqlInterpolatedAsync($"""
+                        INSERT INTO ordering."ProductPublicationCopies" ("ProductId", "StorefrontId", "TenantId", "Published", "AsOf")
+                        SELECT p, {store}, {DefaultTenantId}, TRUE, TIMESTAMPTZ '2000-01-01T00:00:00Z' FROM unnest({products}) AS p
+                        ON CONFLICT DO NOTHING
+                        """, context.RequestAborted);
+                }
+            }
+        }
+
+        await next(context);
     }
 
     /// <summary>Publishes straight to the broker (no outbox), standing in for another service.</summary>
@@ -464,6 +567,7 @@ public sealed class Phase3Fixture : IAsyncLifetime
             ImageUrl = null,
         });
         await db.SaveChangesAsync();
+        await MarkSellableEverywhereAsync(id);
         return id;
     }
 

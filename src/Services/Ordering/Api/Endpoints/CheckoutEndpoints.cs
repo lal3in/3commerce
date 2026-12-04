@@ -184,6 +184,17 @@ public static class CheckoutEndpoints
             return OrderingProblems.CheckoutRefused(CheckoutBlock.CurrencyMismatch, CheckoutGate.CurrencyMismatchMessage(wrongCurrency, storefrontCopy.Currency));
         }
 
+        // Product sellability (ADR-0079, audit money F8 / security F-B / messaging F2): only a product that is Active in
+        // Catalog, not deleted, and PUBLISHED on this storefront is sold here — the rule the public catalog shows by. A
+        // line added before the product was deactivated, deleted or unpublished is refused with every such line listed,
+        // before anything is priced, reserved or charged.
+        var sellability = await CartSellability.LoadAsync(db, cart.Items, storefrontId, ct);
+        var unavailableProducts = CartSellability.Unavailable(cart.Items, storefrontId, sellability);
+        if (unavailableProducts.Count > 0)
+        {
+            return CartSellability.Refused(unavailableProducts);
+        }
+
         // offerCopies is reused for the shipping gate, the offer price override, and the per-line attempt build.
         var cartProductIds = cart.Items.Select(i => i.ProductId).Distinct().ToList();
         var offerCopies = await db.OfferCopies.AsNoTracking()
@@ -238,14 +249,13 @@ public static class CheckoutEndpoints
         // AUTHORITATIVE charge (shown == charged), so it wins over the catalog price and does NOT trip the drift
         // 409 — the shopper saw that offer price on the storefront.
         var priceChanged = false;
+        var unpriced = new List<CartItem>();
         foreach (var item in cart.Items)
         {
             var original = item.UnitPriceMinor;
-            var current = item.VariantId is { } variantId
-                ? await db.ProductVariantCopies.Include(v => v.Prices).FirstOrDefaultAsync(v => v.VariantId == variantId, ct)
-                : null;
-            // Revalidate against the tenant's current price in the cart item's currency (per-currency pricing).
-            var catalogPrice = current?.PriceInCurrency(item.Currency) ?? (await db.ProductCopies.FindAsync([item.ProductId], ct))?.MinPriceMinor;
+            // Revalidate against the tenant's current price in the cart item's currency (per-currency pricing). No price
+            // in that currency is null — never the product's base price in another currency (audit F9).
+            var catalogPrice = CartSellability.CatalogPrice(item, sellability);
             var offerPrice = OfferResolution.ResolvePricingOffer(
                 offerCopies, checkoutTenantId, item.ProductId, item.VariantId, storefrontId, item.Currency, now, approvedSupplierIds)?.PriceMinor;
 
@@ -261,6 +271,19 @@ public static class CheckoutEndpoints
             {
                 priceChanged = true;
             }
+
+            if (offerPrice is null && catalogPrice is null)
+            {
+                unpriced.Add(item);
+            }
+        }
+
+        // A line with neither an effective offer price nor a catalogue price in the cart's currency is not sold in that
+        // currency (ADR-0038: "a product missing a price in the requested currency is hidden") — refuse it, listing the
+        // lines, instead of charging a figure denominated in another currency (audit F9). Nothing was saved.
+        if (unpriced.Count > 0)
+        {
+            return CartSellability.NotPriced(unpriced, currency);
         }
 
         // Ship-to allowlist (cross-border guardrail): reject a destination the storefront doesn't serve
@@ -275,14 +298,10 @@ public static class CheckoutEndpoints
         }
 
         // Per-product, per-country ship rules (projected from Catalog via ProductUpserted, ADR-0008).
-        // Load the copies as entities (not a .Select of the property) so EF applies the jsonb ShipRules
-        // value converter on materialization — a projected converted collection comes back empty.
-        // cartProductIds is computed up front (reused for the offer read model) — reuse it here.
-        var ruleCopies = await db.ProductCopies.AsNoTracking()
-            .Where(p => cartProductIds.Contains(p.ProductId))
-            .ToListAsync(ct);
+        // The copies were loaded up front as entities (CartSellability.LoadAsync — not a .Select of the property) so EF
+        // applies the jsonb ShipRules value converter on materialization; a projected converted collection comes back empty.
         ProductShipRule? RuleFor(Guid productId) =>
-            ruleCopies.FirstOrDefault(c => c.ProductId == productId)?.RuleFor(shipToCountry);
+            sellability.Products.GetValueOrDefault(productId)?.RuleFor(shipToCountry);
 
         var subtotal = cart.Items.Sum(i => i.UnitPriceMinor * i.Quantity);
         // Shipping is waived only when EVERY line's resolved rule marks shipping already covered.
@@ -295,9 +314,7 @@ public static class CheckoutEndpoints
         // discount can never exceed the goods value (nor turn the order negative), matching PricingEngine.
         var discountBps = storefrontCopy.DiscountBasisPoints;
         // It is combined with the promotion discount (ADR-0051) only AFTER shipping is final — see below.
-        var storefrontDiscountMinor = discountBps > 0
-            ? (long)Math.Round(subtotal * discountBps / 10000.0, MidpointRounding.AwayFromZero)
-            : 0L;
+        var storefrontDiscountMinor = StorefrontDiscount.MinorFor(subtotal, discountBps);
 
         // Gate shipping from the OfferCopy read model (loaded up front): only a cart with at least one
         // shippable line is charged shipping — a non-shippable (e.g. digital/service/usage) order ships

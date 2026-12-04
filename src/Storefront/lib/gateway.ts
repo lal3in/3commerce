@@ -391,6 +391,27 @@ export type CartSummaryDto = {
   // What checkout charges for shipping when no carrier rate is selected (ADR-0071): the cart currency's flat
   // fallback in ITS minor units, or null when that currency has none (checkout then needs a quoted rate).
   flatShippingMinor?: number | null;
+  // The lines checkout would refuse (ADR-0079): a product no longer for sale here — Inactive, deleted, not published on
+  // this store, its option gone — or with no price in the cart's currency. Absent/null when every line can be sold.
+  unavailableLines?: CartUnavailableLineDto[] | null;
+};
+
+// Mirrors Ordering's ProductUnavailableReason (ADR-0079). Wire values — never renumbered.
+export const ProductUnavailableReason = {
+  None: 0,
+  Inactive: 1,
+  Deleted: 2,
+  NotPublished: 3,
+  UnknownVariant: 4,
+  NotPricedInCurrency: 5,
+} as const;
+export type ProductUnavailableReason = (typeof ProductUnavailableReason)[keyof typeof ProductUnavailableReason];
+
+export type CartUnavailableLineDto = {
+  productId: string;
+  variantId?: string | null;
+  title: string;
+  reason: ProductUnavailableReason;
 };
 
 // Mirrors Ordering's CheckoutBlock (ADR-0059). Wire values — never renumbered. GET /cart/summary only ever
@@ -425,6 +446,8 @@ export const CheckoutBlock = {
   PaymentNotAuthorized: 25, // 402 — ADR-0074: Payments refused; the cart is restored, check out again with a new key
   OutOfStock: 26, // 409 — ADR-0078: warehouse stock can't cover the cart (nothing charged); `shortages` lists the lines
   StockUnavailable: 27, // 503 — ADR-0078: Fulfillment did not answer the stock reservation; nothing charged, retry
+  ProductUnavailable: 28, // ADR-0079: a product is Inactive / deleted / unpublished here; `unavailableLines` lists them
+  NotPricedInCurrency: 29, // ADR-0079 (audit F9): a line has no price in the cart's currency; `unpricedLines` lists them
 } as const;
 export type CheckoutBlock = (typeof CheckoutBlock)[keyof typeof CheckoutBlock];
 
@@ -436,6 +459,9 @@ export const CartRefusal = {
   NotPricedInCurrency: 3,
   CurrencyConflict: 4, // 409
   LineNotFound: 5,
+  ProductInactive: 6, // ADR-0079: not for sale
+  ProductNotPublished: 7, // ADR-0079: not sold on this storefront
+  ProductDeleted: 8, // ADR-0079: no longer exists
 } as const;
 export type CartRefusal = (typeof CartRefusal)[keyof typeof CartRefusal];
 

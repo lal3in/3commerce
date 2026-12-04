@@ -291,6 +291,20 @@ you are touching before you push.
   `/api/fulfillment/admin/inventory/stock`) — else 409 `checkoutBlock` 26. A reused dev stack also burns a unit per paid
   (or 35-minute held) e2e checkout, so seed warehouse demo products generously.
 
+- **Ordering sells only what Catalog says is Active AND published there — and fails closed (ADR-0079).** A product copy
+  alone is no longer enough: checkout also needs its `ProductStatusCopies` row (Active) and a `ProductPublicationCopies`
+  row for THAT storefront, both from Catalog events. So:
+  - a test that seeds Ordering's `ProductCopies` directly must call `Phase3Fixture.MarkSellableEverywhereAsync` (or use
+    `SeedProductAsync`, which does), else 400 `checkoutBlock` 28 / 404 `cartRefusal` 6;
+  - a test that makes a product through Catalog's API must wait for the status AND every publication copy, not just the
+    `ProductCopy`, before checking out;
+  - a database that predates ADR-0079 has no facts at all — run `POST /api/catalog/admin/products/republish-facts` once
+    per tenant after upgrading (dev `--seed` does). It answers 202 and runs in the background as a self-chaining batch
+    command; a consumer-outbox delivers its messages one per loop, so on a verbose-logging dev stack a 10 000-product
+    catalogue takes ~10 min to reach Ordering (a synchronous first version 504'd at the gateway's 30 s after 7 500).
+  Also: do not derive a unique test SKU from a UUIDv7's first characters (`$"X-{Guid.CreateVersion7():N}"[..12]`) — ids
+  made in the same millisecond share that prefix and collide on `IX_Variants_Sku` (a 500 on the second product).
+
 ## Browser E2E (Playwright)
 
 - **A dashboard-panel failure naming a random panel ("Received: -1", "Test timeout of 60000ms exceeded") is a backend that died, not that

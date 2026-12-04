@@ -216,6 +216,7 @@ public class BuyerIdentityCheckoutTests(Phase3Fixture fixture)
             Currency = currency,
         });
         await db.SaveChangesAsync();
+        await fixture.MarkSellableEverywhereAsync(id);
         return id;
     }
 
