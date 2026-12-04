@@ -1035,6 +1035,28 @@ seed_scenario_publications() {
   done
 }
 
+# The non-physical / out-of-stock scenario products the seed's OWN historical orders buy on the EU demo store. Ordering
+# sells a product on a store only while it is published there (ADR-0079), so they are published for the seed's
+# checkouts and unpublished afterwards: kept off the store's home (newest-first, 8 shown), whose first product and
+# physical-warehouse link the browser E2E specs click.
+SEED_ONLY_EU_SCENARIOS=(digital-download-onetime subscription-monthly-flat subscription-yearly-tiered usage-api-meter out-of-stock-hold)
+
+# seed_only_scenario_publications <publish|unpublish>
+seed_only_scenario_publications() {
+  local action="$1" eu_store code pid
+  eu_store=$(manifest_get "storefronts.demoEu.id")
+  [[ -n "$eu_store" ]] || return 0
+  for code in "${SEED_ONLY_EU_SCENARIOS[@]}"; do
+    pid=$(manifest_get "products.$code.id")
+    [[ -n "$pid" ]] || continue
+    if [[ "$action" == publish ]]; then
+      api "scenario-seedpub-$code-assign" POST "/api/catalog/admin/storefronts/$eu_store/products" "$ADMIN_JAR" \
+        "{\"productId\":\"$pid\",\"fulfillmentSource\":2}" "allow_4xx" >/dev/null
+    fi
+    api "scenario-seedpub-$code-$action" POST "/api/catalog/admin/storefronts/$eu_store/products/$pid/$action" "$ADMIN_JAR" "" "allow_4xx" >/dev/null
+  done
+}
+
 # Settle a payment, retrying until the checkout saga has created the payment intent — a bare
 # simulate-payment fired right after checkout can race intent creation and is answered 409 (ADR-0075:
 # not recorded, so a retry books it; it used to 500 and leave the order unpaid, never posting to the ledger).
@@ -1375,16 +1397,19 @@ except Exception:
   manifest_set "usage.demo.meterCode" '"api-calls"'
 
   seed_scenario_matrix "$supplier_id" "${location_id:-}"
+  # Publish before buying (ADR-0079: Ordering sells a product on a store only while it is published there).
+  seed_scenario_publications
+  seed_only_scenario_publications publish
   # Give outbox/bus projections (Catalog -> Ordering/Fulfillment/Support) a short window before
-  # driving customer flows that depend on ProductCopy/OfferCopy/OrderSnapshot read models.
+  # driving customer flows that depend on ProductCopy/OfferCopy/publication/OrderSnapshot read models.
   sleep 5
   seed_historical_flows
   seed_storefront_publications
-  seed_scenario_publications
   seed_store_product_costs
   seed_storefront_orders
   seed_extra_customers
   seed_subscription_examples
+  seed_only_scenario_publications unpublish
 
   # The imported-catalog sample: a sellable product published on the EU demo store. It already carries the
   # demo supplier's costed EUR offer (seed_store_product_costs). This used to take the admin list's first
