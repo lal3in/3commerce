@@ -10,7 +10,7 @@ namespace ThreeCommerce.IntegrationTests;
 /// logging here (it is noise in tests) severs that tie so schedulers start cleanly across hosts.
 /// GOTCHA: this does NOT cover the DI Quartz of the mt6_3 job scheduler (<c>AddScheduledJobs</c>) — building its
 /// scheduler re-binds the provider to the host's ILoggerFactory. So every fixture that boots a host with scheduled jobs
-/// (Payments, Usage, Marketing and, since ADR-0073, Ordering) must set <c>Scheduling:Enabled=false</c>.
+/// (Payments, Usage, Marketing, since ADR-0073 Ordering and since ADR-0078 Fulfillment) must set <c>Scheduling:Enabled=false</c>.
 /// </summary>
 internal static class QuartzTestLogging
 {

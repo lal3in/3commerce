@@ -2,7 +2,8 @@
   "openapi": "3.1.1",
   "info": {
     "title": "3commerce.Fulfillment.Api | v1",
-    "version": "1.0.0"
+    "version": "1.0.0",
+    "description": "Stock reservation (ADR-0078): checkout holds warehouse stock over the bus (ReserveStock → StockReservationResult; OrderCancelled/ReleaseStock release it; OrderConfirmed consumes it or, when stock cannot cover the paid order, places an Inventory hold and publishes OrderStockShortfall). GET/POST /admin/jobs* control the stock-reservation-expiry job (only when Scheduling:Enabled)."
   },
   "servers": [
     {
@@ -1062,6 +1063,148 @@
           },
           "404": {
             "description": "Not Found"
+          }
+        }
+      }
+    },
+    "/admin/jobs": {
+      "get": {
+        "tags": [
+          "Jobs"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ScheduledJobDescriptor"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/jobs/{name}/run": {
+      "post": {
+        "tags": [
+          "Jobs"
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    },
+    "/admin/jobs/{name}/pause": {
+      "post": {
+        "tags": [
+          "Jobs"
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    },
+    "/admin/jobs/{name}/resume": {
+      "post": {
+        "tags": [
+          "Jobs"
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    },
+    "/admin/jobs/{name}/schedule": {
+      "put": {
+        "tags": [
+          "Jobs"
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RescheduleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           }
         }
       }
@@ -2228,6 +2371,48 @@
             "type": "string"
           },
           "trackingNumber": {
+            "type": "string"
+          }
+        }
+      },
+      "ScheduledJobDescriptor": {
+        "required": [
+          "service",
+          "name",
+          "cron",
+          "paused",
+          "nextFireUtc"
+        ],
+        "type": "object",
+        "properties": {
+          "service": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "cron": {
+            "type": "string"
+          },
+          "paused": {
+            "type": "boolean"
+          },
+          "nextFireUtc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "RescheduleRequest": {
+        "required": [
+          "cron"
+        ],
+        "type": "object",
+        "properties": {
+          "cron": {
             "type": "string"
           }
         }

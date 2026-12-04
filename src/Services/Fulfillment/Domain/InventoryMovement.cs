@@ -10,6 +10,9 @@ public enum InventoryMovementType
     OrderCancelled = 5,
     Returned = 6,
     Transfer = 7,
+
+    /// <summary>A checkout hold that outlived its payment window, given back by the expiry sweep (ADR-0078).</summary>
+    ReservationExpired = 8,
 }
 
 public enum InventoryReferenceType

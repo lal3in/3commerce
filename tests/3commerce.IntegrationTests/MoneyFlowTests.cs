@@ -216,6 +216,7 @@ public class MoneyFlowTests(Phase3Fixture fixture)
         // buyable and the sale still posts a balanced entry (trial balance nets 0).
         var (productId, supplierId) = await fixture.SeedSuppliedProductAsync(
             priceMinor: 5_000, supplierCostMinor: 0, fulfilmentType: FulfilmentType.Warehouse, approved: false);
+        await fixture.SeedWarehouseStockAsync(productId, 5); // a Warehouse line holds stock at checkout (ADR-0078)
 
         using var shopper = fixture.Ordering.CreateClient();
         await shopper.PostAsJsonAsync("/cart/items", new { productId, quantity = 1 });

@@ -1,5 +1,6 @@
 using MassTransit;
 using Microsoft.EntityFrameworkCore;
+using ThreeCommerce.BuildingBlocks.Infrastructure.Scheduling;
 using ThreeCommerce.Fulfillment.Domain;
 
 namespace ThreeCommerce.Fulfillment.Infrastructure;
@@ -17,6 +18,7 @@ public class FulfillmentDbContext(DbContextOptions<FulfillmentDbContext> options
     public DbSet<Domain.Dropship.SupplierAvailability> SupplierAvailabilities => Set<Domain.Dropship.SupplierAvailability>();
     public DbSet<OrderHold> OrderHolds => Set<OrderHold>();
     public DbSet<HeldOrder> HeldOrders => Set<HeldOrder>();
+    public DbSet<StockReservation> StockReservations => Set<StockReservation>();
     public DbSet<Domain.Carriers.ShippingQuote> ShippingQuotes => Set<Domain.Carriers.ShippingQuote>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -112,6 +114,22 @@ public class FulfillmentDbContext(DbContextOptions<FulfillmentDbContext> options
             held.Property(x => x.PayloadJson).HasColumnType("jsonb");
             held.HasIndex(x => x.OrderId).IsUnique();
         });
+
+        // One stock hold per order (ADR-0078): the unique order id makes reserve/release/expire/confirm idempotent and
+        // lets a release that overtakes its reservation leave a tombstone. Status is a concurrency token — the expiry
+        // sweep and a confirming order can never both end the same hold. The sweep reads due Active holds by expiry.
+        modelBuilder.Entity<StockReservation>(reservation =>
+        {
+            reservation.Property(x => x.Status).HasConversion<string>().HasMaxLength(16).IsConcurrencyToken();
+            reservation.Property(x => x.EndReason).HasMaxLength(200);
+            reservation.HasIndex(x => x.OrderId).IsUnique();
+            reservation.HasIndex(x => new { x.Status, x.ExpiresAt });
+        });
+
+        // The shared scheduled-job tables (mt6_3): run history + operator schedule overrides of the stock-reservation
+        // expiry job (ADR-0078).
+        modelBuilder.ConfigureJobRuns();
+        modelBuilder.ConfigureScheduleOverrides();
 
         modelBuilder.AddInboxStateEntity();
         modelBuilder.AddOutboxMessageEntity();

@@ -1792,7 +1792,7 @@
       },
       "CheckoutBlock": {
         "type": "integer",
-        "description": "Numeric checkout refusal code (crosses HTTP as a number; append-only, never renumbered). 0 None, 1 CurrencyMismatch, 2 SupplyUnavailable (the ADR-0059 storefront gates; GET /cart/summary only ever reports 0-2), 3 CartEmpty, 4 StorefrontRequired, 5 MixedCurrencyCart, 6 ShipToNotServed, 7 CollectNotEligible, 8 InvalidShippingSelection, 9 ShippingQuoteExpired, 10 CouponRefused, 11 StorefrontNotOpen, 12 SubscriptionRequiresMember, 13 SubscriptionRequiresVerifiedEmail, 14 SubscriptionRequiresSavedPaymentMethod, 15 PricesChanged (409), 16 PaymentUnavailable (503), 17 InvalidBuyerIdentity (the business-purchase block; see field), 18 ShippingQuoteCurrencyMismatch, 19 ShippingUnavailable (503), 20 ShippingRateRequired (ADR-0071), 21 UnknownStorefront (ADR-0072: not a projected storefront of this tenant), 22 InvalidIdempotencyKey, 23 CheckoutInProgress (409), 24 CheckoutClosed (409), 25 PaymentNotAuthorized (402) (ADR-0074). GET /cart/summary refuses a non-empty cart for no / an unknown or foreign / a not-live store with a 400 problem carrying 4 / 21 / 11."
+        "description": "Numeric checkout refusal code (crosses HTTP as a number; append-only, never renumbered). 0 None, 1 CurrencyMismatch, 2 SupplyUnavailable (the ADR-0059 storefront gates; GET /cart/summary only ever reports 0-2), 3 CartEmpty, 4 StorefrontRequired, 5 MixedCurrencyCart, 6 ShipToNotServed, 7 CollectNotEligible, 8 InvalidShippingSelection, 9 ShippingQuoteExpired, 10 CouponRefused, 11 StorefrontNotOpen, 12 SubscriptionRequiresMember, 13 SubscriptionRequiresVerifiedEmail, 14 SubscriptionRequiresSavedPaymentMethod, 15 PricesChanged (409), 16 PaymentUnavailable (503), 17 InvalidBuyerIdentity (the business-purchase block; see field), 18 ShippingQuoteCurrencyMismatch, 19 ShippingUnavailable (503), 20 ShippingRateRequired (ADR-0071), 21 UnknownStorefront (ADR-0072: not a projected storefront of this tenant), 22 InvalidIdempotencyKey, 23 CheckoutInProgress (409), 24 CheckoutClosed (409), 25 PaymentNotAuthorized (402) (ADR-0074), 26 OutOfStock (409 — warehouse stock cannot cover the cart; nothing recorded or charged; see shortages), 27 StockUnavailable (503 — Fulfillment did not answer the stock reservation; retry) (ADR-0078). GET /cart/summary refuses a non-empty cart for no / an unknown or foreign / a not-live store with a 400 problem carrying 4 / 21 / 11."
       },
       "CartRefusal": {
         "type": "integer",
@@ -1945,6 +1945,40 @@
             "type": "integer",
             "format": "int32",
             "description": "CheckoutClosed only: the attempt's numeric status (1 AwaitingPayment, 2 Confirmed, 3 Cancelled)."
+          },
+          "shortages": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "description": "OutOfStock (409) only (ADR-0078): each cart line warehouse stock cannot cover — nothing was held, recorded or charged.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "productId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "variantId": {
+                  "type": [
+                    "null",
+                    "string"
+                  ],
+                  "format": "uuid"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "requested": {
+                  "type": "integer",
+                  "description": "Units the cart asked for."
+                },
+                "available": {
+                  "type": "integer",
+                  "description": "Units that could be held (sellable stock, never negative)."
+                }
+              }
+            }
           }
         },
         "required": [

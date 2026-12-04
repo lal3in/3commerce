@@ -144,6 +144,7 @@ public class SupplyOfferSellGateTests(Phase3Fixture fixture)
         await fixture.PublishOfferAsync(
             productId, y, currency, supplierCostMinor: 8, priority: 2, storefrontId: storeA,
             fulfilmentType: FulfilmentType.Warehouse, priceMinor: 12);
+        await fixture.SeedWarehouseStockAsync(productId, 5); // store A's Warehouse line holds stock at checkout (ADR-0078)
 
         var onA = await CheckoutAsync(storeA, productId, quantity: 1);
         var onB = await CheckoutAsync(storeB, productId, quantity: 1);

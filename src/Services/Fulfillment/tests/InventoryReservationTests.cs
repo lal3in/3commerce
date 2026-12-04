@@ -51,11 +51,58 @@ public class InventoryReservationTests
     }
 
     [Fact]
-    public void Confirm_without_a_hold_just_decrements_on_hand()
+    public void Confirm_never_consumes_more_than_is_held_or_on_hand()
     {
+        // ADR-0078: confirming used to floor both counters at 0, shipping stock that did not exist and dropping the
+        // shortfall silently. Now it refuses — a short order is held by the caller instead.
         var item = Stocked(10);
-        item.ConfirmReservation(4, Now); // reserved is 0
-        Assert.Equal(6, item.QuantityOnHand);
-        Assert.Equal(0, item.QuantityReserved);
+        Assert.Throws<FulfillmentRuleException>(() => item.ConfirmReservation(4, Now)); // nothing reserved
+
+        item.Reserve(3, Now);
+        item.SetOnHand(2, Now); // stock corrected below the hold
+        Assert.Throws<FulfillmentRuleException>(() => item.ConfirmReservation(3, Now));
+        Assert.Equal(2, item.QuantityOnHand);
+        Assert.Equal(3, item.QuantityReserved);
+        Assert.Equal(0, item.Available);
+
+        item.ConfirmReservation(2, Now);
+        Assert.Equal(0, item.QuantityOnHand);
+        Assert.Equal(1, item.QuantityReserved);
+    }
+
+    [Fact]
+    public void A_stock_reservation_ends_once_and_a_paid_order_pins_it()
+    {
+        var order = Guid.NewGuid();
+        var hold = StockReservation.Hold(Guid.NewGuid(), order, Now.AddMinutes(35), Now);
+        Assert.True(hold.IsActive);
+        Assert.Equal(Now.AddMinutes(35), hold.ExpiresAt);
+
+        hold.Expire(Now.AddMinutes(36));
+        Assert.Equal(StockReservationStatus.Expired, hold.Status);
+        Assert.Equal("expired", hold.EndReason);
+        Assert.Throws<FulfillmentRuleException>(() => hold.Release("again", Now)); // ends once
+
+        // A late payment re-opens the lapsed hold, without an expiry (a paid order's hold never lapses).
+        hold.PinForPaidOrder(Now.AddMinutes(40));
+        Assert.True(hold.IsActive);
+        Assert.Null(hold.ExpiresAt);
+        Assert.Null(hold.EndReason);
+
+        hold.Confirm(Now.AddMinutes(41));
+        Assert.Equal(StockReservationStatus.Confirmed, hold.Status);
+        Assert.Throws<FulfillmentRuleException>(() => hold.PinForPaidOrder(Now)); // a sale is final
+        Assert.Throws<FulfillmentRuleException>(() => hold.Expire(Now));
+    }
+
+    [Fact]
+    public void A_release_before_its_reservation_leaves_a_released_tombstone()
+    {
+        var tombstone = StockReservation.Tombstone(Guid.NewGuid(), Guid.NewGuid(), "  checkout abandoned  ", Now);
+        Assert.Equal(StockReservationStatus.Released, tombstone.Status);
+        Assert.False(tombstone.IsActive);
+        Assert.Null(tombstone.ExpiresAt);
+        Assert.Equal("checkout abandoned", tombstone.EndReason);
+        Assert.Throws<FulfillmentRuleException>(() => StockReservation.Hold(Guid.Empty, Guid.NewGuid(), null, Now));
     }
 }

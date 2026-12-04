@@ -42,6 +42,7 @@ public class WarehouseCollectAndDeliverTests(Phase3Fixture fixture)
     {
         var (productId, supplierId) = await fixture.SeedSuppliedProductAsync(
             priceMinor: 5_000, supplierCostMinor: 0, fulfilmentType: FulfilmentType.Warehouse);
+        await fixture.SeedWarehouseStockAsync(productId, 5); // a Warehouse line holds stock at checkout (ADR-0078)
         await SeedWarehouseAsync(supplierId, "Demo Supplier", "1 Supplier Way", "Sydney", "2000", "AU");
 
         using var shopper = fixture.Ordering.CreateClient();
@@ -96,6 +97,7 @@ public class WarehouseCollectAndDeliverTests(Phase3Fixture fixture)
     {
         var (productId, supplierId) = await fixture.SeedSuppliedProductAsync(
             priceMinor: 6_000, supplierCostMinor: 0, fulfilmentType: FulfilmentType.Warehouse);
+        await fixture.SeedWarehouseStockAsync(productId, 5); // a Warehouse line holds stock at checkout (ADR-0078)
         await SeedWarehouseAsync(supplierId, "Demo Supplier", "1 Supplier Way", "Sydney", "2000", "AU");
 
         using var shopper = fixture.Ordering.CreateClient();

@@ -20,6 +20,16 @@ public static class CheckoutEndpoints
     /// <summary>How long checkout waits for Fulfillment to resolve the selected shipping quote (ADR-0071).</summary>
     private static readonly RequestTimeout ShippingQuoteTimeout = RequestTimeout.After(s: 10);
 
+    /// <summary>How long checkout waits for Fulfillment to hold the cart's warehouse stock (ADR-0078).</summary>
+    private static readonly RequestTimeout StockReservationTimeout = RequestTimeout.After(s: 10);
+
+    /// <summary>
+    /// How long a checkout's stock hold outlives the payment window (ADR-0078). The saga cancels an unpaid checkout at the
+    /// window (ADR-0073) and that cancellation releases the hold; the hold's own expiry only bounds a checkout that was
+    /// never recorded (Fulfillment answered after checkout gave up, a crash between reserving and committing).
+    /// </summary>
+    public static readonly TimeSpan StockHoldGrace = TimeSpan.FromMinutes(5);
+
     /// <summary>
     /// The deployment's flat-fallback configuration (<c>Shipping:FlatFallback:&lt;ISO&gt;</c> and the opt-in
     /// <c>Shipping:FlatFallback:Default</c>, MAJOR units, invariant culture; ADR-0071). <c>off</c> disables a currency's
@@ -78,6 +88,7 @@ public static class CheckoutEndpoints
         OrderingDbContext db,
         IRequestClient<AuthorizePayment> authorize,
         IRequestClient<ResolveShippingQuote> shippingQuotes,
+        IRequestClient<ReserveStock> stock,
         IPublishEndpoint publisher,
         PromotionRedemptionService redemptions,
         TimeProvider time,
@@ -554,6 +565,53 @@ public static class CheckoutEndpoints
             couponReserved = true;
         }
 
+        // HOLD THE WAREHOUSE STOCK (ADR-0078, audit D3) — the last gate, still before anything is recorded or charged:
+        // Fulfillment (the single stock owner) holds every Warehouse line in full, or nothing and says what is short, so
+        // two shoppers can never both pay for the last unit. Dropship / digital / service / offerless lines hold no
+        // stock. A refusal gives the coupon hold back; the stock hold is released when the order is cancelled (any
+        // reason), consumed when it is confirmed, and lapses on its own a grace after the payment window.
+        var stockLines = cart.Items
+            .Select((item, index) => (item, offer: lineOffers[index]))
+            .Where(x => x.offer?.FulfilmentType == FulfilmentType.Warehouse)
+            .Select(x => new StockLine(x.item.ProductId, StockVariant(x.item.VariantId), x.item.Quantity))
+            .ToList();
+        var stockHeld = false;
+        if (stockLines.Count > 0)
+        {
+            StockReservationResult held;
+            try
+            {
+                held = (await stock.GetResponse<StockReservationResult>(
+                    new ReserveStock(orderId, tenantId, stockLines, now + CheckoutStateMachine.PaymentWindow + StockHoldGrace),
+                    ct, StockReservationTimeout)).Message;
+            }
+            catch (RequestTimeoutException)
+            {
+                // Nothing was recorded or charged, so the shopper may retry. Fulfillment may still hold stock for this
+                // order id, which nothing will ever buy: tell it to let go (a tombstone if the hold hasn't landed yet).
+                logger.LogWarning("Checkout {OrderId}: Fulfillment did not answer the stock reservation in time", orderId);
+                await AbandonStockAsync(db, publisher, orderId, tenantId, "stock reservation timed out", ct);
+                if (couponReserved)
+                {
+                    await redemptions.ReleaseAsync(orderId, now, ct);
+                }
+
+                return OrderingProblems.CheckoutRefused(CheckoutBlock.StockUnavailable, "Stock could not be checked right now; please retry.");
+            }
+
+            if (!held.Reserved)
+            {
+                if (couponReserved)
+                {
+                    await redemptions.ReleaseAsync(orderId, now, ct);
+                }
+
+                return OutOfStockRefused(held.Shortages, cart.Items);
+            }
+
+            stockHeld = true;
+        }
+
         // The shipping INCOME the ledger books (ADR-0077): net of the shipping's own tax, which is already inside TaxMinor.
         // On an inclusive store the shipping charge contains its VAT/GST, so sending the charge booked that tax twice —
         // once as tax, once as shipping income — and short-booked product revenue by the same amount.
@@ -699,6 +757,11 @@ public static class CheckoutEndpoints
                 await redemptions.ReleaseAsync(orderId, now, ct);
             }
 
+            if (stockHeld)
+            {
+                await AbandonStockAsync(db, publisher, orderId, tenantId, "checkout lost the race for its cart", ct);
+            }
+
             await cartLock.ReleaseAsync();
             if (checkoutKey is not null && await FindKeyedAttemptAsync(db, cart.Id, checkoutKey, ct) is { } winner)
             {
@@ -711,6 +774,47 @@ public static class CheckoutEndpoints
         await cartLock.ReleaseAsync();
         return await AuthorizeAttemptAsync(attempt, authorizeMessage, replayed: false, http, db, authorize, scopes, time, logger, ct);
     }
+
+    /// <summary>
+    /// Give up a stock hold for a checkout that will not be recorded (ADR-0078): <see cref="ReleaseStock"/> through the
+    /// outbox. Fulfillment releases it, or leaves a tombstone if the reservation hasn't landed yet so a late one is refused.
+    /// </summary>
+    private static async Task AbandonStockAsync(
+        OrderingDbContext db, IPublishEndpoint publisher, Guid orderId, Guid tenantId, string reason, CancellationToken ct)
+    {
+        await publisher.Publish(new ReleaseStock(orderId, tenantId, reason), ct);
+        await db.SaveChangesAsync(ct);
+    }
+
+    /// <summary>
+    /// 409 <see cref="CheckoutBlock.OutOfStock"/> (ADR-0078): the detail names the short items in the shopper's terms, and
+    /// the <c>shortages</c> extension lists each one (product, variant, title, requested, available) for a client to mark.
+    /// </summary>
+    public static ProblemHttpResult OutOfStockRefused(IReadOnlyList<StockShortage> shortages, IReadOnlyList<CartItem> items)
+    {
+        string TitleOf(StockShortage s) =>
+            items.FirstOrDefault(i => i.ProductId == s.ProductId && StockVariant(i.VariantId) == s.VariantId)?.Title ?? "An item";
+        var detail = shortages.Count == 0
+            ? "This checkout can no longer hold stock. Review your cart and check out again."
+            : string.Join(" ", shortages.Select(s => s.Available <= 0
+                ? $"{TitleOf(s)} is out of stock."
+                : $"Only {s.Available} of {TitleOf(s)} left in stock (you asked for {s.Requested})."))
+              + " Update your cart and check out again.";
+        return OrderingProblems.CheckoutRefused(CheckoutBlock.OutOfStock, detail, new Dictionary<string, object?>
+        {
+            ["shortages"] = shortages.Select(s => new Dictionary<string, object?>
+            {
+                ["productId"] = s.ProductId,
+                ["variantId"] = s.VariantId,
+                ["title"] = TitleOf(s),
+                ["requested"] = s.Requested,
+                ["available"] = s.Available,
+            }).ToList(),
+        });
+    }
+
+    /// <summary>The variant Fulfillment keeps stock under: a single-SKU product's synthetic default variant (empty id) is null.</summary>
+    private static Guid? StockVariant(Guid? variantId) => variantId == Guid.Empty ? null : variantId;
 
     private const string CheckoutInProgressDetail =
         "This cart was just checked out by another request. Check your orders before checking out again.";

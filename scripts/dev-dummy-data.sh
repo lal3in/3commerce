@@ -413,7 +413,7 @@ PY
 seed_scenario_matrix() {
   local supplier_id="$1" location_id="$2"
   echo "== product/supply/billing scenario matrix =="
-  local categories category_id product_search product_id product_body product_json existing_editor variant_id offer_json offer_body offer_id stock_qty availability_status
+  local categories category_id product_search product_id product_body product_json existing_editor variant_id offer_json offer_body offer_id stock_qty availability_status stock_body held_qty
   categories=$(api "catalog-categories" GET "/api/catalog/categories" "$ADMIN_JAR" "" "expect_2xx")
   category_id=$(printf '%s' "$categories" | json_get '0.id')
   if [[ -z "$category_id" ]]; then
@@ -465,12 +465,25 @@ print(json.dumps(payload))
     fi
 
     case "$code" in
-      physical-warehouse-flat|physical-multi-variant-tiered|bundle-mixed-physical) stock_qty=25 ;;
-      out-of-stock-hold|inactive-unpublished-private) stock_qty=0 ;;
+      # Ample: checkout HOLDS warehouse stock (ADR-0078), so every storefront checkout spec buying these (and its
+      # retries) uses a unit, and a reused, un-reseeded stack runs the specs many times — 25 ran out (409 OutOfStock).
+      physical-warehouse-flat|physical-multi-variant-tiered|bundle-mixed-physical) stock_qty=500 ;;
+      # One unit, so its historical checkout can hold it (checkout refuses a Warehouse line stock can't cover with
+      # 409 OutOfStock, ADR-0078); checkout_scenario then counts it lost before payment, so the paid order lands on an
+      # Inventory hold (stock shortfall) and on-hand ends at 0 again.
+      out-of-stock-hold) stock_qty=1 ;;
+      inactive-unpublished-private) stock_qty=0 ;;
       *) stock_qty=999 ;;
     esac
     if [[ -n "$location_id" && -n "$variant_id" ]]; then
-      api "scenario-$code-stock" POST "/api/fulfillment/admin/inventory/stock" "$ADMIN_JAR" "{\"tenantId\":\"$TENANT_ID\",\"locationId\":\"$location_id\",\"productId\":\"$product_id\",\"variantId\":\"$variant_id\",\"onHand\":$stock_qty}" "allow_4xx" >/dev/null
+      stock_body=$(api "scenario-$code-stock" POST "/api/fulfillment/admin/inventory/stock" "$ADMIN_JAR" "{\"tenantId\":\"$TENANT_ID\",\"locationId\":\"$location_id\",\"productId\":\"$product_id\",\"variantId\":\"$variant_id\",\"onHand\":$stock_qty}" "allow_4xx")
+      # A re-seed: earlier held out-of-stock-hold orders still hold their units, so give this run's checkout one
+      # sellable unit on top of them (else its checkout is refused 409 OutOfStock, ADR-0078).
+      held_qty=$(printf '%s' "$stock_body" | json_get reserved)
+      if [[ "$code" == "out-of-stock-hold" && -n "$held_qty" && "$held_qty" != 0 ]]; then
+        stock_qty=$((stock_qty + held_qty))
+        api "scenario-$code-stock-over-holds" POST "/api/fulfillment/admin/inventory/stock" "$ADMIN_JAR" "{\"tenantId\":\"$TENANT_ID\",\"locationId\":\"$location_id\",\"productId\":\"$product_id\",\"variantId\":\"$variant_id\",\"onHand\":$stock_qty}" "allow_4xx" >/dev/null
+      fi
       manifest_set "fulfillment.stock.$code.onHand" "$stock_qty"
     fi
     availability_status=1  # SupplierStockStatus.Available
@@ -717,6 +730,19 @@ checkout_scenario() {
   if [[ -n "$pm_id" ]]; then intent_id="pi_fake_${order_id//-/}_$DEMO_PM_PROVIDER_ID"; fi
   manifest_set "orders.$code.id" "$(json_string "$order_id")"
   manifest_set "payments.$code.intentId" "$(json_string "$intent_id")"
+
+  # out-of-stock-hold: the unit checkout just held is found missing before the shopper pays (a stock count sets
+  # on-hand to 0). The paid order can then not be covered: Fulfillment places an Inventory hold and announces the
+  # shortfall instead of shipping short (ADR-0078) — the demo's held order.
+  if [[ "$code" == "out-of-stock-hold" ]]; then
+    local hold_location
+    hold_location=$(manifest_get "fulfillment.locations.demoWarehouse.id")
+    if [[ -n "$hold_location" ]]; then
+      api "history-$code-stock-lost" POST "/api/fulfillment/admin/inventory/stock" "$ADMIN_JAR" \
+        "{\"tenantId\":\"$TENANT_ID\",\"locationId\":\"$hold_location\",\"productId\":\"$product_id\",\"variantId\":\"$variant_id\",\"onHand\":0}" "allow_4xx" >/dev/null
+      manifest_set "fulfillment.stock.$code.onHand" "0"
+    fi
+  fi
 
   settle_payment "$intent_id" "" "$jar" "history-$code-pay"
   for _ in $(seq 1 20); do
