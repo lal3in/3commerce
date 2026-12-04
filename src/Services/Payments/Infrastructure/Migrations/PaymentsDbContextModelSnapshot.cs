@@ -499,6 +499,25 @@ namespace ThreeCommerce.Payments.Infrastructure.Migrations
                     b.ToTable("Mandates", "payments");
                 });
 
+            modelBuilder.Entity("ThreeCommerce.Payments.Domain.OrderCancellation", b =>
+                {
+                    b.Property<Guid>("OrderId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CancelledAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.HasKey("OrderId");
+
+                    b.ToTable("OrderCancellations", "payments");
+                });
+
             modelBuilder.Entity("ThreeCommerce.Payments.Domain.Payment", b =>
                 {
                     b.Property<Guid>("Id")
@@ -573,6 +592,7 @@ namespace ThreeCommerce.Payments.Infrastructure.Migrations
                         .HasColumnType("bigint");
 
                     b.Property<int>("Status")
+                        .IsConcurrencyToken()
                         .HasColumnType("integer");
 
                     b.Property<Guid?>("StorefrontId")

@@ -14,12 +14,12 @@ namespace ThreeCommerce.Payments.Infrastructure.Providers.Stripe;
 public sealed class StripePaymentProvider : IPaymentProvider, IDirectDebitProvider, IWebhookRegistrationProvider
 {
     private readonly IConfiguration _configuration;
-    private readonly PaymentIntentService _intents = new();
-    private readonly RefundService _refunds = new();
-    private readonly CustomerService _customers = new();
-    private readonly SetupIntentService _setupIntents = new();
-    private readonly PaymentMethodService _paymentMethods = new();
-    private readonly WebhookEndpointService _webhookEndpoints = new();
+    private readonly PaymentIntentService _intents;
+    private readonly RefundService _refunds;
+    private readonly CustomerService _customers;
+    private readonly SetupIntentService _setupIntents;
+    private readonly PaymentMethodService _paymentMethods;
+    private readonly WebhookEndpointService _webhookEndpoints;
 
     // The full payment/dispute event set the processor understands (Phase 1). Registering the endpoint with
     // exactly these keeps the provider from sending — and us from being billed for parsing — anything else.
@@ -30,7 +30,26 @@ public sealed class StripePaymentProvider : IPaymentProvider, IDirectDebitProvid
         "charge.dispute.funds_reinstated", "charge.dispute.closed",
     ];
 
-    public StripePaymentProvider(IConfiguration configuration) => _configuration = configuration;
+    public StripePaymentProvider(IConfiguration configuration)
+        : this(configuration, client: null)
+    {
+    }
+
+    /// <summary>
+    /// With <paramref name="client"/> every call goes through that client (the unit tests hand it a fake HTTP handler);
+    /// without, through the process-wide <see cref="StripeConfiguration"/> client, as in production. Not public, so DI
+    /// only ever sees the configuration constructor.
+    /// </summary>
+    internal StripePaymentProvider(IConfiguration configuration, IStripeClient? client)
+    {
+        _configuration = configuration;
+        _intents = client is null ? new() : new(client);
+        _refunds = client is null ? new() : new(client);
+        _customers = client is null ? new() : new(client);
+        _setupIntents = client is null ? new() : new(client);
+        _paymentMethods = client is null ? new() : new(client);
+        _webhookEndpoints = client is null ? new() : new(client);
+    }
 
     public string ProviderKey => "stripe";
 
@@ -175,6 +194,40 @@ public sealed class StripePaymentProvider : IPaymentProvider, IDirectDebitProvid
 
         return new ProviderRefundResult(refund.Id, refund.Status is "succeeded" or "pending");
     }
+
+    /// <summary>
+    /// Cancels an intent that has not settled (ADR-0076) — the order it was for was cancelled. Stripe refuses to cancel an
+    /// intent that is already final or still processing (<c>payment_intent_unexpected_state</c>); that is not an error here:
+    /// the intent is read back and its status answered, so a captured one is refunded by the success path instead.
+    /// </summary>
+    public async Task<ProviderCancelResult> CancelAsync(string paymentIntentId, string idempotencyKey, CancellationToken ct)
+    {
+        EnsureApiKey();
+        try
+        {
+            var intent = await _intents.CancelAsync(
+                paymentIntentId,
+                new PaymentIntentCancelOptions { CancellationReason = "abandoned" },
+                new RequestOptions { IdempotencyKey = idempotencyKey },
+                ct);
+            return new ProviderCancelResult(CancelOutcomeOf(intent.Status));
+        }
+        catch (StripeException e) when (e.StripeError?.Code == UnexpectedIntentState)
+        {
+            var intent = await _intents.GetAsync(paymentIntentId, cancellationToken: ct);
+            return new ProviderCancelResult(CancelOutcomeOf(intent.Status));
+        }
+    }
+
+    /// <summary>Stripe's error code for an operation the intent's current status does not allow.</summary>
+    private const string UnexpectedIntentState = "payment_intent_unexpected_state";
+
+    private static PaymentCancelOutcome CancelOutcomeOf(string? status) => status switch
+    {
+        "canceled" => PaymentCancelOutcome.Cancelled,
+        "succeeded" => PaymentCancelOutcome.AlreadySucceeded,
+        _ => PaymentCancelOutcome.NotCancellable, // processing (or requires_capture after a refused cancel): its webhook decides
+    };
 
     public PaymentWebhookEvent? ParseWebhook(string payload, string signatureHeader, IReadOnlyList<string> secrets)
     {

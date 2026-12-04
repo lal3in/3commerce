@@ -8,6 +8,7 @@ using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Hosting;
 using Testcontainers.PostgreSql;
 using ThreeCommerce.BuildingBlocks.Contracts.Payments;
+using ThreeCommerce.BuildingBlocks.Infrastructure.Audit;
 using ThreeCommerce.BuildingBlocks.Infrastructure.Redis;
 using ThreeCommerce.Payments.Domain;
 using ThreeCommerce.Payments.Infrastructure;
@@ -119,6 +120,8 @@ public class EarlyWebhookRaceTests : IAsyncLifetime
             .AddSingleton<IDedupeStore, NoDedupe>()
             .AddScoped<SubscriptionService>()
             .AddScoped<UsageChargeBilling>()
+            .AddScoped<CancelledOrderPayments>()
+            .AddAuditRecorder("payments")
             .AddScoped<PaymentEventProcessor>()
             .AddLogging()
             .AddMassTransitTestHarness(x =>
@@ -200,6 +203,7 @@ public class EarlyWebhookRaceTests : IAsyncLifetime
         public Task<SetupIntentResult> CreateSetupIntentAsync(string providerCustomerId, CancellationToken ct) => throw new NotSupportedException();
         public Task<SavedPaymentMethodDetails> GetPaymentMethodAsync(string providerPaymentMethodId, CancellationToken ct) => throw new NotSupportedException();
         public Task<ProviderRefundResult> RefundAsync(string paymentIntentId, long amountMinor, string idempotencyKey, CancellationToken ct) => throw new NotSupportedException();
+        public Task<ProviderCancelResult> CancelAsync(string paymentIntentId, string idempotencyKey, CancellationToken ct) => throw new NotSupportedException();
         public PaymentWebhookEvent? ParseWebhook(string payload, string signatureHeader, IReadOnlyList<string> secrets) => null;
     }
 

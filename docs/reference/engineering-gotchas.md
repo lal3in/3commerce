@@ -503,6 +503,17 @@ Ledger postings (Payments):
   safe with IDENTICAL parameters (Stripe refuses a reused key with different ones — the `existing` branch of
   `AuthorizePaymentConsumer` had dropped `SetupFutureUsage`) and only while the PSP remembers the key (Stripe 24 h;
   checkout re-attaches for 12 h).
+- **`Payment.Status` is an EF concurrency token (ADR-0076).** Every UPDATE of a payment carries
+  `WHERE "Status" = <the status it was read with>`, so two writers that race (the success webhook and the
+  `OrderCancelled` consumer) fail instead of silently overwriting each other: a webhook answers 5xx and is redelivered,
+  a consumer is retried. Load, change and save a payment in ONE context. Changing a payment you loaded earlier in
+  another context, or from a test fixture's stale entity, now throws `DbUpdateConcurrencyException`.
+- **A refund debits contra-revenue, not the sale's revenue account.** `Ledger.Refund` reverses product revenue into
+  `revenue.refunds` (or the store's own contra account), so after a sale and its full refund `revenue.sales` still
+  shows the credit. A "back to zero" assertion must pair `revenue.*` and check that cash, tax and shipping net to zero.
+- **A payment for a cancelled order is refunded, never confirmed (ADR-0076).** Anything new that publishes
+  `OrderCancelled` must only do so for an UNPAID order: Payments refunds a captured payment of every order it sees
+  cancelled. (The admin cancel endpoint used to allow Delivered/Refunded orders.)
 - **A problem+json extension must not reuse an RFC 9457 member name** (`type`, `title`, `status`, `detail`,
   `instance`): `TypedResults.Problem(extensions: …)` lets an extension called `status` overwrite the numeric status
   with a string, and every client reading `status` breaks. Name it for what it is (`attemptStatus`, numeric).

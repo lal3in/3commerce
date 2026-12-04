@@ -7,4 +7,8 @@
   <ItemGroup>
     <PackageReference Include="Stripe.net" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- StripePaymentProvider's test-client constructor (ADR-0076: the cancel path is unit-tested against a fake HTTP handler). -->
+    <InternalsVisibleTo Include="3commerce.Payments.Tests" />
+  </ItemGroup>
 </Project>

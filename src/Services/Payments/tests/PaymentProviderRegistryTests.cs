@@ -32,6 +32,7 @@ public class PaymentProviderRegistryTests
         public Task<SetupIntentResult> CreateSetupIntentAsync(string c, CancellationToken ct) => Task.FromResult(new SetupIntentResult("seti", "sec"));
         public Task<SavedPaymentMethodDetails> GetPaymentMethodAsync(string id, CancellationToken ct) => Task.FromResult(new SavedPaymentMethodDetails(id, "visa", "4242", 12, 2030));
         public Task<ProviderRefundResult> RefundAsync(string i, long a, string k, CancellationToken ct) => Task.FromResult(new ProviderRefundResult("re", true));
+        public Task<ProviderCancelResult> CancelAsync(string i, string k, CancellationToken ct) => Task.FromResult(new ProviderCancelResult(PaymentCancelOutcome.Cancelled));
         public PaymentWebhookEvent? ParseWebhook(string p, string s, IReadOnlyList<string> secrets) => null;
     }
 

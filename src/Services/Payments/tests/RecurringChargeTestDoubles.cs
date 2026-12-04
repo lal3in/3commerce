@@ -142,7 +142,38 @@ internal sealed class RecordingProvider : IPaymentProvider
         return Task.FromResult(new ProviderRefundResult($"re_rec_{Refunds.Count}", true));
     }
 
+    /// <summary>Cancellations the rail was asked for (intent, idempotency key).</summary>
+    public List<(string Intent, string Key)> Cancels { get; } = [];
+
+    /// <summary>What every cancel answers.</summary>
+    public PaymentCancelOutcome CancelOutcome { get; set; } = PaymentCancelOutcome.Cancelled;
+
+    public Task<ProviderCancelResult> CancelAsync(string paymentIntentId, string idempotencyKey, CancellationToken ct)
+    {
+        Cancels.Add((paymentIntentId, idempotencyKey));
+        return Task.FromResult(new ProviderCancelResult(CancelOutcome));
+    }
+
     public PaymentWebhookEvent? ParseWebhook(string payload, string signatureHeader, IReadOnlyList<string> secrets) => null;
+}
+
+/// <summary>The orphan-payment service (ADR-0076) over a test context, auditing into <paramref name="audit"/> when given.</summary>
+internal static class CancelledOrders
+{
+    public static CancelledOrderPayments For(PaymentsDbContext db, IPublishEndpoint? publisher = null, RecordingAudit? audit = null) =>
+        new(db, publisher ?? new RecordingPublisher(), audit ?? new RecordingAudit(), PaymentTestSupport.Config(), new ListLogger<CancelledOrderPayments>());
+}
+
+/// <summary>Records audit drafts in memory (the real recorder publishes through the bus outbox).</summary>
+internal sealed class RecordingAudit : ThreeCommerce.BuildingBlocks.Infrastructure.Audit.IAuditRecorder
+{
+    public List<ThreeCommerce.BuildingBlocks.Infrastructure.Audit.AuditDraft> Drafts { get; } = [];
+
+    public Task RecordAsync(ThreeCommerce.BuildingBlocks.Infrastructure.Audit.AuditDraft draft, CancellationToken ct)
+    {
+        Drafts.Add(draft);
+        return Task.CompletedTask;
+    }
 }
 
 /// <summary>A dedupe store that remembers nothing: the Postgres/EF WebhookInbox is the guarantee under test.</summary>

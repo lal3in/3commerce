@@ -17,6 +17,7 @@ public class PaymentsDbContext(DbContextOptions<PaymentsDbContext> options) : Db
     public DbSet<Refund> Refunds => Set<Refund>();
     public DbSet<WebhookInboxEntry> WebhookInbox => Set<WebhookInboxEntry>();
     public DbSet<UnmatchedWebhookEvent> UnmatchedWebhookEvents => Set<UnmatchedWebhookEvent>();
+    public DbSet<OrderCancellation> OrderCancellations => Set<OrderCancellation>();
     public DbSet<IdempotencyRecord> IdempotencyRecords => Set<IdempotencyRecord>();
     public DbSet<SyncRun> SyncRuns => Set<SyncRun>();
     public DbSet<PaymentAccount> PaymentAccounts => Set<PaymentAccount>();
@@ -193,6 +194,12 @@ public class PaymentsDbContext(DbContextOptions<PaymentsDbContext> options) : Db
             // Legacy rows predate the dispute sub-status column; None is exactly their prior meaning.
             p.Property(x => x.DisputeStatus).HasDefaultValue(DisputeStatus.None);
             p.Property(x => x.ProviderDisputeId).HasMaxLength(255);
+
+            // Every status change is checked against the status it was read with (ADR-0076): the success webhook and the
+            // OrderCancelled consumer can move the same Pending payment at once (Succeeded vs Voided), and the later of the
+            // two now fails (webhook → 5xx → redelivered; consumer → retried) and re-decides from the winner's status,
+            // instead of silently overwriting it — a sale booked on a payment then marked Voided would never be refunded.
+            p.Property(x => x.Status).IsConcurrencyToken();
         });
 
         modelBuilder.Entity<VoidPayment>(v =>
@@ -288,6 +295,14 @@ public class PaymentsDbContext(DbContextOptions<PaymentsDbContext> options) : Db
 
         // Webhook events whose intent is not known yet (ADR-0075): redelivered by the provider until matched or the
         // retry window runs out. LastSeenAt drives the purge of events the provider stopped redelivering.
+        // Orders Payments knows were cancelled (ADR-0076), keyed by order id like the payments they guard — platform-scoped,
+        // no RLS (OrderCancelled carries no tenant; the order id is the secret-free key, like WebhookInbox's event id).
+        modelBuilder.Entity<OrderCancellation>(c =>
+        {
+            c.HasKey(x => x.OrderId);
+            c.Property(x => x.Reason).HasMaxLength(500);
+        });
+
         modelBuilder.Entity<UnmatchedWebhookEvent>(u =>
         {
             u.HasKey(x => x.EventId);

@@ -67,6 +67,9 @@ public sealed class MockEmailPaymentProvider(IMockPaymentCapture capture) : IPay
         return await _core.RefundAsync(paymentIntentId, amountMinor, idempotencyKey, ct);
     }
 
+    public Task<ProviderCancelResult> CancelAsync(string paymentIntentId, string idempotencyKey, CancellationToken ct) =>
+        _core.CancelAsync(paymentIntentId, idempotencyKey, ct);
+
     public Task<MandateSetupResult> CreateMandateSetupAsync(string providerCustomerId, DirectDebitScheme scheme, string currency, CancellationToken ct) =>
         _core.CreateMandateSetupAsync(providerCustomerId, scheme, currency, ct);
 

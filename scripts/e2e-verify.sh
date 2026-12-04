@@ -446,6 +446,16 @@
 #       intent; past the retry window (default 24 h, configurable) it is accepted unmatched + error-logged; parked events
 #       unseen for the window are purged; a known renewal/usage attempt's event is recorded, never parked; the consumer
 #       writes the Pending Payment BEFORE the provider call and a row left without its intent is completed by the retry
+#   A3zz3 Unit · payments for cancelled orders are refunded (ADR-0076, audit A6 / money F7, D1; OrphanPaymentRefundTests +
+#       ProviderCancelTests): OrderCancelled records the cancellation, cancels the open intent at its provider (cancel key
+#       cancel-{orderId}) and voids the payment — also a Failed one, and one that never got an intent, without asking the
+#       provider; a late success is booked AND refunded in full through ExecuteRefund (sale + refund balance, one provider
+#       refund under the derived refund id), never PaymentSucceeded; a cancellation after the payment succeeded refunds it
+#       under the same id; duplicate successes / cancellations / refund requests refund nothing more; a failure event for a
+#       cancelled order tells no saga; a stale success for a refunded payment is not re-booked; an authorization for a
+#       cancelled order is refused before the provider, and one cancelled during the provider call cancels the fresh
+#       intent; Stripe cancels under our key and reads back an intent it will not cancel (succeeded → AlreadySucceeded,
+#       processing → NotCancellable), lets other errors through; the mock adapters always cancel
 #   A4  Integration · spine: outbox atomicity, durable redelivery, inbox idempotency
 #       (every fixture's teardown also fails the run if a test left a service host running —
 #       TestHostTracker; the check below treats an xUnit 'Cleanup Failure' as a failure)
@@ -619,6 +629,10 @@
 #       event is Deferred and not recorded, the redelivery books one sale + one PaymentSucceeded and a duplicate is a
 #       no-op; with the order id echoed (Stripe metadata) it is booked on its first delivery; over HTTP an unknown
 #       intent is a 409 problem+json, parked, not inbox-recorded
+#   A4le Integration · a payment after the checkout timed out is refunded (ADR-0076, audit A6, MoneyFlowTests): the
+#       expiry cancels the checkout, Payments voids its payment, the late success (delivered twice) books ONE sale and its
+#       full refund (derived refund id, trial balance 0), the attempt stays Cancelled and no order is materialized; an
+#       admin cancel of a DELIVERED order is refused (409, 2 PaidOrderNotCancellable) and never reaches Payments
 #   A5  Integration · Identity auth: register no-enumeration, logout revocation,
 #       /me requires claims, wrong password rejected, reset revokes sessions;
 #       master-admin user mgmt (list / reset temp password / change email) (AdminUserManagementTests);
@@ -1323,6 +1337,11 @@ run_automated() {
   if dotnet test "$ROOT/3commerce.sln" --no-build \
       --filter 'Category!=Integration&(FullyQualifiedName~EarlyWebhookTests|FullyQualifiedName~StripeDisputeWebhookTests)' 2>&1 \
       | grep -q 'Failed: *0'; then pass "A3zz2 early webhooks retried, not lost"; else fail "A3zz2 early webhooks retried, not lost"; fi
+
+  stage "A3zz3 Payments for cancelled orders are refunded (ADR-0076) — void on cancel, late success booked + refunded once"
+  if dotnet test "$ROOT/3commerce.sln" --no-build \
+      --filter 'Category!=Integration&(FullyQualifiedName~OrphanPaymentRefundTests|FullyQualifiedName~ProviderCancelTests)' 2>&1 \
+      | grep -q 'Failed: *0'; then pass "A3zz3 orphan payments refunded"; else fail "A3zz3 orphan payments refunded"; fi
 
   stage "A4–A6  Integration tests (Testcontainers — Docker required)"
   local out; out="$(dotnet test "$ROOT/tests/3commerce.IntegrationTests" --no-build --filter 'Category=Integration' 2>&1)"

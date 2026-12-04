@@ -246,7 +246,7 @@ Payments reports a card (`CustomerPaymentMethodReady`). Balance DTOs append `aut
 | GET | `/admin/checkouts` | admin | Checkout-saga state counts (in-flight vs concluded) — Mission Control process monitor |
 | GET | `/admin/promotion-redemptions` | admin | Per-promotion coupon usage for the tenant (ADR-0052): `usedCount` (redemptions currently HELD — reserved plus confirmed, because a reservation is already unavailable to anyone else), `confirmedCount` and the promotion's `maxRedemptions` (null = unlimited). The admin Promotions page joins this onto Catalog's promotion list — Catalog authors a coupon, Ordering is where it is spent |
 | GET · POST · PUT | GET `/admin/jobs` · POST `/admin/jobs/{name}/run\|pause\|resume` · PUT `/admin/jobs/{name}/schedule` | admin | The shared Scheduled-Job Manager control surface (see Payments) for Ordering's one job, `checkout-expiry` (ADR-0073): every minute it cancels each checkout whose 30-minute payment window ran out (the durable checkout timeout — a deadline on the saga row; advisory-locked, so one replica sweeps at a time). Pausing it pauses checkout timeouts. Mapped only when `Scheduling:Enabled` (default true) |
-| POST | `/admin/orders/{id}/cancel` | admin | Admin order cancel (audited — emits `AuditEntryRecorded`). Refusals are **409 `application/problem+json`** (`OrderProblem`) with numeric `orderRefusal` — 1 AlreadyCancelled · 2 PaidOrderNotCancellable (refund instead); was a plain JSON string. Never writes the order row itself (publishes `OrderCancelled`, applied on the order's partition) |
+| POST | `/admin/orders/{id}/cancel` | admin | Admin order cancel (audited — emits `AuditEntryRecorded`). Refusals are **409 `application/problem+json`** (`OrderProblem`) with numeric `orderRefusal` — 1 AlreadyCancelled · 2 PaidOrderNotCancellable (refund instead; since ADR-0076 for EVERY paid status — Confirmed, Delivered, Refunded — only Pending/AwaitingPayment orders can be cancelled); was a plain JSON string. Never writes the order row itself (publishes `OrderCancelled`, applied on the order's partition) |
 | GET | `/orders/supplier/me` | supplier session | The orders a supplier fulfils (any order line whose `SupplierId` is the caller's `supplier_entity`; self-scoped, never a client-supplied id); each carries the order's `version` for mark-delivered |
 | POST | `/orders/supplier/{id}/mark-delivered` | supplier session / admin | Fulfilling supplier (or operator) marks `Confirmed → Delivered` and publishes `OrderDelivered` (**idempotent** — an already-delivered order returns 200; ADR-0049). **Optimistic concurrency (ADR-0007 amendment 2026-10-11):** optional body `{ "version": <uint> }` — the order version the caller displayed; a stale version, or any change committed between the request's read and its save (EF `xmin` concurrency token), is **409 `application/problem+json`** with `orderRefusal` 4 ChangedConcurrently, `detail` "This order was just updated — refresh and try again." and `currentVersion` when known — never a lost update. A non-Confirmed order is 409 `orderRefusal` 3 NotConfirmed (was a plain string). The 200 body (`OrderStatusResponse`) now carries the new `version` |
 
@@ -323,6 +323,12 @@ Payment account lifecycle data is Payments-owned: tenant defaults plus storefron
 > (`200`, error-logged); metrics `payments_webhook_unmatched_total{outcome}` / `payments_webhook_unmatched_backlog`.
 > Stripe `payment_intent.*` events also match the order's payment through `metadata.order_id`. The dev hooks
 > `/dev/simulate-payment` and `/dev/simulate-chargeback` answer the same `409` for an unknown intent.
+>
+> **Payments for cancelled orders (ADR-0076).** Payments consumes `OrderCancelled`: it records the cancellation, cancels
+> the order's open intent at its provider and voids the payment. A success that still arrives for a cancelled order is
+> answered `200` like any other: the sale is booked and refunded in full at once (`RefundRequested`, `Kind`
+> Cancellation), and no `PaymentSucceeded` is published. Metrics `payments_orphan_payment_refunded_total{trigger}` /
+> `payments_cancelled_order_payment_total{outcome}`. No endpoint changed.
 
 ## Fulfillment (`/api/fulfillment`)
 
