@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { getTranslations } from "next-intl/server";
-import { CheckoutBlock, getCart, getCartSummary, PromotionBasis, type ProductUnavailableReason } from "@/lib/gateway";
+import { CheckoutBlock, getCart, getCartSummary, ProductUnavailableReason, PromotionBasis } from "@/lib/gateway";
 import { resolveStorefront } from "@/lib/storefront-context";
 import { resolveShippingBasis } from "@/lib/shipping-basis";
 import { formatMoney } from "@/lib/money";
@@ -62,8 +62,20 @@ export default async function CartPage() {
   const checkoutBlock = summary?.checkoutBlock ?? CheckoutBlock.None;
   // The lines checkout would refuse (ADR-0079) — a product no longer for sale here, or unpriced in the cart's
   // currency — keyed product:variant so each row can say why.
-  const unavailableByLine = new Map<string, ProductUnavailableReason>(
-    (summary?.unavailableLines ?? []).map((line) => [`${line.productId}:${line.variantId ?? "default"}`, line.reason]),
+  const unavailableKey = {
+    [ProductUnavailableReason.Inactive]: "unavailable.inactive",
+    [ProductUnavailableReason.Deleted]: "unavailable.deleted",
+    [ProductUnavailableReason.NotPublished]: "unavailable.notPublished",
+    [ProductUnavailableReason.UnknownVariant]: "unavailable.unknownVariant",
+    [ProductUnavailableReason.NotPricedInCurrency]: "unavailable.notPriced",
+  } as const;
+  const unavailableByLine = new Map<string, string>(
+    (summary?.unavailableLines ?? [])
+      .filter((line) => line.reason in unavailableKey)
+      .map((line) => [
+        `${line.productId}:${line.variantId ?? "default"}`,
+        t(unavailableKey[line.reason as keyof typeof unavailableKey]),
+      ]),
   );
 
   if (cart.items.length === 0) {
@@ -101,7 +113,7 @@ export default async function CartPage() {
           <CartItemRow
             key={`${item.productId}:${item.variantId ?? "default"}`}
             item={item}
-            unavailableReason={unavailableByLine.get(`${item.productId}:${item.variantId ?? "default"}`)}
+            unavailableNote={unavailableByLine.get(`${item.productId}:${item.variantId ?? "default"}`)}
           />
         ))}
       </ul>
