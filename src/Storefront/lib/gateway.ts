@@ -423,6 +423,8 @@ export const CheckoutBlock = {
   CheckoutInProgress: 23, // 409 — ADR-0074: another request just checked this cart out
   CheckoutClosed: 24, // 409 — ADR-0074: this key's checkout was cancelled/expired; use a new key
   PaymentNotAuthorized: 25, // 402 — ADR-0074: Payments refused; the cart is restored, check out again with a new key
+  OutOfStock: 26, // 409 — ADR-0078: warehouse stock can't cover the cart (nothing charged); `shortages` lists the lines
+  StockUnavailable: 27, // 503 — ADR-0078: Fulfillment did not answer the stock reservation; nothing charged, retry
 } as const;
 export type CheckoutBlock = (typeof CheckoutBlock)[keyof typeof CheckoutBlock];
 

@@ -82,9 +82,9 @@
 #       the line offer IS the pricing offer whenever one exists (prices unchanged) and is always gate-eligible;
 #       offerless = Unassigned;
 #       CheckoutTests: the supply offer's supplier + unit cost ride the attempt onto the order line unbooked;
-#       Ordering REFUSAL CODES (OrderingProblemsTests): the numeric checkoutBlock 0–25 / cartRefusal 0–5 wire
-#       values never renumber, the status per code (409 price drift / cart being checked out / closed checkout, 402
-#       payment not authorized, 503 payment / shipping unavailable, 409 cart
+#       Ordering REFUSAL CODES (OrderingProblemsTests): the numeric checkoutBlock 0–27 / cartRefusal 0–5 wire
+#       values never renumber, the status per code (409 price drift / cart being checked out / closed checkout / out
+#       of stock — naming each short line, 402 payment not authorized, 503 payment / shipping / stock unavailable, 409 cart
 #       currency conflict, else 400/404), one stable title per code (ADR-0059's two gates keep #282's shared
 #       title), and the problem result carries code + detail + extra extensions; orderRefusal 0–4 (admin
 #       cancel / mark-delivered, all 409) likewise never renumbers, has one title per code, and the
@@ -465,6 +465,10 @@
 #       shipping 0), pro-rates only amount-only refunds, the refund that completes the payment takes the tax and
 #       shipping still standing (333 + 333 + 334 → 0 left) and a chargeback after an RMA takes exactly the rest — every
 #       store account nets to zero; an attribution that does not add up is treated as amount-only
+#   A3zz5 Unit · stock held at checkout (ADR-0078, audit A8 / money F15 + messaging F15; InventoryReservationTests):
+#       confirming never consumes more than is reserved or on hand (no floor at 0 — a short order is held instead);
+#       a StockReservation ends once (expire / release), a paid order re-opens and pins it with no expiry, a confirmed
+#       one is final; a release before its reservation leaves a Released tombstone
 #   A4  Integration · spine: outbox atomicity, durable redelivery, inbox idempotency
 #       (every fixture's teardown also fails the run if a test left a service host running —
 #       TestHostTracker; the check below treats an xUnit 'Cleanup Failure' as a failure)
@@ -648,6 +652,15 @@
 #   A4lf Integration · an inclusive store books shipping income net of its VAT (ADR-0077, audit A7, MoneyFlowTests): a
 #       20 % inclusive checkout of 12000 + 600 shipping sends Payments shipping 500 and tax 2100, and the sale credits
 #       revenue 10000, shipping 500, tax 2100
+#   A4lg Integration · stock held at checkout (ADR-0078, audit A8, StockReservationTests + ReservationServiceTests, Phase3
+#       + Phase4 with real Ordering/Fulfillment/Payments): two concurrent checkouts for the last unit — one is held, the
+#       other 409 OutOfStock (checkoutBlock 26, shortages) with no attempt, no Payment and its cart unchanged; paying
+#       consumes the hold (on-hand and reserved down, reservation Confirmed, shipment); a timed-out checkout gives its
+#       stock back (OrderCancelled → Released); the expiry sweep gives back lapsed holds only (a live one and a paid
+#       order's pinned hold stay), skips while another replica holds its advisory lock, and a reservation after its
+#       release (tombstone) holds nothing; a paid order whose stock was counted away is put on an Inventory hold and
+#       OrderStockShortfall is published — never shipped short — releasing it while still short re-holds, after a
+#       restock it fulfils; dropship/digital lines hold no stock; reserve is all or nothing across lines
 #   A5  Integration · Identity auth: register no-enumeration, logout revocation,
 #       /me requires claims, wrong password rejected, reset revokes sessions;
 #       master-admin user mgmt (list / reset temp password / change email) (AdminUserManagementTests);
@@ -1362,6 +1375,11 @@ run_automated() {
   if dotnet test "$ROOT/3commerce.sln" --no-build \
       --filter 'Category!=Integration&(FullyQualifiedName~RmaRefundTaxTests|FullyQualifiedName~RefundReversalSplitTests)' 2>&1 \
       | grep -q 'Failed: *0'; then pass "A3zz4 RMA refund tax + attribution"; else fail "A3zz4 RMA refund tax + attribution"; fi
+
+  stage "A3zz5 Stock held at checkout (ADR-0078) — strict confirm, reservation lifecycle, tombstone"
+  if dotnet test "$ROOT/3commerce.sln" --no-build \
+      --filter 'Category!=Integration&(FullyQualifiedName~InventoryReservationTests|FullyQualifiedName~OrderingProblemsTests)' 2>&1 \
+      | grep -q 'Failed: *0'; then pass "A3zz5 stock held at checkout"; else fail "A3zz5 stock held at checkout"; fi
 
   stage "A4–A6  Integration tests (Testcontainers — Docker required)"
   local out; out="$(dotnet test "$ROOT/tests/3commerce.IntegrationTests" --no-build --filter 'Category=Integration' 2>&1)"

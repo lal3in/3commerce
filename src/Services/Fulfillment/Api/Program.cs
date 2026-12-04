@@ -1,14 +1,18 @@
+using MassTransit;
 using Microsoft.EntityFrameworkCore;
+using OpenTelemetry.Metrics;
 using ThreeCommerce.BuildingBlocks.Infrastructure.Auth;
 using ThreeCommerce.BuildingBlocks.Infrastructure.Configuration;
 using ThreeCommerce.BuildingBlocks.Infrastructure.Messaging;
 using ThreeCommerce.BuildingBlocks.Infrastructure.Observability;
+using ThreeCommerce.BuildingBlocks.Infrastructure.Scheduling;
 using ThreeCommerce.BuildingBlocks.Infrastructure.Web;
 using ThreeCommerce.Fulfillment.Api.Endpoints;
 using ThreeCommerce.Fulfillment.Domain.Carriers;
 using ThreeCommerce.Fulfillment.Infrastructure;
 using ThreeCommerce.Fulfillment.Infrastructure.Carriers;
 using ThreeCommerce.Fulfillment.Infrastructure.Consumers;
+using ThreeCommerce.Fulfillment.Infrastructure.Scheduling;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.AddContainerConfig();
@@ -29,6 +33,11 @@ builder.Services.AddServiceBus<FulfillmentDbContext>(builder.Configuration, bus 
     bus.AddConsumer<RestockRequestedConsumer>();
     bus.AddConsumer<FulfillmentStorefrontDuplicatedConsumer>(); // queue fulfillment-storefront-duplicated — Payments owns storefront-duplicated (ADR-0060)
     bus.AddConsumer<ShippingQuoteResolutionConsumer>(); // checkout resolves the persisted quote it charges (ADR-0071)
+    // Checkout holds warehouse stock before charging (ADR-0078): queue stock-reservation, one tenant at a time in-process.
+    bus.AddConsumer<StockReservationConsumer>()
+        .Endpoint(e => e.AddConfigureEndpointCallback(StockReservationConsumer.PartitionByTenant));
+    // ... and gives it back on OrderCancelled / ReleaseStock (queue stock-reservation-release).
+    bus.AddConsumer<StockReservationReleaseConsumer>();
 });
 builder.Services.AddServiceHealth<FulfillmentDbContext>();
 builder.Services.AddInternalClaimsAuth(builder.Configuration, builder.Environment);
@@ -64,6 +73,21 @@ builder.Services.AddSingleton<ThreeCommerce.Fulfillment.Domain.Dropship.ISupplie
 builder.Services.AddScoped<ThreeCommerce.Fulfillment.Infrastructure.Dropship.SupplierOrderService>();
 builder.Services.AddScoped<ThreeCommerce.Fulfillment.Infrastructure.Dropship.SupplierAvailabilityService>();
 
+// Lapsed checkout stock holds are given back every minute (ADR-0078), replica-safe via an advisory lock, recorded as a
+// JobRun. Gated by Scheduling:Enabled (default on) like the other services' jobs — the integration tests boot many hosts
+// in one process and call the sweeper directly.
+builder.Services.AddScoped<StockReservationExpirySweeper>();
+builder.Services.AddScoped<IJobRunStore, EfJobRunStore<FulfillmentDbContext>>();
+builder.Services.AddScoped<IScheduleOverrideStore, EfScheduleOverrideStore<FulfillmentDbContext>>();
+if (builder.Configuration.GetValue("Scheduling:Enabled", true))
+{
+    builder.Services.AddScheduledJobs(builder.Configuration, "fulfillment", jobs => jobs
+        .Add<StockReservationExpiryJob>(StockReservationExpiryJob.JobName, StockReservationExpiryJob.Cron));
+}
+
+// fulfillment_stock_reservations_total / _ended_total / fulfillment_stock_shortfall_total (stock alerts, audit C3).
+builder.Services.ConfigureOpenTelemetryMeterProvider(metrics => metrics.AddMeter(StockReservationMetrics.MeterName));
+
 var app = builder.Build();
 
 app.UseApiProblemDetails();
@@ -75,6 +99,11 @@ if (app.Environment.IsDevelopment())
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapServiceHealth();
+if (app.Configuration.GetValue("Scheduling:Enabled", true))
+{
+    app.MapJobControl(); // JobControlService is only registered when the scheduler is enabled
+}
+
 app.MapAdminShipments();
 app.MapInventory();
 app.MapCarriers();

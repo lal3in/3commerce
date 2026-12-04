@@ -28,10 +28,10 @@ public sealed class FulfilmentProcessor(
             return;
         }
 
-        var warehouseLines = m.Lines
-            .Where(l => l.FulfilmentType == FulfilmentType.Warehouse)
-            .Select(l => new ReservationLine(l.ProductId, l.VariantId, l.Quantity))
-            .ToList();
+        // Consumes the order's stock hold (ADR-0078). The consumer / hold release evaluated the order first and held it if
+        // stock could not cover it, so this never ships short; should stock have vanished in between, it throws (retry
+        // → re-evaluated → held), never a silent partial.
+        var warehouseLines = WarehouseLines(m);
         if (warehouseLines.Count > 0)
         {
             await reservations.ConfirmAsync(m.TenantId, m.OrderId, warehouseLines, ct);
@@ -73,6 +73,12 @@ public sealed class FulfilmentProcessor(
 
         await db.SaveChangesAsync(ct);
     }
+
+    /// <summary>The order's stock-holding lines (ADR-0078): Warehouse only — dropship, digital and service lines hold no stock.</summary>
+    public static List<ReservationLine> WarehouseLines(OrderConfirmed m) => m.Lines
+        .Where(l => l.FulfilmentType == FulfilmentType.Warehouse)
+        .Select(l => new ReservationLine(l.ProductId, l.VariantId, l.Quantity))
+        .ToList();
 
     /// <summary>Digital/service lines are fulfilled as entitlements (Entitlement service), not shipped.</summary>
     private static bool IsDigital(FulfilmentType fulfilment) => fulfilment

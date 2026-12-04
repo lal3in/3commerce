@@ -54,10 +54,11 @@ test.describe("Mission Control monitors", () => {
     await expect(page.getByRole("heading", { name: /mission control/i })).toBeVisible();
     await page.waitForTimeout(2000); // let the Blazor circuit aggregate the per-service job schedules
 
-    // Mission Control reads the LIVE per-service schedule (payments/usage/marketing/ordering). Previously it read
+    // Mission Control reads the LIVE per-service schedule (payments/usage/marketing/ordering/fulfillment). Previously it read
     // the Workflow registry, which is empty until a job has run — so the section showed no jobs at all.
-    // checkout-expiry = Ordering's durable checkout timeout (ADR-0073).
-    for (const job of ["subscription-auto-renew", "scheduled-publish", "usage-period-close", "checkout-expiry"]) {
+    // checkout-expiry = Ordering's durable checkout timeout (ADR-0073); stock-reservation-expiry = Fulfillment's sweep of
+    // lapsed checkout stock holds (ADR-0078).
+    for (const job of ["subscription-auto-renew", "scheduled-publish", "usage-period-close", "checkout-expiry", "stock-reservation-expiry"]) {
       await expect(page.getByText(job, { exact: false }).first()).toBeVisible({ timeout: 15_000 });
     }
     await expect(page.locator("body")).not.toContainText("Mc.Jobs"); // localization resolved

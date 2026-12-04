@@ -294,6 +294,32 @@ public sealed class Phase3Fixture : IAsyncLifetime
     public Task PublishAsync<T>(T message) where T : class => _publishBus!.Publish(message);
 
     /// <summary>
+    /// Subscribes the test to every <typeparamref name="T"/> published from now on (a temporary, auto-deleted queue bound
+    /// to the message's exchange), so a test can assert an event a service published. Stop it (<c>StopAsync</c>) when done.
+    /// </summary>
+    public async Task<(System.Collections.Concurrent.ConcurrentQueue<T> Seen, HostReceiveEndpointHandle Handle)> ObserveAsync<T>()
+        where T : class
+    {
+        var seen = new System.Collections.Concurrent.ConcurrentQueue<T>();
+        var handle = _publishBus!.ConnectReceiveEndpoint($"test-observe-{typeof(T).Name}-{Guid.NewGuid():N}", endpoint =>
+        {
+            if (endpoint is IRabbitMqReceiveEndpointConfigurator rabbit)
+            {
+                rabbit.AutoDelete = true;
+                rabbit.Durable = false;
+            }
+
+            endpoint.Handler<T>(context =>
+            {
+                seen.Enqueue(context.Message);
+                return Task.CompletedTask;
+            });
+        });
+        await handle.Ready;
+        return (seen, handle);
+    }
+
+    /// <summary>
     /// Approval-gated availability (DECISION A): publishes <see cref="SupplierApprovalChanged"/> (as the
     /// Entity service would) and waits for Ordering's SupplierApprovalCopy projection. Checkout only counts
     /// an offer whose supplier is approved, so any seeded offer must have its supplier approved to be
@@ -535,6 +561,22 @@ public sealed class Phase3Fixture : IAsyncLifetime
             () => new TimeoutException($"OfferCopy {id} for product {productId} did not project."),
             TimeSpan.FromSeconds(20));
         return id;
+    }
+
+    /// <summary>
+    /// Puts <paramref name="onHand"/> units of a product in a fresh warehouse location of the checkout tenant (Fulfillment
+    /// is the single stock owner). Since ADR-0078 checkout holds a Warehouse line's stock before charging, so a test that
+    /// checks out a Warehouse offer must stock it first (else 409 OutOfStock). Starts the Fulfillment host.
+    /// </summary>
+    public async Task<Guid> SeedWarehouseStockAsync(Guid productId, int onHand, Guid? variantId = null)
+    {
+        using var scope = Fulfillment.Services.CreateScope();
+        var inventory = scope.ServiceProvider.GetRequiredService<ThreeCommerce.Fulfillment.Infrastructure.InventoryService>();
+        var tenantId = new Guid("00000000-0000-0000-0000-000000000001");
+        var location = await inventory.CreateLocationAsync(
+            tenantId, Guid.CreateVersion7(), null, "Test DC", ThreeCommerce.Fulfillment.Domain.LocationKind.TenantWarehouse, default);
+        await inventory.SetStockAsync(tenantId, location.Id, productId, variantId, onHand, default);
+        return location.Id;
     }
 
     public async Task<long> TrialBalanceAsync()

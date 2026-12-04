@@ -279,6 +279,18 @@ you are touching before you push.
   an id you don't know yet must not be acknowledged as processed: answer a retryable 4xx (409 — not a 5xx, which
   trips the 5xx SLO) and let the provider redeliver.
 
+- **A single-SKU cart line's `VariantId` is `Guid.Empty`, not null (ADR-0078).** Ordering's cart gives a product with no
+  variants a synthetic default variant whose id is `Guid.Empty`, and that id rides `CheckoutAttemptLine`, `OrderLine` and
+  `OrderConfirmed` verbatim — while Fulfillment keeps such a product's stock under a NULL variant. Matching the two by
+  `VariantId ==` finds no stock (checkout answered 409 OutOfStock for a fully stocked product in the first test run).
+  Normalise `Guid.Empty → null` on any key that joins an order line to stock (`CheckoutEndpoints.StockVariant`,
+  `ReservationService.Demand`).
+
+- **A Warehouse offer needs stock to be sold (ADR-0078).** Checkout holds a Warehouse line's stock before charging, so a
+  test, seed or e2e helper that checks out a Warehouse offer must stock it first (`Phase3Fixture.SeedWarehouseStockAsync`,
+  `/api/fulfillment/admin/inventory/stock`) — else 409 `checkoutBlock` 26. A reused dev stack also burns a unit per paid
+  (or 35-minute held) e2e checkout, so seed warehouse demo products generously.
+
 ## Browser E2E (Playwright)
 
 - **A dashboard-panel failure naming a random panel ("Received: -1", "Test timeout of 60000ms exceeded") is a backend that died, not that

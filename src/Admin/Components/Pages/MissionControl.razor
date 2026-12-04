@@ -321,7 +321,7 @@
     // registry only lists a job once it has published a descriptor (a schedule change or its first run),
     // so on a fresh boot it is empty. Read the authoritative LIVE schedule straight from each owning
     // service's job-control endpoint instead, and enrich last-run from the run history already loaded.
-    private static readonly string[] JobServices = ["payments", "usage", "marketing", "ordering"];
+    private static readonly string[] JobServices = ["payments", "usage", "marketing", "ordering", "fulfillment"];
 
     private async Task<List<JobViewDto>> LoadJobsAsync()
     {

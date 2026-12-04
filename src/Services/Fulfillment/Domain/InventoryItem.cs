@@ -1,8 +1,8 @@
 namespace ThreeCommerce.Fulfillment.Domain;
 
 /// <summary>
-/// On-hand stock for a (product, variant) at one location. Reservations (QuantityReserved)
-/// are driven by the checkout/payment saga in mt4_2; mt4_1 owns the on-hand feed.
+/// On-hand stock for a (product, variant) at one location. Reservations (QuantityReserved) are taken when checkout
+/// starts and released or consumed with the order (ADR-0078); mt4_1 owns the on-hand feed.
 /// </summary>
 public sealed class InventoryItem
 {
@@ -19,7 +19,7 @@ public sealed class InventoryItem
 
     public int QuantityOnHand { get; private set; }
 
-    /// <summary>Hard reservations held against on-hand (set by mt4_2).</summary>
+    /// <summary>Hard reservations held against on-hand: checkout holds (ADR-0078) and paid orders awaiting fulfilment.</summary>
     public int QuantityReserved { get; private set; }
 
     public DateTimeOffset UpdatedAt { get; private set; }
@@ -95,7 +95,11 @@ public sealed class InventoryItem
         UpdatedAt = now;
     }
 
-    /// <summary>Convert a hold into a sale: consume on-hand and drop the matching reservation.</summary>
+    /// <summary>
+    /// Convert a hold into a sale: consume on-hand and drop the matching reservation. Never consumes more than is held or
+    /// on hand (ADR-0078): it used to floor both at 0, which silently shipped stock that did not exist — a short order is
+    /// put on hold by the caller instead.
+    /// </summary>
     public void ConfirmReservation(int quantity, DateTimeOffset now)
     {
         if (quantity <= 0)
@@ -103,8 +107,18 @@ public sealed class InventoryItem
             throw new FulfillmentRuleException("Confirm quantity must be positive.");
         }
 
-        QuantityReserved = Math.Max(0, QuantityReserved - quantity);
-        QuantityOnHand = Math.Max(0, QuantityOnHand - quantity);
+        if (quantity > QuantityReserved)
+        {
+            throw new FulfillmentRuleException("Cannot confirm more stock than is reserved.");
+        }
+
+        if (quantity > QuantityOnHand)
+        {
+            throw new FulfillmentRuleException("Cannot confirm more stock than is on hand.");
+        }
+
+        QuantityReserved -= quantity;
+        QuantityOnHand -= quantity;
         UpdatedAt = now;
     }
 

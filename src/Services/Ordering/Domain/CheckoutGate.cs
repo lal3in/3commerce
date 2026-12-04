@@ -105,6 +105,16 @@ public enum CheckoutBlock
     /// cart restored; check out again with a new key, perhaps with another card (ADR-0074).
     /// </summary>
     PaymentNotAuthorized = 25,
+
+    /// <summary>
+    /// Warehouse stock cannot cover the cart (ADR-0078) — 409, BEFORE anything is charged or recorded. The problem's
+    /// <c>shortages</c> extension lists each short line (<c>productId</c>, <c>variantId</c>, <c>title</c>, <c>requested</c>,
+    /// <c>available</c>); the cart is unchanged — reduce the quantity or remove the item and check out again.
+    /// </summary>
+    OutOfStock = 26,
+
+    /// <summary>Fulfillment did not answer the stock reservation in time (ADR-0078) — 503; nothing was charged, retry.</summary>
+    StockUnavailable = 27,
 }
 
 /// <summary>
