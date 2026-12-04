@@ -47,6 +47,7 @@ builder.Services.AddAuditRecorder("catalog");
 builder.Services.AddScoped<ISupplierImporter, SampleDataImporter>();
 builder.Services.AddScoped<ISearchProvider, PostgresSearchProvider>();
 builder.Services.AddScoped<ProductTypeShippingPolicyService>();
+builder.Services.AddScoped<ProductFactsRepublisher>();
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<IObjectStore>(_ => new LocalFileObjectStore(
     builder.Configuration["Storage:RootPath"] ?? Path.Combine(builder.Environment.ContentRootPath, "object-store")));

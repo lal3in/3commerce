@@ -147,6 +147,14 @@
     "taxNote": "El envío y los impuestos se calculan al finalizar la compra.",
     "blockedCurrency": "Tu carrito está en {cartCurrency}, pero esta tienda vende en {storeCurrency}. Vacía el carrito para comprar aquí.",
     "blockedSupply": "Un artículo de tu carrito no está disponible en esta tienda en este momento. Elimínalo para finalizar la compra.",
+    "blockedUnavailable": "Algunos artículos de tu carrito ya no se pueden comprar en esta tienda. Elimina los artículos marcados para finalizar la compra.",
+    "unavailable": {
+      "inactive": "Ya no está a la venta.",
+      "deleted": "Este producto ya no existe.",
+      "notPublished": "No se vende en esta tienda.",
+      "unknownVariant": "Esta opción ya no se vende.",
+      "notPriced": "Sin precio en la moneda de esta tienda."
+    },
     "checkout": "Finalizar compra",
     "remove": "Quitar",
     "decreaseQuantity": "Reducir cantidad",

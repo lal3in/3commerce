@@ -30,6 +30,9 @@ public static class AdminEndpoints
         group.MapPut("/products/{id:guid}", UpdateProduct);
         group.MapDelete("/products/{id:guid}", DeleteProduct);
 
+        // ADR-0079: re-publish every product's sale status + publication state of a tenant (backfill / repair).
+        group.MapPost("/products/republish-facts", RepublishProductFacts);
+
         // Tenant-scoped catalog feature switches (mandatory per-country ship rules).
         group.MapGet("/settings", GetSettings);
         group.MapPut("/settings", UpdateSettings);
@@ -189,6 +192,8 @@ public static class AdminEndpoints
 
         db.Products.Add(product);
         await PublishUpsertedAsync(publisher, product, defaultCurrency, cancellationToken);
+        // ADR-0079: the sale status rides the same outbox transaction, so Ordering never sells an Inactive product.
+        await publisher.Publish(ProductFacts.StatusOf(product), cancellationToken);
         await audit.RecordAsync(user.Mutation(
             product.TenantId, "Product", product.Id.ToString(), "catalog.product.create", product.Title), cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
@@ -325,14 +330,23 @@ public static class AdminEndpoints
         }
 
         await PublishUpsertedAsync(publisher, product, defaultCurrency, cancellationToken);
+        // ADR-0079: every save re-states the sale status (AsOf = UpdatedAt), so an Inactive product stops selling.
+        await publisher.Publish(ProductFacts.StatusOf(product), cancellationToken);
         await audit.RecordAsync(user.Mutation(
             product.TenantId, "Product", product.Id.ToString(), "catalog.product.update", product.Title), cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
         return TypedResults.Ok(ToEditorDto(product));
     }
 
+    /// <summary>
+    /// Deletes a product. Other services learn it (ADR-0079): a <see cref="ProductStatusChanged"/> tombstone
+    /// (<c>Deleted</c>, terminal) and every offer of the product deactivated with its <see cref="OfferChanged"/> —
+    /// offers have no FK to products, so without this a deleted product's offers would stay Active everywhere.
+    /// All in the same outbox transaction as the delete.
+    /// </summary>
     private static async Task<Results<NoContent, NotFound>> DeleteProduct(
-        Guid id, CatalogDbContext db, IAuditRecorder audit, ClaimsPrincipal user, CancellationToken cancellationToken)
+        Guid id, CatalogDbContext db, IPublishEndpoint publisher, IAuditRecorder audit, ClaimsPrincipal user,
+        TimeProvider time, CancellationToken cancellationToken)
     {
         var product = await db.Products.SingleOrDefaultAsync(p => p.Id == id, cancellationToken);
         if (product is null)
@@ -340,11 +354,38 @@ public static class AdminEndpoints
             return TypedResults.NotFound();
         }
 
+        var now = time.GetUtcNow();
+        var offers = await db.Offers.Where(o => o.ProductId == product.Id && o.TenantId == product.TenantId)
+            .ToListAsync(cancellationToken);
+        foreach (var offer in offers.Where(o => o.IsActive))
+        {
+            offer.Deactivate(now);
+            await publisher.Publish(OfferEndpoints.ToEvent(offer, product.ProductType), cancellationToken);
+        }
+
         db.Products.Remove(product);
+        await publisher.Publish(ProductFacts.Deleted(product, now), cancellationToken);
         await audit.RecordAsync(user.Mutation(
             product.TenantId, "Product", product.Id.ToString(), "catalog.product.delete", product.Title), cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
         return TypedResults.NoContent();
+    }
+
+    /// <summary>
+    /// Re-publishes the sale status of every product of the tenant and the state of every publication of a product
+    /// that still exists (ADR-0079): the backfill for Ordering copies that predate these facts, and the repair for a
+    /// consumer that missed one. Idempotent; batched (<see cref="ProductFactsRepublisher.BatchSize"/>). Audited.
+    /// </summary>
+    private static async Task<Ok<ProductFactsRepublished>> RepublishProductFacts(
+        Guid? tenantId, CatalogDbContext db, ProductFactsRepublisher republisher, IAuditRecorder audit, ClaimsPrincipal user,
+        IConfiguration config, CancellationToken cancellationToken)
+    {
+        var tenant = tenantId ?? DefaultTenantId(config);
+        await audit.RecordAsync(user.Mutation(
+            tenant, "Catalog", tenant.ToString(), "catalog.product.republish_facts", "Re-published product sale status + publications"), cancellationToken);
+        var result = await republisher.RepublishAsync(tenant, cancellationToken);
+        await db.SaveChangesAsync(cancellationToken);
+        return TypedResults.Ok(result);
     }
 
     private static async Task<Ok<CatalogSettingsResponse>> GetSettings(

@@ -955,6 +955,9 @@ seed_smoke() {
   echo "== smoke demo data =="
   login_admin
   api "catalog-import" POST "/api/catalog/admin/import-runs" "$ADMIN_JAR" "" "expect_2xx" >/dev/null
+  # ADR-0079: Ordering sells only products whose status + publications it has heard of — re-publish them for data
+  # that predates those facts (idempotent).
+  api "catalog-republish-facts" POST "/api/catalog/admin/products/republish-facts" "$ADMIN_JAR" "" "allow_4xx" >/dev/null
 
   local email="demo.customer.$RUN_ID@example.test"
   local password="Demo-password-123"

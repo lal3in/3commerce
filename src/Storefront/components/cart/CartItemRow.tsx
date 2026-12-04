@@ -2,12 +2,21 @@
 
 import { useTransition } from "react";
 import { useTranslations } from "next-intl";
-import type { CartItemDto } from "@/lib/gateway";
+import { ProductUnavailableReason, type CartItemDto } from "@/lib/gateway";
 import { formatMoney } from "@/lib/money";
 import { removeFromCart, updateCartQuantity } from "@/lib/cart-actions";
 import { SafeImage } from "@/components/SafeImage";
 
-export function CartItemRow({ item }: { item: CartItemDto }) {
+// Why checkout would refuse this line (ADR-0079) → its message key under cart.unavailable.
+const UNAVAILABLE_KEY: Record<number, "inactive" | "deleted" | "notPublished" | "unknownVariant" | "notPriced"> = {
+  [ProductUnavailableReason.Inactive]: "inactive",
+  [ProductUnavailableReason.Deleted]: "deleted",
+  [ProductUnavailableReason.NotPublished]: "notPublished",
+  [ProductUnavailableReason.UnknownVariant]: "unknownVariant",
+  [ProductUnavailableReason.NotPricedInCurrency]: "notPriced",
+};
+
+export function CartItemRow({ item, unavailableReason }: { item: CartItemDto; unavailableReason?: ProductUnavailableReason }) {
   const t = useTranslations("cart");
   const [pending, start] = useTransition();
   const variantId = item.variantId ?? null;
@@ -32,6 +41,11 @@ export function CartItemRow({ item }: { item: CartItemDto }) {
         <p className="text-sm text-neutral-500">
           {t("each", { price: formatMoney(item.unitPriceMinor, item.currency) })}
         </p>
+        {unavailableReason !== undefined && UNAVAILABLE_KEY[unavailableReason] && (
+          <p data-testid="cart-line-unavailable" className="text-xs font-medium text-amber-800">
+            {t(`unavailable.${UNAVAILABLE_KEY[unavailableReason]}`)}
+          </p>
+        )}
       </div>
       <div className="inline-flex items-center rounded-md border border-neutral-300">
         <button

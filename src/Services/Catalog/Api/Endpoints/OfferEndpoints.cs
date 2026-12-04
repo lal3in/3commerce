@@ -202,7 +202,7 @@ public static class OfferEndpoints
     private static IReadOnlyList<(int FromQuantity, long UnitPriceMinor)> ToTiers(List<PriceTierDto>? tiers) =>
         tiers is null ? [] : tiers.Select(t => (t.FromQuantity, t.UnitPriceMinor)).ToList();
 
-    private static OfferChanged ToEvent(Offer o, ProductType productType) =>
+    internal static OfferChanged ToEvent(Offer o, ProductType productType) =>
         new(o.Id, o.TenantId, o.ProductId, o.VariantId, o.SupplierId, o.SupplyCategory, o.FulfilmentType, o.PricingModel, o.BillingPeriod, o.Priority, o.IsActive, o.SupplierCostMinor, o.Currency, productType,
             o.PriceMinor, o.StorefrontId, o.ActiveFrom, o.ActiveUntil);
 

@@ -153,6 +153,7 @@ public class TaxBreakdownPersistenceTests(Phase3Fixture fixture)
             ShipRules = [.. shipRules],
         });
         await db.SaveChangesAsync();
+        await fixture.MarkSellableEverywhereAsync(id);
         return id;
     }
 

@@ -147,6 +147,14 @@
     "taxNote": "運費同稅項會喺結帳時計算。",
     "blockedCurrency": "你嘅購物車係用 {cartCurrency}，但呢間店用 {storeCurrency} 售賣。請清空購物車再喺度購物。",
     "blockedSupply": "你購物車入面有件貨品而家喺呢間店唔供應。請移除佢先可以結帳。",
+    "blockedUnavailable": "你購物車入面有啲貨品已經唔可以喺呢間店購買。請移除有標示嘅貨品先可以結帳。",
+    "unavailable": {
+      "inactive": "已經停售。",
+      "deleted": "呢件產品已經唔存在。",
+      "notPublished": "呢間店冇售。",
+      "unknownVariant": "呢個選項已經停售。",
+      "notPriced": "冇呢間店貨幣嘅價錢。"
+    },
     "checkout": "結帳",
     "remove": "移除",
     "decreaseQuantity": "減少數量",

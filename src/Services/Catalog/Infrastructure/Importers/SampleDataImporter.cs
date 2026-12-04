@@ -215,6 +215,8 @@ public sealed class SampleDataImporter(
 
                 db.Products.Add(product);
                 await PublishUpsertedAsync(product, ct);
+                // ADR-0079: a new product's sale status (Active). A re-import never changes status, so it re-states nothing.
+                await publisher.Publish(ProductFacts.StatusOf(product), ct);
             }
 
             accepted++;

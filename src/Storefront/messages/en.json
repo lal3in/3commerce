@@ -147,6 +147,14 @@
     "taxNote": "Shipping and tax are calculated at checkout.",
     "blockedCurrency": "Your cart is in {cartCurrency}, but this store sells in {storeCurrency}. Empty the cart to shop here.",
     "blockedSupply": "An item in your cart isn't available on this store right now. Remove it to check out.",
+    "blockedUnavailable": "Some items in your cart can no longer be bought on this store. Remove the marked items to check out.",
+    "unavailable": {
+      "inactive": "No longer for sale.",
+      "deleted": "This product no longer exists.",
+      "notPublished": "Not sold on this store.",
+      "unknownVariant": "This option is no longer sold.",
+      "notPriced": "No price in this store's currency."
+    },
     "checkout": "Checkout",
     "remove": "Remove",
     "decreaseQuantity": "Decrease quantity",

@@ -82,7 +82,7 @@
 #       the line offer IS the pricing offer whenever one exists (prices unchanged) and is always gate-eligible;
 #       offerless = Unassigned;
 #       CheckoutTests: the supply offer's supplier + unit cost ride the attempt onto the order line unbooked;
-#       Ordering REFUSAL CODES (OrderingProblemsTests): the numeric checkoutBlock 0–27 / cartRefusal 0–5 wire
+#       Ordering REFUSAL CODES (OrderingProblemsTests): the numeric checkoutBlock 0–29 / cartRefusal 0–8 wire
 #       values never renumber, the status per code (409 price drift / cart being checked out / closed checkout / out
 #       of stock — naming each short line, 402 payment not authorized, 503 payment / shipping / stock unavailable, 409 cart
 #       currency conflict, else 400/404), one stable title per code (ADR-0059's two gates keep #282's shared
@@ -469,6 +469,14 @@
 #       confirming never consumes more than is reserved or on hand (no floor at 0 — a short order is held instead);
 #       a StockReservation ends once (expire / release), a paid order re-opens and pins it with no expiry, a confirmed
 #       one is final; a release before its reservation leaves a Released tombstone
+#   A3zz6 Unit · product sellability (ADR-0079, audit A9 / money F8 + F9 + F10, security F-B, messaging F2;
+#       ProductSellabilityTests): a product sells on a store only when Active AND published there — Inactive, Deleted,
+#       an unknown status, unpublished / never published / published only elsewhere all fail closed (no store context =
+#       status only); an older AsOf never overwrites a newer status or publication and Deleted is terminal; each reason
+#       has its own cartRefusal (6/7/8, 404) and the 400 ProductUnavailable (28) lists every line with its reason; the
+#       catalogue price is the variant's price in the LINE's currency (a single-SKU base price only in its own currency,
+#       a removed variant none) — never a price in another currency (F9); the integer storefront discount equals the old
+#       double rounding over 375 000 (subtotal, bps) pairs and rounds half away from zero (F10)
 #   A4  Integration · spine: outbox atomicity, durable redelivery, inbox idempotency
 #       (every fixture's teardown also fails the run if a test left a service host running —
 #       TestHostTracker; the check below treats an xUnit 'Cleanup Failure' as a failure)
@@ -661,6 +669,14 @@
 #       release (tombstone) holds nothing; a paid order whose stock was counted away is put on an Inventory hold and
 #       OrderStockShortfall is published — never shipped short — releasing it while still short re-holds, after a
 #       restock it fulfils; dropship/digital lines hold no stock; reserve is all or nothing across lines
+#   A4lh Integration · product sellability (ADR-0079, audit A9, ProductSellabilityCheckoutTests, Phase3 with real
+#       Catalog + Ordering over the bus): a product made + published through Catalog's admin API sells; inactivating it
+#       (PUT status 2) refuses a line already in the cart at the summary and at checkout (400 checkoutBlock 28,
+#       unavailableLines reason 1, nothing recorded) and at add-to-cart (404 cartRefusal 6); unpublishing refuses it on
+#       that store (reason 3 / 7) but it still sells where it is published; never-published = 7; deleting refuses it
+#       (reason 2 / 8), deactivates its offers in Catalog and Ordering, and a later stray Active never revives it; a line
+#       that lost its price in the cart currency is 400 NotPricedInCurrency (29, unpricedLines), not charged in another
+#       currency; POST /admin/products/republish-facts restores copies that predate the facts and the product sells again
 #   A5  Integration · Identity auth: register no-enumeration, logout revocation,
 #       /me requires claims, wrong password rejected, reset revokes sessions;
 #       master-admin user mgmt (list / reset temp password / change email) (AdminUserManagementTests);
@@ -1380,6 +1396,11 @@ run_automated() {
   if dotnet test "$ROOT/3commerce.sln" --no-build \
       --filter 'Category!=Integration&(FullyQualifiedName~InventoryReservationTests|FullyQualifiedName~OrderingProblemsTests)' 2>&1 \
       | grep -q 'Failed: *0'; then pass "A3zz5 stock held at checkout"; else fail "A3zz5 stock held at checkout"; fi
+
+  stage "A3zz6 Product sellability (ADR-0079) — fail-closed rule, AsOf guard, F9 price lookup, F10 integer discount"
+  if dotnet test "$ROOT/3commerce.sln" --no-build \
+      --filter 'Category!=Integration&(FullyQualifiedName~ProductSellabilityTests|FullyQualifiedName~OrderingProblemsTests)' 2>&1 \
+      | grep -q 'Failed: *0'; then pass "A3zz6 product sellability"; else fail "A3zz6 product sellability"; fi
 
   stage "A4–A6  Integration tests (Testcontainers — Docker required)"
   local out; out="$(dotnet test "$ROOT/tests/3commerce.IntegrationTests" --no-build --filter 'Category=Integration' 2>&1)"

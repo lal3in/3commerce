@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { getTranslations } from "next-intl/server";
-import { CheckoutBlock, getCart, getCartSummary, PromotionBasis } from "@/lib/gateway";
+import { CheckoutBlock, getCart, getCartSummary, PromotionBasis, type ProductUnavailableReason } from "@/lib/gateway";
 import { resolveStorefront } from "@/lib/storefront-context";
 import { resolveShippingBasis } from "@/lib/shipping-basis";
 import { formatMoney } from "@/lib/money";
@@ -39,7 +39,8 @@ export default async function CartPage() {
   const storefrontDiscountMinor = summary
     ? summary.storefrontDiscountMinor
     : discountBps > 0
-      ? Math.min(Math.round(subtotalMinor * discountBps / 10000), subtotalMinor)
+      ? // Ordering's integer rule (StorefrontDiscount.MinorFor, ADR-0079): half away from zero on integer minor units.
+        Math.min(Math.floor((subtotalMinor * discountBps + 5000) / 10000), subtotalMinor)
       : 0;
   const promotions = summary?.appliedPromotions ?? [];
   const freeShippingApplied = summary?.freeShippingApplied ?? false;
@@ -59,6 +60,11 @@ export default async function CartPage() {
   // with checkout's own rule. The cart cookie is shared by every store on the host, so a cart filled on
   // one store can be opened on another that sells in a different currency.
   const checkoutBlock = summary?.checkoutBlock ?? CheckoutBlock.None;
+  // The lines checkout would refuse (ADR-0079) — a product no longer for sale here, or unpriced in the cart's
+  // currency — keyed product:variant so each row can say why.
+  const unavailableByLine = new Map<string, ProductUnavailableReason>(
+    (summary?.unavailableLines ?? []).map((line) => [`${line.productId}:${line.variantId ?? "default"}`, line.reason]),
+  );
 
   if (cart.items.length === 0) {
     return (
@@ -85,12 +91,18 @@ export default async function CartPage() {
                 cartCurrency: cart.currency,
                 storeCurrency: summary?.storefrontCurrency ?? "",
               })
-            : t("blockedSupply")}
+            : checkoutBlock === CheckoutBlock.ProductUnavailable || checkoutBlock === CheckoutBlock.NotPricedInCurrency
+              ? t("blockedUnavailable")
+              : t("blockedSupply")}
         </p>
       )}
       <ul className="divide-y divide-neutral-200">
         {cart.items.map((item) => (
-          <CartItemRow key={`${item.productId}:${item.variantId ?? "default"}`} item={item} />
+          <CartItemRow
+            key={`${item.productId}:${item.variantId ?? "default"}`}
+            item={item}
+            unavailableReason={unavailableByLine.get(`${item.productId}:${item.variantId ?? "default"}`)}
+          />
         ))}
       </ul>
       <div className="space-y-2 border-t border-neutral-200 pt-4">
