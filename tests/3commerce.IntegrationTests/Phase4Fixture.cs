@@ -171,8 +171,9 @@ public sealed class Phase4Fixture : IAsyncLifetime
         });
     }
 
-    /// <summary>Seeds a captured payment so the refund path has something to reverse.</summary>
-    public async Task SeedSucceededPaymentAsync(Guid orderId, long grossMinor, long taxMinor)
+    /// <summary>Seeds a captured payment so the refund path has something to reverse (<paramref name="shippingMinor"/> = the
+    /// shipping income the sale booked, net of its tax — ADR-0077).</summary>
+    public async Task SeedSucceededPaymentAsync(Guid orderId, long grossMinor, long taxMinor, long shippingMinor = 0)
     {
         using var scope = Payments.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<PaymentsDbContext>();
@@ -183,6 +184,7 @@ public sealed class Phase4Fixture : IAsyncLifetime
             PaymentIntentId = $"pi_seed_{orderId:N}",
             AmountMinor = grossMinor,
             TaxMinor = taxMinor,
+            ShippingMinor = shippingMinor,
             Currency = "EUR",
             Status = PaymentStatus.Succeeded,
             CreatedAt = DateTimeOffset.UtcNow,

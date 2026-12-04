@@ -26,6 +26,8 @@ public record AuthorizePayment(
     long TaxMinor = 0,
     // Shipping portion of NetMinor. Persisted on the Payment so the ledger books shipping as its own
     // income line (income.shipping), separate from product revenue. Optional → back-compatible.
+    // It is the shipping INCOME, net of the shipping's own tax (which TaxMinor already contains): on an
+    // inclusive store that is the shipping charge less its VAT/GST (ADR-0077; earlier messages sent the charge).
     long ShippingMinor = 0,
     // The order's tenant (owner decision 2026-11-15, ADR-0024 amendment): Payments reads the member's payment customer
     // and saved card under FORCE RLS in THIS tenant's scope. Optional → back-compatible: a message from an Ordering

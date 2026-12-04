@@ -76,14 +76,6 @@ public sealed class ExecuteRefundConsumer(
             return;
         }
 
-        // Proportional tax + shipping reversal (banker's rounding), so full refunds return all of each. A renewal / usage
-        // charge's TaxMinor is the tax its own journal entry booked (Payment.ForSettledCharge reads it from the entry), so
-        // its reversal never re-derives tax from today's rate or the subscription's price.
-        var taxPortion = payment.AmountMinor == 0 ? 0
-            : (long)Math.Round((decimal)payment.TaxMinor * msg.AmountMinor / payment.AmountMinor, MidpointRounding.ToEven);
-        var shippingPortion = payment.AmountMinor == 0 ? 0
-            : (long)Math.Round((decimal)payment.ShippingMinor * msg.AmountMinor / payment.AmountMinor, MidpointRounding.ToEven);
-
         db.Refunds.Add(new Refund
         {
             Id = msg.RefundId,
@@ -98,10 +90,25 @@ public sealed class ExecuteRefundConsumer(
         var accounts = payment.StorefrontId is { } sid
             ? await db.StorefrontLedgerAccounts.AsNoTracking().SingleOrDefaultAsync(x => x.StorefrontId == sid, context.CancellationToken)
             : null;
+
+        // How much of the refund is tax and shipping income (ADR-0077): a refund that names its lines and shipping (an RMA)
+        // reverses exactly those — the tax its lines state, the shipping it names — so the ledger agrees with the credit
+        // note built from the same lines; an amount-only refund is pro-rated on the amount (banker's rounding); and the
+        // refund that completes the payment takes whatever tax and shipping is still standing (read from the earlier
+        // refund entries), so a payment refunded in parts nets both to exactly zero. A renewal / usage charge's TaxMinor is
+        // the tax its own journal entry booked (Payment.ForSettledCharge reads it from the entry), so its reversal never
+        // re-derives tax from today's rate or the subscription's price.
+        var final = payment.RefundedMinor + msg.AmountMinor >= payment.AmountMinor;
+        var before = await PaymentReversals.BeforeAsync(db, payment, accounts, context.CancellationToken);
+        var (lineTax, attributedShipping) = Attribution(msg);
+        var split = ReversalSplit.For(
+            payment.AmountMinor, payment.TaxMinor, payment.ShippingMinor, msg.AmountMinor, lineTax, attributedShipping, final, before);
+        var taxPortion = split.TaxMinor;
+        var shippingPortion = split.ShippingMinor;
+
         // ADR-0063 § 16: an OSS sale's tax comes back from each destination's OSS account (the last refund closes them exactly).
         var ossReversal = await OssTaxReversals.ForAsync(
-            db, payment, accounts?.TaxAccountCode, taxPortion, payment.RefundedMinor + msg.AmountMinor >= payment.AmountMinor,
-            context.CancellationToken);
+            db, payment, accounts?.TaxAccountCode, taxPortion, final, context.CancellationToken);
         db.JournalEntries.Add(Ledger.Refund(
             msg.RefundId, payment.OrderId, msg.AmountMinor, taxPortion, payment.Currency, time.GetUtcNow(),
             payment.MethodKind, payment.Provider, accounts?.RevenueAccountCode, accounts?.TaxAccountCode, accounts?.ReceivableAccountCode,
@@ -117,10 +124,31 @@ public sealed class ExecuteRefundConsumer(
         }
 
         await db.SaveChangesAsync(context.CancellationToken);
-        // The credit-note attribution (ADR-0063 P5) rides through untouched: the ledger above pro-rates on the amount
-        // either way, and the Invoicing service needs to know which lines the money was for.
+        // The credit-note attribution (ADR-0063 P5) rides through untouched: the Invoicing service credits the lines it
+        // names, and the ledger above reversed the same tax and shipping (ADR-0077).
         await context.Publish(new RefundCompleted(
             msg.RefundId, payment.OrderId, msg.AmountMinor, fullyRefunded, payment.ChargeReference,
             Lines: msg.Lines, ShippingMinor: msg.ShippingMinor, Kind: msg.Kind));
+    }
+
+    /// <summary>
+    /// The refund's own attribution (ADR-0063 P5, ADR-0077): the shipping it names and Σ the tax its lines state. Both null
+    /// for an amount-only refund, and for lines that do not add up to the amount with the shipping (P5's identity — never
+    /// produced by Support; such a request is treated as amount-only rather than trusted). The line tax alone is null when
+    /// any line's tax is unknown (an RMA on a snapshot from before ADR-0077) or impossible (negative, above its amount):
+    /// the tax is then pro-rated, while the named shipping still holds.
+    /// </summary>
+    internal static (long? LineTaxMinor, long? ShippingMinor) Attribution(RefundRequested msg)
+    {
+        if (msg.Lines is not { } lines || lines.Any(l => l.AmountMinor < 0) || msg.ShippingMinor is < 0
+            || lines.Sum(l => l.AmountMinor) + (msg.ShippingMinor ?? 0) != msg.AmountMinor)
+        {
+            return (null, null);
+        }
+
+        var shipping = msg.ShippingMinor ?? 0;
+        return lines.Any(l => l.TaxMinor is not { } tax || tax < 0 || tax > l.AmountMinor)
+            ? (null, shipping)
+            : (lines.Sum(l => l.TaxMinor!.Value), shipping);
     }
 }

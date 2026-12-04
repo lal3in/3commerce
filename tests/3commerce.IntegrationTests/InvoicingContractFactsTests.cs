@@ -82,7 +82,11 @@ public sealed class InvoicingContractFactsTests
         var snapshot = OrderSnapshotConsumer.Snapshot(m);
         var snapLine = Assert.Single(snapshot.Lines);
         Assert.Equal((2810L, 1000L, 200L, 2, Guid.Empty), (snapshot.GrossMinor, snapLine.UnitPriceMinor, snapLine.DiscountMinor, snapLine.Quantity, snapLine.OrderLineId));
-        Assert.Equal(1800, snapLine.RefundableMinor(2));
+        Assert.Equal(1800, snapshot.Refund(snapLine, 2).ValueMinor);
+        // ADR-0077: its tax facts are UNKNOWN (null), never "zero tax" — so nothing is added to the refund, and Payments
+        // pro-rates the reversal as before.
+        Assert.Null(snapLine.TaxMinor);
+        Assert.False(snapshot.TaxInclusive);
 
         // ...so an RMA of that line refunds the same amount it always did, without line attribution.
         var request = RequestRmaRefundActivity.Build(Saga(1800), [RmaLine(snapLine, 2)]);
@@ -186,7 +190,7 @@ public sealed class InvoicingContractFactsTests
         Title = line.Title,
         Quantity = qty,
         UnitPriceMinor = line.UnitPriceMinor,
-        DiscountMinor = (line.UnitPriceMinor * qty) - line.RefundableMinor(qty),
+        DiscountMinor = (line.UnitPriceMinor * qty) - line.RefundableMinor(qty, taxInclusive: false),
     };
 
     private sealed class CollectingSender : IEmailSender

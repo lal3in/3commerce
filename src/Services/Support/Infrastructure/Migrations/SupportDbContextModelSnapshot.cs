@@ -208,6 +208,9 @@ namespace ThreeCommerce.Support.Infrastructure.Migrations
                     b.Property<long>("GrossMinor")
                         .HasColumnType("bigint");
 
+                    b.Property<bool>("TaxInclusive")
+                        .HasColumnType("boolean");
+
                     b.Property<Guid?>("UserId")
                         .HasColumnType("uuid");
 
@@ -238,6 +241,9 @@ namespace ThreeCommerce.Support.Infrastructure.Migrations
 
                     b.Property<int>("Quantity")
                         .HasColumnType("integer");
+
+                    b.Property<long?>("TaxMinor")
+                        .HasColumnType("bigint");
 
                     b.Property<string>("Title")
                         .IsRequired()
@@ -308,6 +314,12 @@ namespace ThreeCommerce.Support.Infrastructure.Migrations
 
                     b.Property<Guid>("RmaId")
                         .HasColumnType("uuid");
+
+                    b.Property<bool>("TaxInclusive")
+                        .HasColumnType("boolean");
+
+                    b.Property<long?>("TaxMinor")
+                        .HasColumnType("bigint");
 
                     b.Property<string>("Title")
                         .IsRequired()

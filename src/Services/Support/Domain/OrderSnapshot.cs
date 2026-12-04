@@ -26,7 +26,38 @@ public class OrderSnapshot
     /// </summary>
     public long GrossMinor { get; init; }
     public required string Currency { get; init; }
+
+    /// <summary>
+    /// Whether the order's prices CONTAIN the tax (<c>OrderConfirmed.TaxInclusive</c>, ADR-0038): AU GST / EU VAT. On a
+    /// tax-EXCLUSIVE store (US/CA sales tax) the tax was added on top of every line, so a return gives it back on top of
+    /// the line's value too (ADR-0077). Meaningful only for lines whose <see cref="OrderSnapshotLine.TaxMinor"/> is known.
+    /// </summary>
+    public bool TaxInclusive { get; init; }
+
     public List<OrderSnapshotLine> Lines { get; init; } = [];
+
+    /// <summary>What <paramref name="quantity"/> units of <paramref name="line"/> give back, given what earlier requests
+    /// already claimed of that line (see <see cref="OrderSnapshotLine.Refund"/>).</summary>
+    public LineRefund Refund(OrderSnapshotLine line, int quantity, LineClaim claimed = default) =>
+        line.Refund(quantity, TaxInclusive, claimed);
+}
+
+/// <summary>
+/// What earlier, non-denied RMA requests already claimed of one order line: units, and the discount and tax those units
+/// carried. The units that CLOSE a line take whatever discount and tax is left, so a line returned in parts gives back
+/// exactly its whole value (no minor unit lost to rounding, ADR-0077).
+/// </summary>
+public readonly record struct LineClaim(int Quantity, long DiscountMinor, long TaxMinor);
+
+/// <summary>
+/// The money <see cref="Quantity"/> returned units of a line give back. <see cref="ValueMinor"/> is the refund basis:
+/// the listed value less <see cref="DiscountMinor"/>, plus <see cref="TaxMinor"/> when the store ADDED the tax (exclusive).
+/// <see cref="TaxMinor"/> is the tax inside that value in either regime; <c>null</c> when the order's tax facts were not
+/// recorded on the snapshot (projected before ADR-0077) — such a line refunds its pre-tax value, as before.
+/// </summary>
+public readonly record struct LineRefund(int Quantity, long DiscountMinor, long? TaxMinor, long ValueMinor)
+{
+    public static LineRefund None => new(0, 0, null, 0);
 }
 
 public class OrderSnapshotLine
@@ -61,22 +92,42 @@ public class OrderSnapshotLine
 
     public int Quantity { get; init; }
 
-    /// <summary>The refundable value of <paramref name="quantity"/> units of this line: their share of
-    /// the listed value less the SAME share of the line's discount, never below zero.</summary>
-    public long RefundableMinor(int quantity)
+    /// <summary>
+    /// The tax recorded on this whole line (<c>OrderLineInfo.TaxMinor</c>, ADR-0063 P1): inside the line's value on an
+    /// inclusive store, added on top of it on an exclusive one. <c>null</c> = the order's tax facts are unknown — a
+    /// snapshot projected before ADR-0077, or an event from before P5 — and such a line refunds its pre-tax value.
+    /// </summary>
+    public long? TaxMinor { get; init; }
+
+    /// <summary>
+    /// What <paramref name="quantity"/> more units of this line give back (rma_disc, ADR-0077): their share of the listed
+    /// value less the SAME share of the line's discount, plus — on a tax-exclusive store — the same share of the tax that
+    /// was added on top. Shares are pro-rated over the line's units; the units that close the line (all that
+    /// <paramref name="claimed"/> left) take the remaining discount and tax instead, so a line returned in parts gives back
+    /// exactly what it was sold for.
+    /// </summary>
+    public LineRefund Refund(int quantity, bool taxInclusive, LineClaim claimed = default)
     {
-        var qty = Math.Clamp(quantity, 0, Quantity);
+        var remaining = Math.Max(0, Quantity - claimed.Quantity);
+        var qty = Math.Clamp(quantity, 0, remaining);
         if (qty == 0)
         {
-            return 0;
+            return LineRefund.None;
         }
 
-        var listed = UnitPriceMinor * qty;
-        // Pro-rate the line's discount over the returned units (whole line => the whole discount, so a
-        // full return of a line always gives back exactly what it was sold for).
-        var discount = qty == Quantity
-            ? DiscountMinor
-            : (long)Math.Round((decimal)DiscountMinor * qty / Quantity, MidpointRounding.AwayFromZero);
-        return Math.Max(0, listed - discount);
+        var closesLine = qty == remaining;
+        var discount = closesLine ? Math.Max(0, DiscountMinor - claimed.DiscountMinor) : Share(DiscountMinor, qty);
+        long? tax = TaxMinor is { } lineTax
+            ? (closesLine ? Math.Max(0, lineTax - claimed.TaxMinor) : Share(lineTax, qty))
+            : null;
+        var net = Math.Max(0, (UnitPriceMinor * qty) - discount);
+        var value = taxInclusive ? net : net + (tax ?? 0);
+        return new LineRefund(qty, discount, tax, value);
     }
+
+    /// <summary>The refundable value of <paramref name="quantity"/> units with nothing claimed before — see <see cref="Refund"/>.</summary>
+    public long RefundableMinor(int quantity, bool taxInclusive) => Refund(quantity, taxInclusive).ValueMinor;
+
+    private long Share(long wholeLine, int qty) =>
+        (long)Math.Round((decimal)wholeLine * qty / Quantity, MidpointRounding.AwayFromZero);
 }

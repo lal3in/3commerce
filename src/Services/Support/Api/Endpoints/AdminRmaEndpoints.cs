@@ -87,14 +87,14 @@ public static class AdminRmaEndpoints
         // Per-line partial refunds for admins (mirrors the customer flow): an empty selection means the
         // whole still-refundable order (the historical admin behaviour); otherwise the chosen lines, each
         // capped at the still-refundable quantity. The amount is server-derived from the snapshot's line
-        // prices NET OF THE ORDER DISCOUNT and capped at the order's remaining refundable gross (rma_disc);
-        // Payments prorates tax + shipping on it (ExecuteRefundConsumer). Recording the lines also
-        // lets partial returns restock the right quantities and keeps the refundable-units math honest.
-        var consumed = await TicketEndpoints.ConsumedQuantitiesAsync(db, request.OrderId, ct);
-        int Remaining(OrderSnapshotLine l) => Math.Max(0, l.Quantity - consumed.GetValueOrDefault(l.ProductId));
+        // prices NET OF THE ORDER DISCOUNT — plus the added sales tax on a tax-exclusive store (ADR-0077) — and capped
+        // at the order's remaining refundable gross (rma_disc). Each recorded line carries its tax, which is what
+        // Payments reverses for it (ExecuteRefundConsumer). Recording the lines also lets partial returns restock the
+        // right quantities and keeps the refundable-units math honest.
+        var claims = await TicketEndpoints.ClaimsAsync(db, request.OrderId, ct);
 
         var selections = request.Lines is null or { Count: 0 }
-            ? snapshot.Lines.Select(l => new RmaLineSelection(l.ProductId, Remaining(l)))
+            ? snapshot.Lines.Select(l => new RmaLineSelection(l.ProductId, int.MaxValue))
             : request.Lines;
 
         long amount = 0;
@@ -107,26 +107,17 @@ public static class AdminRmaEndpoints
                 return TypedResults.BadRequest("Unknown line in selection.");
             }
 
-            var qty = Math.Clamp(sel.Quantity, 0, Remaining(line));
-            if (qty <= 0)
+            // The DISCOUNTED value of those units, not the shelf price (rma_disc): refunding the list
+            // price of a discounted line hands back money the shopper never paid. The units closing the line take its
+            // remaining discount and tax (ADR-0077).
+            var refund = snapshot.Refund(line, sel.Quantity, claims.GetValueOrDefault(line.ProductId));
+            if (refund.Quantity <= 0)
             {
                 continue;
             }
 
-            // The DISCOUNTED value of those units, not the shelf price (rma_disc): refunding the list
-            // price of a discounted line hands back money the shopper never paid.
-            amount += line.RefundableMinor(qty);
-            recordLines.Add(new RmaRequestLine
-            {
-                Id = Guid.CreateVersion7(),
-                RmaId = rmaId,
-                OrderLineId = line.OrderLineId,
-                ProductId = line.ProductId,
-                Title = line.Title,
-                Quantity = qty,
-                UnitPriceMinor = line.UnitPriceMinor,
-                DiscountMinor = (line.UnitPriceMinor * qty) - line.RefundableMinor(qty),
-            });
+            amount += refund.ValueMinor;
+            recordLines.Add(TicketEndpoints.NewRmaLine(rmaId, snapshot, line, refund));
         }
 
         // Order-level ceiling: never more than what is left of the captured gross (see

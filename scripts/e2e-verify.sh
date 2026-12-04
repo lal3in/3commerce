@@ -456,6 +456,15 @@
 #       cancelled order is refused before the provider, and one cancelled during the provider call cancels the fresh
 #       intent; Stripe cancels under our key and reads back an intent it will not cancel (succeeded → AlreadySucceeded,
 #       processing → NotCancellable), lets other errors through; the mock adapters always cancel
+#   A3zz4 Unit · RMA refunds include tax and attribute correctly (ADR-0077, audit A7 / money F11 + F12 + F3;
+#       RmaRefundTaxTests + RefundReversalSplitTests): on a tax-EXCLUSIVE store a full return gives back each line WITH its
+#       added tax (everything but the shipping), one of three units its share (81 of 242), and a line returned unit by
+#       unit gives back exactly its whole value (81 + 81 + 80); an inclusive store's refund is unchanged; a snapshot
+#       without tax facts refunds its pre-tax value; the refund lines state their tax (scaled under the gross cap);
+#       Payments reverses an attributed refund's line tax and named shipping (the audit's 2499 + 499 EUR order: tax 417,
+#       shipping 0), pro-rates only amount-only refunds, the refund that completes the payment takes the tax and
+#       shipping still standing (333 + 333 + 334 → 0 left) and a chargeback after an RMA takes exactly the rest — every
+#       store account nets to zero; an attribution that does not add up is treated as amount-only
 #   A4  Integration · spine: outbox atomicity, durable redelivery, inbox idempotency
 #       (every fixture's teardown also fails the run if a test left a service host running —
 #       TestHostTracker; the check below treats an xUnit 'Cleanup Failure' as a failure)
@@ -524,7 +533,10 @@
 #       with line ids projects into Support; a customer RMA of 1 of 2 keyboards publishes RefundRequested and (via
 #       Payments) RefundCompleted with [that line, 1, 4650] + shipping 0 + kind Return; an admin whole-order RMA
 #       attributes every line (9300 + 1900 == 11200); an admin POST /admin/refunds carries no lines, kind
-#       PriceReduction; trial balance 0
+#       PriceReduction; trial balance 0. ADR-0077: on a tax-exclusive order an admin whole-order RMA refunds the goods
+#       WITH their tax (94340 of 94864, lines 89250/4250 + 5090/242), a customer RMA of one mouse refunds 1697 incl. 81
+#       tax, an inclusive order's RMA refunds the line's value unchanged (85000 incl. 4250); in each the refund entry
+#       debits exactly the credit note's tax / shipping / net
 #   A4i Integration · audit chain over Postgres (audit_chain_timestamp_precision, AuditChainPostgresTests, Entity's
 #       entity."AuditEntries"): entries recorded at …54.1755249 come back at …54.1755240 with the same hash and the
 #       chain verifies (0 legacy); pre-fix rows (hashed at 100 ns) come back TRUNCATED (…249/…244 → …240, never
@@ -633,6 +645,9 @@
 #       expiry cancels the checkout, Payments voids its payment, the late success (delivered twice) books ONE sale and its
 #       full refund (derived refund id, trial balance 0), the attempt stays Cancelled and no order is materialized; an
 #       admin cancel of a DELIVERED order is refused (409, 2 PaidOrderNotCancellable) and never reaches Payments
+#   A4lf Integration · an inclusive store books shipping income net of its VAT (ADR-0077, audit A7, MoneyFlowTests): a
+#       20 % inclusive checkout of 12000 + 600 shipping sends Payments shipping 500 and tax 2100, and the sale credits
+#       revenue 10000, shipping 500, tax 2100
 #   A5  Integration · Identity auth: register no-enumeration, logout revocation,
 #       /me requires claims, wrong password rejected, reset revokes sessions;
 #       master-admin user mgmt (list / reset temp password / change email) (AdminUserManagementTests);
@@ -1342,6 +1357,11 @@ run_automated() {
   if dotnet test "$ROOT/3commerce.sln" --no-build \
       --filter 'Category!=Integration&(FullyQualifiedName~OrphanPaymentRefundTests|FullyQualifiedName~ProviderCancelTests)' 2>&1 \
       | grep -q 'Failed: *0'; then pass "A3zz3 orphan payments refunded"; else fail "A3zz3 orphan payments refunded"; fi
+
+  stage "A3zz4 RMA refunds include tax and attribute correctly (ADR-0077) — exclusive tax refunded, ledger = credit note, remainders"
+  if dotnet test "$ROOT/3commerce.sln" --no-build \
+      --filter 'Category!=Integration&(FullyQualifiedName~RmaRefundTaxTests|FullyQualifiedName~RefundReversalSplitTests)' 2>&1 \
+      | grep -q 'Failed: *0'; then pass "A3zz4 RMA refund tax + attribution"; else fail "A3zz4 RMA refund tax + attribution"; fi
 
   stage "A4–A6  Integration tests (Testcontainers — Docker required)"
   local out; out="$(dotnet test "$ROOT/tests/3commerce.IntegrationTests" --no-build --filter 'Category=Integration' 2>&1)"

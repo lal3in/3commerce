@@ -141,10 +141,10 @@ public static class TicketEndpoints
             return TypedResults.NotFound();
         }
 
-        // Units already spoken for by earlier (non-denied) requests — so a second request can only
-        // claim what's still refundable, and the recorded lines stay honest.
-        var consumed = await ConsumedQuantitiesAsync(db, request.OrderId, ct);
-        int Remaining(OrderSnapshotLine l) => Math.Max(0, l.Quantity - consumed.GetValueOrDefault(l.ProductId));
+        // Units (and their discount + tax) already spoken for by earlier (non-denied) requests — so a second request
+        // can only claim what's still refundable, the units closing a line take its remainder, and the recorded lines
+        // stay honest.
+        var claims = await ClaimsAsync(db, request.OrderId, ct);
 
         var rmaId = Guid.CreateVersion7();
         var recordLines = new List<RmaRequestLine>();
@@ -152,16 +152,17 @@ public static class TicketEndpoints
         // Server-derived amount (BL-8): empty selection => whatever is left of the whole order; else
         // the chosen lines, each capped at the still-refundable quantity. The client never sends an amount.
         // The per-line value is the DISCOUNTED one (rma_disc) — list price minus the line's allocated
-        // share of the order discount — because that is what the shopper was actually charged.
+        // share of the order discount — because that is what the shopper was actually charged; on a tax-EXCLUSIVE
+        // store it also gives back the sales tax that was added on top (ADR-0077).
         long amount = 0;
         if (request.Lines is null || request.Lines.Count == 0)
         {
             foreach (var line in snapshot.Lines)
             {
-                var qty = Remaining(line);
-                if (qty <= 0) continue;
-                amount += line.RefundableMinor(qty);
-                recordLines.Add(NewLine(rmaId, line, qty));
+                var refund = snapshot.Refund(line, int.MaxValue, claims.GetValueOrDefault(line.ProductId));
+                if (refund.Quantity <= 0) continue;
+                amount += refund.ValueMinor;
+                recordLines.Add(NewRmaLine(rmaId, snapshot, line, refund));
             }
         }
         else
@@ -174,10 +175,10 @@ public static class TicketEndpoints
                     return TypedResults.BadRequest("Unknown line in selection.");
                 }
 
-                var qty = Math.Clamp(sel.Quantity, 0, Remaining(line));
-                if (qty <= 0) continue;
-                amount += line.RefundableMinor(qty);
-                recordLines.Add(NewLine(rmaId, line, qty));
+                var refund = snapshot.Refund(line, sel.Quantity, claims.GetValueOrDefault(line.ProductId));
+                if (refund.Quantity <= 0) continue;
+                amount += refund.ValueMinor;
+                recordLines.Add(NewRmaLine(rmaId, snapshot, line, refund));
             }
         }
 
@@ -201,19 +202,23 @@ public static class TicketEndpoints
         await publisher.Publish(new RmaRequested(rmaId, request.OrderId, snapshot.Email, amount, request.Reason), ct);
         await db.SaveChangesAsync(ct);
         return TypedResults.Accepted((string?)null, new RmaCreatedDto(rmaId));
-
-        static RmaRequestLine NewLine(Guid rmaId, OrderSnapshotLine l, int qty) => new()
-        {
-            Id = Guid.CreateVersion7(),
-            RmaId = rmaId,
-            OrderLineId = l.OrderLineId,
-            ProductId = l.ProductId,
-            Title = l.Title,
-            Quantity = qty,
-            UnitPriceMinor = l.UnitPriceMinor,
-            DiscountMinor = (l.UnitPriceMinor * qty) - l.RefundableMinor(qty),
-        };
     }
+
+    /// <summary>The recorded line of an RMA request: the units returned and the discount and tax they carry (ADR-0077), so
+    /// <see cref="RmaRequestLine.RefundableMinor"/> reproduces <paramref name="refund"/>'s value.</summary>
+    internal static RmaRequestLine NewRmaLine(Guid rmaId, OrderSnapshot snapshot, OrderSnapshotLine line, LineRefund refund) => new()
+    {
+        Id = Guid.CreateVersion7(),
+        RmaId = rmaId,
+        OrderLineId = line.OrderLineId,
+        ProductId = line.ProductId,
+        Title = line.Title,
+        Quantity = refund.Quantity,
+        UnitPriceMinor = line.UnitPriceMinor,
+        DiscountMinor = Math.Min(refund.DiscountMinor, line.UnitPriceMinor * refund.Quantity),
+        TaxMinor = refund.TaxMinor,
+        TaxInclusive = snapshot.TaxInclusive,
+    };
 
     /// <summary>
     /// The order-level ceiling on a refund (rma_disc). Line values can only ever be an estimate of what
@@ -245,9 +250,10 @@ public static class TicketEndpoints
         return Math.Min(amount, remaining);
     }
 
-    // Units already claimed per product on an order by requests that haven't been denied — used both to
-    // decrement the refundable lines shown to the customer and to cap a new request server-side.
-    internal static async Task<Dictionary<Guid, int>> ConsumedQuantitiesAsync(SupportDbContext db, Guid orderId, CancellationToken ct)
+    // What requests that haven't been denied already claimed per product on an order — units, and the discount and tax
+    // they carried — used to decrement the refundable lines shown to the customer, to cap a new request server-side, and
+    // to let the units that close a line take its remaining discount and tax (ADR-0077).
+    internal static async Task<Dictionary<Guid, LineClaim>> ClaimsAsync(SupportDbContext db, Guid orderId, CancellationToken ct)
     {
         var records = await db.RmaRequests.AsNoTracking().Include(r => r.Lines)
             .Where(r => r.OrderId == orderId).ToListAsync(ct);
@@ -263,7 +269,8 @@ public static class TicketEndpoints
         return records.Where(r => !deniedIds.Contains(r.Id))
             .SelectMany(r => r.Lines)
             .GroupBy(l => l.ProductId)
-            .ToDictionary(g => g.Key, g => g.Sum(l => l.Quantity));
+            .ToDictionary(g => g.Key, g => new LineClaim(
+                g.Sum(l => l.Quantity), g.Sum(l => l.DiscountMinor), g.Sum(l => l.TaxMinor ?? 0)));
     }
 
     private static async Task<Results<Ok<RefundableOrderDto>, NotFound>> GetRefundableLines(
@@ -278,17 +285,17 @@ public static class TicketEndpoints
         }
 
         // Show what's STILL refundable: purchased quantity minus units already requested (excl. denied).
-        var consumed = await ConsumedQuantitiesAsync(db, orderId, ct);
+        var claims = await ClaimsAsync(db, orderId, ct);
         return TypedResults.Ok(new RefundableOrderDto(
             snap.OrderId, snap.GrossMinor, snap.Currency,
             snap.Lines
                 .Select(l =>
                 {
-                    var remaining = Math.Max(0, l.Quantity - consumed.GetValueOrDefault(l.ProductId));
                     // Shown == refunded (rma_disc): the money the shopper gets back for those units is
-                    // the DISCOUNTED value, so send it alongside the list price rather than letting the
-                    // UI multiply a shelf price the order never charged.
-                    return new RefundableLineDto(l.ProductId, l.Title, l.UnitPriceMinor, remaining, l.RefundableMinor(remaining));
+                    // the DISCOUNTED value (plus the added tax on a tax-exclusive store, ADR-0077), so send it
+                    // alongside the list price rather than letting the UI multiply a shelf price the order never charged.
+                    var refund = snap.Refund(l, int.MaxValue, claims.GetValueOrDefault(l.ProductId));
+                    return new RefundableLineDto(l.ProductId, l.Title, l.UnitPriceMinor, refund.Quantity, refund.ValueMinor);
                 })
                 .ToList()));
     }
