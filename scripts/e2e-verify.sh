@@ -676,7 +676,8 @@
 #       that store (reason 3 / 7) but it still sells where it is published; never-published = 7; deleting refuses it
 #       (reason 2 / 8), deactivates its offers in Catalog and Ordering, and a later stray Active never revives it; a line
 #       that lost its price in the cart currency is 400 NotPricedInCurrency (29, unpricedLines), not charged in another
-#       currency; POST /admin/products/republish-facts restores copies that predate the facts and the product sells again
+#       currency; POST /admin/products/republish-facts (202, async batch chain) restores copies that predate the facts and
+#       the product sells again
 #   A5  Integration · Identity auth: register no-enumeration, logout revocation,
 #       /me requires claims, wrong password rejected, reset revokes sessions;
 #       master-admin user mgmt (list / reset temp password / change email) (AdminUserManagementTests);

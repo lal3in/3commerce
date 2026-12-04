@@ -299,7 +299,9 @@ you are touching before you push.
   - a test that makes a product through Catalog's API must wait for the status AND every publication copy, not just the
     `ProductCopy`, before checking out;
   - a database that predates ADR-0079 has no facts at all — run `POST /api/catalog/admin/products/republish-facts` once
-    per tenant after upgrading (dev `--seed` does).
+    per tenant after upgrading (dev `--seed` does). It answers 202 and runs in the background as a self-chaining batch
+    command; a consumer-outbox delivers its messages one per loop, so on a verbose-logging dev stack a 10 000-product
+    catalogue takes ~25 min to reach Ordering (a synchronous first version 504'd at the gateway's 30 s after 7 500).
   Also: do not derive a unique test SKU from a UUIDv7's first characters (`$"X-{Guid.CreateVersion7():N}"[..12]`) — ids
   made in the same millisecond share that prefix and collide on `IX_Variants_Sku` (a 500 on the second product).
 

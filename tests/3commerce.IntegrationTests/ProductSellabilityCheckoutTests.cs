@@ -40,7 +40,7 @@ public class ProductSellabilityCheckoutTests(Phase3Fixture fixture) : IAsyncLife
     private sealed record SummaryLineDto(Guid ProductId, Guid? VariantId, string Title, int Reason);
     private sealed record CartSummaryDto(int CheckoutBlock = 0, string? CheckoutBlockedReason = null, List<SummaryLineDto>? UnavailableLines = null);
     private sealed record CheckoutResponseDto(Guid OrderId, long NetMinor);
-    private sealed record Republished(Guid TenantId, int Products, int Publications);
+    private sealed record Republished(Guid TenantId);
 
     private sealed record Product(Guid Id, Guid VariantId, string Sku, string Slug, string Title, long PriceMinor, string Currency, List<CurrencyPriceDto>? Prices);
 
@@ -193,11 +193,10 @@ public class ProductSellabilityCheckoutTests(Phase3Fixture fixture) : IAsyncLife
 
         await AssertAddRefusedAsync(store, product, cartRefusal: 6); // fail closed: status unknown
 
+        // Asynchronous: 202 at once, the facts follow as a chain of batches (one outbox transaction each).
         var response = await _admin.PostAsync($"/admin/products/republish-facts?tenantId={TenantId}", null);
-        response.EnsureSuccessStatusCode();
-        var result = (await response.Content.ReadFromJsonAsync<Republished>())!;
-        Assert.True(result.Products >= 1);
-        Assert.True(result.Publications >= 1);
+        Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
+        Assert.Equal(TenantId, (await response.Content.ReadFromJsonAsync<Republished>())!.TenantId);
 
         await WaitAsync(async db => await db.ProductStatusCopies.AsNoTracking()
             .AnyAsync(s => s.ProductId == product.Id && s.Status == ProductSaleStatus.Active), "republished status");

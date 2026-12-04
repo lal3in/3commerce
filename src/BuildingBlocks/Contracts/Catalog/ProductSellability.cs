@@ -37,3 +37,16 @@ public record ProductPublicationChanged(
     Guid StorefrontId,
     bool Published,
     DateTimeOffset AsOf);
+
+/// <summary>
+/// Command (Catalog to itself, ADR-0079): re-publish one batch of a tenant's sellability facts, then send the next batch's
+/// command. Products first (by id after <paramref name="AfterProductId"/>), then publications (after
+/// <paramref name="AfterPublicationId"/>) once <paramref name="ProductsDone"/>. Each batch is its own outbox transaction,
+/// so a large catalogue never builds one huge transaction or holds an HTTP request open; a redelivered batch re-publishes
+/// the same facts, which consumers ignore by <c>AsOf</c>.
+/// </summary>
+public record RepublishProductFacts(
+    Guid TenantId,
+    Guid? AfterProductId = null,
+    bool ProductsDone = false,
+    Guid? AfterPublicationId = null);

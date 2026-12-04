@@ -72,7 +72,11 @@ discount was computed with a `double` (F10).
    - `POST /api/catalog/admin/products/republish-facts?tenantId=` (admin, audited) re-publishes:
      - the status of every product of the tenant;
      - the state of every publication of a product that still exists.
-   - It is idempotent (`AsOf` = each entity's `UpdatedAt`) and batched by 500.
+   - It is idempotent (`AsOf` = each entity's `UpdatedAt`) and **asynchronous**: it answers 202 at once and publishes
+     the `RepublishProductFacts(TenantId, cursor…)` command; Catalog's `RepublishProductFactsConsumer` handles one batch
+     of 500 and sends itself the next, each batch with its own outbox transaction, so a crash resumes at the last
+     committed batch. A first, synchronous version timed out at the gateway (30 s) on a 10 400-product dev catalogue
+     after 7 500 products and no publications.
    - `dev-up.sh --seed` and the demo seed call it.
    - Defaulting existing copies to Active was rejected: it would leave every hidden product sellable until its next edit,
      which is the defect itself. A deleted product needs no backfill: Catalog has no row for it, so nothing re-publishes

@@ -38,6 +38,7 @@ builder.Services.AddServiceBus<CatalogDbContext>(builder.Configuration, bus =>
     bus.AddConsumer<ThreeCommerce.Catalog.Infrastructure.Consumers.StorefrontPaymentReadinessConsumer>()
         .Endpoint(e => e.ConcurrentMessageLimit = 1);
     bus.AddConsumer<ThreeCommerce.Catalog.Infrastructure.Consumers.CurrencyProjectionConsumer>(); // currency registry projection (currency_2)
+    bus.AddConsumer<ThreeCommerce.Catalog.Infrastructure.Consumers.RepublishProductFactsConsumer>(); // ADR-0079 backfill batches
     bus.AddConsumer<ThreeCommerce.Catalog.Infrastructure.Consumers.SupplierApprovalConsumer>(); // approval-gated availability (DECISION A)
 });
 builder.Services.AddServiceHealth<CatalogDbContext>();

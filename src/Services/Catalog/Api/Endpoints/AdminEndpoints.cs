@@ -31,7 +31,7 @@ public static class AdminEndpoints
         group.MapDelete("/products/{id:guid}", DeleteProduct);
 
         // ADR-0079: re-publish every product's sale status + publication state of a tenant (backfill / repair).
-        group.MapPost("/products/republish-facts", RepublishProductFacts);
+        group.MapPost("/products/republish-facts", RequestProductFactsRepublish);
 
         // Tenant-scoped catalog feature switches (mandatory per-country ship rules).
         group.MapGet("/settings", GetSettings);
@@ -372,20 +372,23 @@ public static class AdminEndpoints
     }
 
     /// <summary>
-    /// Re-publishes the sale status of every product of the tenant and the state of every publication of a product
-    /// that still exists (ADR-0079): the backfill for Ordering copies that predate these facts, and the repair for a
-    /// consumer that missed one. Idempotent; batched (<see cref="ProductFactsRepublisher.BatchSize"/>). Audited.
+    /// Re-publishes the sale status of every product of the tenant and the state of every publication of a product that
+    /// still exists (ADR-0079): the backfill for Ordering copies that predate these facts, and the repair for a consumer
+    /// that missed one. ASYNCHRONOUS — 202 at once: the work runs as a chain of <see cref="RepublishProductFacts"/>
+    /// batches (<see cref="ProductFactsRepublisher.BatchSize"/> each, one outbox transaction per batch), so a catalogue of
+    /// any size never outlives the gateway's request timeout. Idempotent. Audited in the same unit of work as the command.
     /// </summary>
-    private static async Task<Ok<ProductFactsRepublished>> RepublishProductFacts(
-        Guid? tenantId, CatalogDbContext db, ProductFactsRepublisher republisher, IAuditRecorder audit, ClaimsPrincipal user,
+    private static async Task<Accepted<RepublishProductFacts>> RequestProductFactsRepublish(
+        Guid? tenantId, CatalogDbContext db, IPublishEndpoint publisher, IAuditRecorder audit, ClaimsPrincipal user,
         IConfiguration config, CancellationToken cancellationToken)
     {
-        var tenant = tenantId ?? DefaultTenantId(config);
+        var command = new RepublishProductFacts(tenantId ?? DefaultTenantId(config));
+        await publisher.Publish(command, cancellationToken);
         await audit.RecordAsync(user.Mutation(
-            tenant, "Catalog", tenant.ToString(), "catalog.product.republish_facts", "Re-published product sale status + publications"), cancellationToken);
-        var result = await republisher.RepublishAsync(tenant, cancellationToken);
+            command.TenantId, "Catalog", command.TenantId.ToString(), "catalog.product.republish_facts",
+            "Re-publish product sale status + publications"), cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
-        return TypedResults.Ok(result);
+        return TypedResults.Accepted((string?)null, command);
     }
 
     private static async Task<Ok<CatalogSettingsResponse>> GetSettings(
