@@ -86,3 +86,22 @@ Host=postgres;Port=5432;Database={{ . }}_db;Username={{ . }}_svc;Password={{ . }
 {{- end }}
 {{- end }}
 {{- end -}}
+
+{{- /* Client-IP signing key (ADR-0081): the storefront signs each shopper's address for the gateway's rate limiter, and the
+       Admin / Supplier Portal sign-in does the same per operator; the gateway verifies. Outside Development it comes from
+       the deploy Secret (key ClientIp__SigningKey, deploy/helm/make-secret.sh; optional, so an older Secret only turns
+       signing off). In Development the .NET hosts default to the committed dev key themselves, and the storefront gets
+       the same one from values (clientIp.devSigningKey). Takes dict "root" and "name" (the env var to set). */ -}}
+{{- define "3commerce.clientIpKeyEnv" -}}
+{{- if and (ne .root.Values.environment "Development") .root.Values.secret.name }}
+- name: {{ .name }}
+  valueFrom:
+    secretKeyRef:
+      name: {{ .root.Values.secret.name }}
+      key: ClientIp__SigningKey
+      optional: true
+{{- else if and (eq .root.Values.environment "Development") (eq .name "CLIENT_IP_SIGNING_KEY") }}
+- name: CLIENT_IP_SIGNING_KEY
+  value: {{ .root.Values.clientIp.devSigningKey | quote }}
+{{- end }}
+{{- end -}}

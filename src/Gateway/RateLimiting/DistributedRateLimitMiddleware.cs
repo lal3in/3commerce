@@ -19,21 +19,35 @@ public sealed class DistributedRateLimitMiddleware(
 {
     public async Task InvokeAsync(HttpContext context)
     {
-        var decision = RateLimitPolicy.Resolve(context, options);
+        var route = RateLimitPolicy.ClassifyAuthRoute(context.Request.Path.Value);
+        var accountKey = route == AuthRoute.None ? null : await AccountIdentifier.ResolveAsync(context, route);
+        var decisions = RateLimitPolicy.Resolve(context, options, accountKey);
 
-        var allowed = options.Backend == RateLimitBackend.Redis
-            ? await AllowedViaRedisAsync(decision, context.RequestAborted)
-            : await AllowedInProcessAsync(decision.Key);
-
-        if (!allowed)
+        if (route != AuthRoute.None)
         {
-            RedisMetrics.RecordRateLimitDecision("reject", decision.Kind);
-            logger.LogInformation("Rate limit rejected: partition={Kind} key={Key}", decision.Kind, decision.Key);
-            context.Response.StatusCode = StatusCodes.Status429TooManyRequests;
-            return;
+            logger.LogDebug("Auth rate limit: route={Route} client={ClientIp} source={Source} account-keyed={AccountKeyed}",
+                route, context.Connection.RemoteIpAddress, context.Items[ClientIpMiddleware.SourceItem], accountKey is not null);
         }
 
-        RedisMetrics.RecordRateLimitDecision("allow", decision.Kind);
+        // Every window must admit the request: the client's (tenant + storefront + IP) and, on an auth route naming an
+        // account, that account's (ADR-0081). Each consumes a permit, so a request rejected by the account window still
+        // counts against its client.
+        foreach (var decision in decisions)
+        {
+            var allowed = options.Backend == RateLimitBackend.Redis
+                ? await AllowedViaRedisAsync(decision, context.RequestAborted)
+                : await AllowedInProcessAsync(decision.Key);
+
+            if (!allowed)
+            {
+                RedisMetrics.RecordRateLimitDecision("reject", decision.Kind);
+                logger.LogInformation("Rate limit rejected: partition={Kind} key={Key}", decision.Kind, decision.Key);
+                context.Response.StatusCode = StatusCodes.Status429TooManyRequests;
+                return;
+            }
+        }
+
+        RedisMetrics.RecordRateLimitDecision("allow", decisions[0].Kind);
         await next(context);
     }
 

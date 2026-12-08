@@ -18,6 +18,7 @@ export INFRA_SET=full   # the dev stack is always the FULL infra set (lib/infra.
 source scripts/lib/volumes.sh   # also sources lib/infra.sh
 source scripts/lib/release.sh   # release_revision: what the build stamps (ADR-0064)
 source scripts/lib/glitchtip.sh # SENTRY_DSN of the dev error inbox (ADR-0067)
+source scripts/lib/client-ip.sh # the storefront's client-IP signing key (ADR-0081)
 export DOTNET_ROOT="${DOTNET_ROOT:-$HOME/.dotnet}"
 export PATH="$DOTNET_ROOT:$PATH:$DOTNET_ROOT/tools"
 
@@ -96,6 +97,7 @@ if (( WITH_FRONTENDS )); then
       OTEL_EXPORTER_OTLP_ENDPOINT="${STOREFRONT_OTLP_ENDPOINT-http://localhost:4318}" \
       FARO_RECEIVER_URL="${FARO_RECEIVER_URL-http://localhost:8027/}" \
       SENTRY_DSN="${STOREFRONT_SENTRY_DSN-$(glitchtip_dsn storefront)}" \
+      CLIENT_IP_SIGNING_KEY="$(client_ip_signing_key)" \
       nohup pnpm dev >"$local_run/storefront.log" 2>&1 & echo $! ) >.run/storefront.pid
   nohup env OTEL_EXPORTER_OTLP_ENDPOINT="${OTEL_EXPORTER_OTLP_ENDPOINT-http://localhost:4317}" SENTRY_DSN="${SENTRY_DSN-$(glitchtip_dsn backend)}" ASPNETCORE_URLS="http://localhost:5200" ASPNETCORE_ENVIRONMENT=Development dotnet run --project src/Admin --no-build >"$local_run/admin.log" 2>&1 &
   echo $! >.run/admin.pid

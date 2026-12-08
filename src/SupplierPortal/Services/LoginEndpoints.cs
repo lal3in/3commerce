@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using ThreeCommerce.BuildingBlocks.Observability.Blazor;
+using ThreeCommerce.BuildingBlocks.Observability.ClientIp;
 
 namespace ThreeCommerce.SupplierPortal.Services;
 
@@ -10,14 +11,19 @@ public static partial class LoginEndpoints
 {
     public static void MapLoginEndpoints(this WebApplication app)
     {
-        app.MapPost("/auth/login", async (HttpContext http, IHttpClientFactory factory) =>
+        app.MapPost("/auth/login", async (HttpContext http, IHttpClientFactory factory, ClientIpSigner clientIp) =>
         {
             var form = await http.Request.ReadFormAsync();
             var email = form["email"].ToString();
             var password = form["password"].ToString();
 
             var client = factory.CreateClient("gateway");
-            var login = await client.PostAsJsonAsync("/api/identity/login", new { email, password });
+            using var loginRequest = new HttpRequestMessage(HttpMethod.Post, "/api/identity/login")
+            {
+                Content = JsonContent.Create(new { email, password }),
+            };
+            clientIp.Stamp(loginRequest, http); // per-operator auth window at the gateway (ADR-0081)
+            var login = await client.SendAsync(loginRequest);
             var token = SessionCookie().Match(login.Headers.TryGetValues("Set-Cookie", out var c) ? string.Join(";", c) : "").Groups[1].Value;
             if (!login.IsSuccessStatusCode || string.IsNullOrEmpty(token))
             {

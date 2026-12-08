@@ -3,7 +3,7 @@
 import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { CheckoutBlock, GATEWAY_URL, getCartShippingQuotes, getCartSummary, readProblem, type CartSummaryDto } from "./gateway";
+import { CheckoutBlock, clientIpHeaders, GATEWAY_URL, getCartShippingQuotes, getCartSummary, readProblem, type CartSummaryDto } from "./gateway";
 import { resolveStorefront } from "./storefront-context";
 import { isCompleteDestination, rememberShipDestination } from "./shipping-basis";
 
@@ -16,7 +16,7 @@ async function cartHeaders(): Promise<HeadersInit> {
   if (cart) cookieParts.push(`3c_cart=${cart.value}`);
   if (session) cookieParts.push(`3c_session=${session.value}`);
   if (cookieParts.length) headers["cookie"] = cookieParts.join("; ");
-  return headers;
+  return { ...headers, ...(await clientIpHeaders()) };
 }
 
 async function relayCartCookie(response: Response): Promise<void> {
@@ -314,7 +314,7 @@ export async function convertGuest(_prev: ConvertState, formData: FormData): Pro
   };
   const response = await fetch(`${GATEWAY_URL}/api/identity/convert-guest`, {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": "application/json", ...(await clientIpHeaders()) },
     body: JSON.stringify({
       email: String(formData.get("email") ?? ""),
       password: String(formData.get("password") ?? ""),

@@ -24,6 +24,15 @@ services:
   gateway:
     environment:
       InternalAuth__PrivateKey: ${INTERNAL_AUTH_PRIVATE_KEY:?run scripts/launch.sh --env prod}
+      # The client-IP signing key (ADR-0081): outside Development the committed dev key is ignored, so prod gets its own,
+      # shared by every signer (storefront, admin, supplier portal) and the gateway.
+      ClientIp__SigningKey: ${CLIENT_IP_SIGNING_KEY:?run scripts/launch.sh --env prod}
+  admin:
+    environment:
+      ClientIp__SigningKey: ${CLIENT_IP_SIGNING_KEY:?run scripts/launch.sh --env prod}
+  supplier-portal:
+    environment:
+      ClientIp__SigningKey: ${CLIENT_IP_SIGNING_KEY:?run scripts/launch.sh --env prod}
   identity:
     environment:
       InternalAuth__PublicKey: ${INTERNAL_AUTH_PUBLIC_KEY:?run scripts/launch.sh --env prod}

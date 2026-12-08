@@ -24,6 +24,9 @@ PUBLIC_PEM="$(printf '%s' "$PRIVATE_PEM" | openssl ec -pubout 2>/dev/null)"
 # A strong random admin password (URL-safe).
 ADMIN_PASSWORD="$(openssl rand -base64 24 | tr '+/' '-_' | tr -d '=')"
 
+# The client-IP signing key (ADR-0081): storefront / Admin / Supplier Portal sign the client's address for the gateway.
+CLIENT_IP_KEY="$(openssl rand -base64 32 | tr '+/' '-_' | tr -d '=')"
+
 # Collapse PEMs to single-line \n form for env vars / JSON.
 to_oneline() { awk 'BEGIN{ORS="\\n"} {print}' <<<"$1" | sed 's/\\n$//'; }
 
@@ -43,6 +46,11 @@ InternalAuth__PublicKey="$(to_oneline "$PUBLIC_PEM")"
 # Identity — initial admin (the in-app DevAdminSeeder only runs in Development;
 # for real environments create the admin via your provisioning flow with this value).
 Identity__SeedAdmin__Password="${ADMIN_PASSWORD}"
+
+# Gateway, Admin, Supplier Portal (ClientIp__SigningKey) AND the storefront (CLIENT_IP_SIGNING_KEY) — one shared key
+# (ADR-0081). Without it every shopper shares the storefront server's auth rate-limit window.
+ClientIp__SigningKey="${CLIENT_IP_KEY}"
+CLIENT_IP_SIGNING_KEY="${CLIENT_IP_KEY}"
 
 # Reminder: also rotate the Postgres / RabbitMQ credentials in your ConnectionStrings.
 EOF

@@ -3,14 +3,14 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { GATEWAY_URL } from "./gateway";
+import { clientIpHeaders, GATEWAY_URL } from "./gateway";
 
 async function authHeaders(): Promise<HeadersInit> {
   const store = await cookies();
   const session = store.get("3c_session");
   const headers: Record<string, string> = { "content-type": "application/json" };
   if (session) headers["cookie"] = `3c_session=${session.value}`;
-  return headers;
+  return { ...headers, ...(await clientIpHeaders()) };
 }
 
 export type SupportState = { error?: string; ok?: boolean };
@@ -18,7 +18,7 @@ export type SupportState = { error?: string; ok?: boolean };
 async function cookieHeader(): Promise<Record<string, string>> {
   const store = await cookies();
   const session = store.get("3c_session");
-  return session ? { cookie: `3c_session=${session.value}` } : {};
+  return { ...(session ? { cookie: `3c_session=${session.value}` } : {}), ...(await clientIpHeaders()) };
 }
 
 // Uploads an optional file attachment against a ticket ("tickets") or refund/return ("rma"). Best-effort:

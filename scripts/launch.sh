@@ -46,7 +46,11 @@ GIT_SHA="${GIT_SHA:-$(release_revision)}"
 VERSION="$(release_version)"
 export GIT_SHA VERSION
 source scripts/lib/preflight.sh
+source scripts/lib/client-ip.sh
 COMPOSE=(-f docker-compose.yml)
+# The storefront signs each shopper's address for the gateway's rate limiter (ADR-0081). dev: the committed dev key the
+# Development gateway/admin/supplier portal default to; prod: a fresh key below, injected everywhere by the prod overlay.
+export CLIENT_IP_SIGNING_KEY="$(client_ip_signing_key)"
 
 if [ "$ENV" = prod ]; then
   command -v openssl >/dev/null 2>&1 || { echo "openssl required for --env prod" >&2; exit 1; }
@@ -56,6 +60,7 @@ if [ "$ENV" = prod ]; then
   export INTERNAL_AUTH_PRIVATE_KEY="$PRIV"
   export INTERNAL_AUTH_PUBLIC_KEY="$PUB"
   export INTERNAL_AUTH_ADMIN_PASSWORD="$(openssl rand -base64 24 | tr '+/' '-_' | tr -d '=')"
+  export CLIENT_IP_SIGNING_KEY="$(openssl rand -base64 32 | tr '+/' '-_' | tr -d '=')"
   printf 'ASPNETCORE_ENVIRONMENT=Production\nOTEL_RESOURCE_ATTRIBUTES=deployment.environment.name=prod\n' > deploy/.env.prod
   COMPOSE+=(-f docker-compose.prod.yml)
 fi

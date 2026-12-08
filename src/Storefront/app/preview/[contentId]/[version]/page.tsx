@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { GATEWAY_URL } from "@/lib/gateway";
+import { clientIpHeaders, GATEWAY_URL } from "@/lib/gateway";
 
 // Signed draft preview (def_5 / mt5_7): read-only, and ALWAYS noindex — preview URLs are
 // short-lived operator links, never search-indexable pages.
@@ -21,7 +21,7 @@ export default async function ContentPreviewPage({
   if (token) {
     const response = await fetch(
       `${GATEWAY_URL}/api/marketing/content/preview/${contentId}/${version}?token=${encodeURIComponent(token)}`,
-      { cache: "no-store" },
+      { cache: "no-store", headers: await clientIpHeaders() },
     );
     if (response.ok) {
       payload = ((await response.json()) as { payload: string }).payload;

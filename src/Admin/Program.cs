@@ -4,6 +4,7 @@ using ThreeCommerce.Admin;
 using ThreeCommerce.Admin.Components;
 using ThreeCommerce.Admin.Services;
 using ThreeCommerce.BuildingBlocks.Observability.Blazor;
+using ThreeCommerce.BuildingBlocks.Observability.ClientIp;
 
 var builder = WebApplication.CreateBuilder(args);
 // Containerized launch: load host wiring without coupling to ASPNETCORE_ENVIRONMENT (see ContainerConfig).
@@ -77,7 +78,12 @@ builder.Services.AddHttpClient("mimir", c =>
 builder.Services.AddScoped<ObservabilityStatsService>();
 builder.Services.AddHttpContextAccessor();
 
+// The operator's real address on sign-in (ADR-0081): X-Forwarded-For only from ForwardedHeaders:* proxies, then the
+// gateway login/MFA calls carry it as a signed pair — otherwise everyone signing in shares this server's auth window.
+builder.AddClientIpSigning();
+
 var app = builder.Build();
+app.UseTrustedForwardedHeaders();
 
 if (!app.Environment.IsDevelopment())
 {

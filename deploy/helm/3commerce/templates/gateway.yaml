@@ -37,6 +37,14 @@ spec:
                   name: {{ .Values.secret.name }}
                   key: InternalAuth__PrivateKey
             {{- end }}
+            {{- /* ADR-0081: verify the storefront's / portals' signed client IP; believe X-Forwarded-For only from these
+                   networks (the ingress controller's). The gateway Service is ClusterIP, reachable from outside only through
+                   the ingress, which appends the real peer — never expose it as an L4 LoadBalancer with these trusted. */}}
+            {{- include "3commerce.clientIpKeyEnv" (dict "root" . "name" "ClientIp__SigningKey") | nindent 12 }}
+            {{- range $i, $net := .Values.forwardedHeaders.knownNetworks }}
+            - name: ForwardedHeaders__KnownNetworks__{{ $i }}
+              value: {{ $net | quote }}
+            {{- end }}
           readinessProbe:
             httpGet:
               path: /health

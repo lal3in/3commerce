@@ -1,5 +1,6 @@
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
+import { clientIpHeaders } from "./gateway";
 
 export async function accountJsonHeaders() {
   const store = await cookies();
@@ -8,7 +9,7 @@ export async function accountJsonHeaders() {
   if (session) {
     headers.cookie = `3c_session=${session.value}`;
   }
-  return headers;
+  return { ...headers, ...(await clientIpHeaders()) };
 }
 
 export function formText(formData: FormData, name: string) {

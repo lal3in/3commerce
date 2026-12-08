@@ -1,7 +1,9 @@
 using System.Threading.RateLimiting;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using ThreeCommerce.BuildingBlocks.Infrastructure.Observability;
 using ThreeCommerce.BuildingBlocks.Infrastructure.Redis;
+using ThreeCommerce.BuildingBlocks.Observability.ClientIp;
 using ThreeCommerce.Gateway.Auth;
 using ThreeCommerce.Gateway.RateLimiting;
 using ThreeCommerce.Gateway.Tenancy;
@@ -27,6 +29,18 @@ builder.Services.AddSingleton(sp => sp.GetRequiredService<IOptions<RateLimitOpti
 builder.Services.AddSingleton<IRateLimitStore, RedisRateLimitStore>();
 builder.Services.AddSingleton(sp => RateLimitPolicy.CreateInProcessLimiter(sp.GetRequiredService<RateLimitOptions>()));
 
+// Who the client is (ADR-0081, audit F-H/F-F): X-Forwarded-For only from the proxies ForwardedHeaders:* names (none on
+// bare-run/compose — the loopback defaults are cleared), then a server-side caller's HMAC-signed client IP
+// (storefront server actions, Admin / Supplier Portal sign-in) verified with ClientIp:SigningKey. Without either, the
+// socket peer — so a browser can't choose its own rate-limit key by sending X-Forwarded-For.
+builder.Services.AddTrustedForwardedHeaders(builder.Configuration);
+var (clientIpKey, clientIpKeyStatus) = TrustedClientIp.ResolveKey(builder.Configuration, builder.Environment);
+builder.Services.AddSingleton(new ClientIpSigning(
+    clientIpKey,
+    TimeSpan.FromSeconds(builder.Configuration.GetValue<int?>(TrustedClientIp.SectionName + ":MaxAgeSeconds")
+        ?? (int)TrustedClientIp.DefaultMaxAge.TotalSeconds)));
+builder.Services.TryAddSingleton(TimeProvider.System);
+
 builder.Services.Configure<StorefrontDomainOptions>(builder.Configuration.GetSection("Tenancy"));
 builder.Services.AddMemoryCache();
 builder.Services.AddHttpClient("identity", client =>
@@ -40,6 +54,18 @@ builder.Services.AddReverseProxy()
     .LoadFromConfig(builder.Configuration.GetSection("ReverseProxy"));
 
 var app = builder.Build();
+
+if (clientIpKey is null)
+{
+    // Not fatal: the gateway then keys every server-side caller on its own address (one shared window per storefront
+    // server) — degraded, never spoofable. Logged so a deployment without the key is visible.
+    app.Logger.LogWarning(
+        "Signed client IPs are not trusted ({Status}): set ClientIp:SigningKey (shared with the storefront's CLIENT_IP_SIGNING_KEY) — ADR-0081",
+        clientIpKeyStatus);
+}
+
+app.UseTrustedForwardedHeaders();
+app.UseMiddleware<ClientIpMiddleware>();
 
 app.Use(async (context, next) =>
 {
