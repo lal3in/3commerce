@@ -41,14 +41,15 @@ public class MoneyFlowTests(Phase3Fixture fixture)
 
     /// <summary>
     /// A checkout that selected a recorded Fulfillment quote of <paramref name="amountMinor"/> in
-    /// <paramref name="currency"/> for <paramref name="storefrontId"/> (ADR-0071: the charge is the quote's, never a
+    /// <paramref name="currency"/> for <paramref name="storefrontId"/> and <paramref name="shopper"/>'s cart (ADR-0071: the charge is the quote's, never a
     /// client amount). Null storefront = the fixture's default store, which a request without a store header is attributed to.
     /// </summary>
-    private async Task<object> CheckoutWithShipping(long amountMinor, string currency = "EUR", Guid? storefrontId = null) => new
+    private async Task<object> CheckoutWithShipping(HttpClient shopper, long amountMinor, string currency = "EUR", Guid? storefrontId = null) => new
     {
         email = "buyer@example.com",
         shippingAddress = new { name = "B", line1 = "1 St", city = "Berlin", postcode = "10115", country = "DE" },
-        selectedShippingQuoteId = await fixture.SeedShippingQuoteAsync(amountMinor, currency, storefrontId),
+        // Quoted for this shopper's cart as it is now (ADR-0080: a quote is charged only for the cart it priced).
+        selectedShippingQuoteId = await fixture.SeedShippingQuoteAsync(amountMinor, currency, storefrontId, cartOf: shopper),
     };
 
     [Fact]
@@ -138,7 +139,7 @@ public class MoneyFlowTests(Phase3Fixture fixture)
             using (var beforeShopper = fixture.Ordering.CreateClient())
             {
                 await beforeShopper.PostAsJsonAsync("/cart/items", new { productId, quantity = 1 });
-                var before = (await (await beforeShopper.PostAsJsonAsync("/checkout", await CheckoutWithShipping(700))).Content.ReadFromJsonAsync<CheckoutResponseDto>())!;
+                var before = (await (await beforeShopper.PostAsJsonAsync("/checkout", await CheckoutWithShipping(beforeShopper, 700))).Content.ReadFromJsonAsync<CheckoutResponseDto>())!;
                 Assert.Equal(0, before.ShippingMinor);
             }
 
@@ -148,7 +149,7 @@ public class MoneyFlowTests(Phase3Fixture fixture)
 
             using var afterShopper = fixture.Ordering.CreateClient();
             await afterShopper.PostAsJsonAsync("/cart/items", new { productId, quantity = 1 });
-            var after = (await (await afterShopper.PostAsJsonAsync("/checkout", await CheckoutWithShipping(700))).Content.ReadFromJsonAsync<CheckoutResponseDto>())!;
+            var after = (await (await afterShopper.PostAsJsonAsync("/checkout", await CheckoutWithShipping(afterShopper, 700))).Content.ReadFromJsonAsync<CheckoutResponseDto>())!;
             Assert.Equal(700, after.ShippingMinor);
         }
         finally
@@ -300,7 +301,7 @@ public class MoneyFlowTests(Phase3Fixture fixture)
         // has to be on the store whose rate is under test.
         shopper.DefaultRequestHeaders.Add("X-3C-Storefront-Id", storefrontId.ToString());
         await shopper.PostAsJsonAsync("/cart/items", new { productId, quantity = 1 });
-        var order = (await (await shopper.PostAsJsonAsync("/checkout", await CheckoutWithShipping(StandardShippingMinor, currency, storefrontId))).Content.ReadFromJsonAsync<CheckoutResponseDto>())!;
+        var order = (await (await shopper.PostAsJsonAsync("/checkout", await CheckoutWithShipping(shopper, StandardShippingMinor, currency, storefrontId))).Content.ReadFromJsonAsync<CheckoutResponseDto>())!;
 
         // 20% exclusive tax was applied on goods + shipping (exact minor depends on the default shipping),
         // so gross carries a non-zero tax portion. Relationships below are asserted rather than magic
@@ -352,7 +353,7 @@ public class MoneyFlowTests(Phase3Fixture fixture)
         using var shopper = fixture.Ordering.CreateClient();
         shopper.DefaultRequestHeaders.Add("X-3C-Storefront-Id", storefrontId.ToString());
         await shopper.PostAsJsonAsync("/cart/items", new { productId, quantity = 1 });
-        var order = (await (await shopper.PostAsJsonAsync("/checkout", await CheckoutWithShipping(600, currency, storefrontId))).Content.ReadFromJsonAsync<CheckoutResponseDto>())!;
+        var order = (await (await shopper.PostAsJsonAsync("/checkout", await CheckoutWithShipping(shopper, 600, currency, storefrontId))).Content.ReadFromJsonAsync<CheckoutResponseDto>())!;
         Assert.Equal((12_600L, 2_100L, 600L), (order.GrossMinor, order.TaxMinor, order.ShippingMinor));
 
         await SimulatePaymentAsync(order.OrderId, order.GrossMinor);
@@ -408,7 +409,7 @@ public class MoneyFlowTests(Phase3Fixture fixture)
         using var shopper = fixture.Ordering.CreateClient();
         shopper.DefaultRequestHeaders.Add("X-3C-Storefront-Id", storefrontId.ToString());
         await shopper.PostAsJsonAsync("/cart/items", new { productId, quantity = 1 });
-        var order = (await (await shopper.PostAsJsonAsync("/checkout", await CheckoutWithShipping(StandardShippingMinor, currency, storefrontId))).Content.ReadFromJsonAsync<CheckoutResponseDto>())!;
+        var order = (await (await shopper.PostAsJsonAsync("/checkout", await CheckoutWithShipping(shopper, StandardShippingMinor, currency, storefrontId))).Content.ReadFromJsonAsync<CheckoutResponseDto>())!;
 
         // subtotal 10000; discount = 10% of items = 1000 (shipping 499 is NOT discounted). Taxable base =
         // (10000 − 1000 discounted goods) + 499 shipping = 9499; exclusive 10% tax = round(949.9) = 950.
@@ -441,7 +442,7 @@ public class MoneyFlowTests(Phase3Fixture fixture)
         using var shopper = fixture.Ordering.CreateClient();
         shopper.DefaultRequestHeaders.Add("X-3C-Storefront-Id", storefrontId.ToString());
         await shopper.PostAsJsonAsync("/cart/items", new { productId, quantity = 1 });
-        var order = (await (await shopper.PostAsJsonAsync("/checkout", await CheckoutWithShipping(StandardShippingMinor, currency, storefrontId))).Content.ReadFromJsonAsync<CheckoutResponseDto>())!;
+        var order = (await (await shopper.PostAsJsonAsync("/checkout", await CheckoutWithShipping(shopper, StandardShippingMinor, currency, storefrontId))).Content.ReadFromJsonAsync<CheckoutResponseDto>())!;
 
         Assert.Equal(0, order.DiscountMinor);
         Assert.Equal(10_000, order.NetMinor);
@@ -483,7 +484,7 @@ public class MoneyFlowTests(Phase3Fixture fixture)
         using var shopper = fixture.Ordering.CreateClient();
         shopper.DefaultRequestHeaders.Add("X-3C-Storefront-Id", storefrontId.ToString());
         await shopper.PostAsJsonAsync("/cart/items", new { productId, quantity = 2 });
-        var order = (await (await shopper.PostAsJsonAsync("/checkout", await CheckoutWithShipping(StandardShippingMinor, currency, storefrontId))).Content.ReadFromJsonAsync<CheckoutResponseDto>())!;
+        var order = (await (await shopper.PostAsJsonAsync("/checkout", await CheckoutWithShipping(shopper, StandardShippingMinor, currency, storefrontId))).Content.ReadFromJsonAsync<CheckoutResponseDto>())!;
 
         Assert.Equal(12_000, order.NetMinor); // 2 × 6000 offer price (not 2 × 10000 catalog)
         Assert.Equal(1_200, order.DiscountMinor); // 10% of the OFFER subtotal 12000, not of catalog 20000
@@ -521,7 +522,7 @@ public class MoneyFlowTests(Phase3Fixture fixture)
         using var shopper = fixture.Ordering.CreateClient();
         shopper.DefaultRequestHeaders.Add("X-3C-Storefront-Id", storefrontId.ToString());
         await shopper.PostAsJsonAsync("/cart/items", new { productId, quantity = 2 });
-        var order = (await (await shopper.PostAsJsonAsync("/checkout", await CheckoutWithShipping(StandardShippingMinor, currency, storefrontId))).Content.ReadFromJsonAsync<CheckoutResponseDto>())!;
+        var order = (await (await shopper.PostAsJsonAsync("/checkout", await CheckoutWithShipping(shopper, StandardShippingMinor, currency, storefrontId))).Content.ReadFromJsonAsync<CheckoutResponseDto>())!;
 
         Assert.Equal(20_000, order.NetMinor);
         Assert.Equal(0, order.DiscountMinor); // free shipping only — the goods keep their price
@@ -562,7 +563,7 @@ public class MoneyFlowTests(Phase3Fixture fixture)
         using var shopper = fixture.Ordering.CreateClient();
         shopper.DefaultRequestHeaders.Add("X-3C-Storefront-Id", storefrontId.ToString());
         await shopper.PostAsJsonAsync("/cart/items", new { productId, quantity = 1 });
-        var order = (await (await shopper.PostAsJsonAsync("/checkout", await CheckoutWithShipping(StandardShippingMinor, currency, storefrontId))).Content.ReadFromJsonAsync<CheckoutResponseDto>())!;
+        var order = (await (await shopper.PostAsJsonAsync("/checkout", await CheckoutWithShipping(shopper, StandardShippingMinor, currency, storefrontId))).Content.ReadFromJsonAsync<CheckoutResponseDto>())!;
 
         Assert.Equal(10_000, order.NetMinor);
         Assert.Equal(0, order.DiscountMinor);
@@ -604,7 +605,7 @@ public class MoneyFlowTests(Phase3Fixture fixture)
         shopper.DefaultRequestHeaders.Add("X-3C-Storefront-Id", storefrontId.ToString());
         await shopper.PostAsJsonAsync("/cart/items", new { productId = productA, quantity = 1 });
         await shopper.PostAsJsonAsync("/cart/items", new { productId = productB, quantity = 1 });
-        var order = (await (await shopper.PostAsJsonAsync("/checkout", await CheckoutWithShipping(StandardShippingMinor, currency, storefrontId))).Content.ReadFromJsonAsync<CheckoutResponseDto>())!;
+        var order = (await (await shopper.PostAsJsonAsync("/checkout", await CheckoutWithShipping(shopper, StandardShippingMinor, currency, storefrontId))).Content.ReadFromJsonAsync<CheckoutResponseDto>())!;
 
         // 10% of product A's 6000 ONLY = 600 — not 10% of the 16000 cart.
         Assert.Equal(16_000, order.NetMinor);
@@ -657,7 +658,7 @@ public class MoneyFlowTests(Phase3Fixture fixture)
         using var shopper = fixture.Ordering.CreateClient();
         shopper.DefaultRequestHeaders.Add("X-3C-Storefront-Id", storefrontId.ToString());
         await shopper.PostAsJsonAsync("/cart/items", new { productId, quantity = 1 });
-        var order = (await (await shopper.PostAsJsonAsync("/checkout", await CheckoutWithShipping(StandardShippingMinor, currency, storefrontId))).Content.ReadFromJsonAsync<CheckoutResponseDto>())!;
+        var order = (await (await shopper.PostAsJsonAsync("/checkout", await CheckoutWithShipping(shopper, StandardShippingMinor, currency, storefrontId))).Content.ReadFromJsonAsync<CheckoutResponseDto>())!;
 
         Assert.Equal(6_000, order.NetMinor); // the offer price is what is charged
         Assert.Equal(0, order.DiscountMinor); // …and what the threshold was measured against — 6000 < 8000
@@ -701,7 +702,7 @@ public class MoneyFlowTests(Phase3Fixture fixture)
         using var shopper = fixture.Ordering.CreateClient();
         shopper.DefaultRequestHeaders.Add("X-3C-Storefront-Id", storefrontId.ToString());
         await shopper.PostAsJsonAsync("/cart/items", new { productId, quantity = 1 });
-        var order = (await (await shopper.PostAsJsonAsync("/checkout", await CheckoutWithShipping(StandardShippingMinor, currency, storefrontId))).Content.ReadFromJsonAsync<CheckoutResponseDto>())!;
+        var order = (await (await shopper.PostAsJsonAsync("/checkout", await CheckoutWithShipping(shopper, StandardShippingMinor, currency, storefrontId))).Content.ReadFromJsonAsync<CheckoutResponseDto>())!;
 
         Assert.Equal(2_000, order.DiscountMinor);
         Assert.Equal(2, order.AppliedPromotionIds!.Count);
@@ -740,7 +741,7 @@ public class MoneyFlowTests(Phase3Fixture fixture)
         using var shopper = fixture.Ordering.CreateClient();
         shopper.DefaultRequestHeaders.Add("X-3C-Storefront-Id", storefrontId.ToString());
         await shopper.PostAsJsonAsync("/cart/items", new { productId, quantity = 1 });
-        var order = (await (await shopper.PostAsJsonAsync("/checkout", await CheckoutWithShipping(StandardShippingMinor, currency, storefrontId))).Content.ReadFromJsonAsync<CheckoutResponseDto>())!;
+        var order = (await (await shopper.PostAsJsonAsync("/checkout", await CheckoutWithShipping(shopper, StandardShippingMinor, currency, storefrontId))).Content.ReadFromJsonAsync<CheckoutResponseDto>())!;
 
         // discount = 1000 promotion + 1000 storefront = 2000. Taxable base = (10000 − 2000) + 499 shipping
         // = 8499; exclusive 10% tax = round(849.9) = 850. Gross = 10000 − 2000 + 499 + 850 = 9349.
@@ -832,7 +833,7 @@ public class MoneyFlowTests(Phase3Fixture fixture)
         using var shopper = fixture.Ordering.CreateClient();
         await shopper.PostAsJsonAsync("/cart/items", new { productId, quantity = 1 });
 
-        var order = (await (await shopper.PostAsJsonAsync("/checkout", await CheckoutWithShipping(1_234))).Content.ReadFromJsonAsync<CheckoutResponseDto>())!;
+        var order = (await (await shopper.PostAsJsonAsync("/checkout", await CheckoutWithShipping(shopper, 1_234))).Content.ReadFromJsonAsync<CheckoutResponseDto>())!;
 
         Assert.Equal(10_000, order.NetMinor);
         Assert.Equal(1_234, order.ShippingMinor);
@@ -854,7 +855,7 @@ public class MoneyFlowTests(Phase3Fixture fixture)
         using var control = fixture.Ordering.CreateClient();
         control.DefaultRequestHeaders.Add("X-3C-Storefront-Id", storefrontId.ToString());
         (await control.PostAsJsonAsync("/cart/items", new { productId = taxed, quantity = 1 })).EnsureSuccessStatusCode();
-        var controlOrder = (await (await control.PostAsJsonAsync("/checkout", await CheckoutWithShipping(0, "CHF", storefrontId))).Content.ReadFromJsonAsync<CheckoutResponseDto>())!;
+        var controlOrder = (await (await control.PostAsJsonAsync("/checkout", await CheckoutWithShipping(control, 0, "CHF", storefrontId))).Content.ReadFromJsonAsync<CheckoutResponseDto>())!;
         Assert.Equal(1_000, controlOrder.TaxMinor);
         Assert.Equal(11_000, controlOrder.GrossMinor);
 
@@ -862,7 +863,7 @@ public class MoneyFlowTests(Phase3Fixture fixture)
         using var shopper = fixture.Ordering.CreateClient();
         shopper.DefaultRequestHeaders.Add("X-3C-Storefront-Id", storefrontId.ToString());
         (await shopper.PostAsJsonAsync("/cart/items", new { productId = exempt, quantity = 1 })).EnsureSuccessStatusCode();
-        var order = (await (await shopper.PostAsJsonAsync("/checkout", await CheckoutWithShipping(0, "CHF", storefrontId))).Content.ReadFromJsonAsync<CheckoutResponseDto>())!;
+        var order = (await (await shopper.PostAsJsonAsync("/checkout", await CheckoutWithShipping(shopper, 0, "CHF", storefrontId))).Content.ReadFromJsonAsync<CheckoutResponseDto>())!;
         Assert.Equal(0, order.TaxMinor);
         Assert.Equal(10_000, order.NetMinor);
         Assert.Equal(10_000, order.GrossMinor);
@@ -907,7 +908,7 @@ public class MoneyFlowTests(Phase3Fixture fixture)
 
         // Shipping is charged (500) but every line is destination-tax-exempt → tax must be 0. Shipping
         // follows the goods' taxability; taxing it here (regression) would break the exemption.
-        var order = (await (await shopper.PostAsJsonAsync("/checkout", await CheckoutWithShipping(500, "PLN", storefrontId))).Content.ReadFromJsonAsync<CheckoutResponseDto>())!;
+        var order = (await (await shopper.PostAsJsonAsync("/checkout", await CheckoutWithShipping(shopper, 500, "PLN", storefrontId))).Content.ReadFromJsonAsync<CheckoutResponseDto>())!;
         Assert.Equal(0, order.TaxMinor);
         Assert.Equal(10_000, order.NetMinor);
         Assert.Equal(500, order.ShippingMinor);

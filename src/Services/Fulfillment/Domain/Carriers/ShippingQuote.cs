@@ -30,13 +30,23 @@ public sealed class ShippingQuote
     /// <summary>As entered, trimmed — checkout refuses the quote for any other ship-to postcode.</summary>
     public string DestinationPostcode { get; init; } = string.Empty;
 
+    /// <summary>
+    /// The signature of the cart contents whose server-built parcels were priced (ADR-0080) — checkout charges the quote
+    /// only for a cart with the same signature. Null = recorded without a cart (never chargeable).
+    /// </summary>
+    public string? CartSignature { get; init; }
+
+    /// <summary>The total weight (grams) of the parcels this quote priced (ADR-0080) — for support and audit.</summary>
+    public int? ParcelWeightGrams { get; init; }
+
     public DateTimeOffset CreatedAt { get; init; }
     public DateTimeOffset ExpiresAt { get; init; }
 
     private ShippingQuote() { }
 
     public static ShippingQuote From(
-        Guid tenantId, Guid? storefrontId, CarrierRate rate, ShipAddress destination, DateTimeOffset now, DateTimeOffset expiresAt)
+        Guid tenantId, Guid? storefrontId, CarrierRate rate, ShipAddress destination, DateTimeOffset now, DateTimeOffset expiresAt,
+        string? cartSignature = null, int? parcelWeightGrams = null)
     {
         if (rate.AmountMinor < 0)
         {
@@ -56,6 +66,8 @@ public sealed class ShippingQuote
             EstimatedDays = rate.EstimatedDays,
             DestinationCountry = destination.Country.Trim().ToUpperInvariant(),
             DestinationPostcode = destination.Postcode.Trim(),
+            CartSignature = string.IsNullOrWhiteSpace(cartSignature) ? null : cartSignature.Trim(),
+            ParcelWeightGrams = parcelWeightGrams,
             CreatedAt = now,
             ExpiresAt = expiresAt,
         };

@@ -1,5 +1,5 @@
 import { cookies } from "next/headers";
-import { getAddresses, type AddressDto, type CartDto } from "@/lib/gateway";
+import { getAddresses, getCartShippingQuotes, type AddressDto, type CartDto } from "@/lib/gateway";
 
 /**
  * The shipping basis the cart preview scores promotions against (ADR-0051).
@@ -33,22 +33,11 @@ export type ShipDestination = {
   country: string;
 };
 
-/**
- * Origin + parcel for a quote. Shared by the cart preview and the checkout rate picker ON PURPOSE: two
- * quotes for the same cart and destination must be the same request, or the preview would score against
- * a rate checkout never offers. (Both are placeholders until per-supplier origins and real parcel
- * dimensions land — mt4_11 already defaults an unmapped parcel server-side.)
- */
-export const QUOTE_ORIGIN: ShipDestination = {
-  name: "3commerce warehouse",
-  line1: "1 Warehouse Way",
-  city: "Sydney",
-  postcode: "2000",
-  country: "AU",
-};
-export const QUOTE_PARCEL = { weightGrams: 500, lengthMm: 200, widthMm: 150, heightMm: 100 };
+// There is no origin or parcel here (ADR-0080): the cart preview and the checkout rate picker both ask Ordering's
+// `POST /cart/shipping-quotes`, which builds the parcels and origins from the cart on the server. Two quotes for the
+// same cart and destination are therefore the same request by construction, so the preview scores against the rate
+// checkout offers.
 
-const GATEWAY_URL = process.env.GATEWAY_URL ?? "http://localhost:8080";
 /** A quote is reused for this long. Short enough that a carrier price move surfaces on the next view. */
 const QUOTE_TTL_MS = 5 * 60 * 1000;
 /** Bounded so a busy store cannot grow the process cache without limit; oldest entries are evicted. */
@@ -145,23 +134,10 @@ export async function quoteCartShipping(
 
   let amountMinor: number | null = null;
   try {
-    const response = await fetch(`${GATEWAY_URL}/api/fulfillment/shipping/quote`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        storefrontId,
-        destination,
-        origin: QUOTE_ORIGIN,
-        parcel: QUOTE_PARCEL,
-        // Rates in the cart's currency only (ADR-0071): checkout refuses any other, and nothing converts.
-        currency: cart.currency,
-      }),
-      cache: "no-store",
-    });
-    if (response.ok) {
-      const body = (await response.json()) as { rates: { amountMinor: number; currency: string }[] };
-      amountMinor = body.rates.find((rate) => rate.currency.toUpperCase() === cart.currency.toUpperCase())?.amountMinor ?? null;
-    }
+    // The same server-built quote checkout charges (ADR-0080), for this shopper's cart (its cookies ride along).
+    const quoted = await getCartShippingQuotes(storefrontId, destination);
+    // Rates in the cart's currency only (ADR-0071): checkout refuses any other, and nothing converts.
+    amountMinor = quoted?.rates.find((rate) => rate.currency.toUpperCase() === cart.currency.toUpperCase())?.amountMinor ?? null;
   } catch {
     // A carrier outage must never break the cart: fall through with no rate.
     amountMinor = null;

@@ -12,12 +12,16 @@ public class ShippingChargeTests
 {
     private static readonly Guid Store = Guid.CreateVersion7();
     private static readonly DateTimeOffset Now = new(2026, 12, 3, 10, 0, 0, TimeSpan.Zero);
+    private static readonly Guid Product = Guid.CreateVersion7();
+
+    /// <summary>The cart the tests check out: one product, two units (ADR-0080 cart signature).</summary>
+    private static readonly string Cart = ShippingCartSignature.Of([(Product, (Guid?)null, 2)]);
 
     private static ShippingQuoteResolution Quote(
         long amountMinor = 650, string currency = "EUR", Guid? storefrontId = null, string country = "DE", string postcode = "10115",
-        DateTimeOffset? expiresAt = null, bool found = true) =>
+        DateTimeOffset? expiresAt = null, bool found = true, string? cartSignature = "cart") =>
         new(Guid.CreateVersion7(), found, storefrontId ?? Store, "Fake", "standard", "Fake Standard", amountMinor, currency,
-            country, postcode, expiresAt ?? Now.AddMinutes(30));
+            country, postcode, expiresAt ?? Now.AddMinutes(30), cartSignature == "cart" ? Cart : cartSignature);
 
     [Theory]
     [InlineData("AUD", 499L)]
@@ -83,7 +87,7 @@ public class ShippingChargeTests
     [Fact]
     public void A_fitting_quote_is_accepted()
     {
-        var (block, detail) = ShippingCharge.JudgeQuote(Quote(postcode: "10 115"), Store, "eur", "de", "10115", Now);
+        var (block, detail) = ShippingCharge.JudgeQuote(Quote(postcode: "10 115"), Store, "eur", "de", "10115", Cart, Now);
         Assert.Equal(CheckoutBlock.None, block);
         Assert.Null(detail);
     }
@@ -91,33 +95,60 @@ public class ShippingChargeTests
     [Fact]
     public void An_unknown_quote_or_one_for_another_storefront_is_an_invalid_selection()
     {
-        Assert.Equal(CheckoutBlock.InvalidShippingSelection, ShippingCharge.JudgeQuote(Quote(found: false), Store, "EUR", "DE", "10115", Now).Block);
-        Assert.Equal(CheckoutBlock.InvalidShippingSelection, ShippingCharge.JudgeQuote(Quote(storefrontId: Guid.CreateVersion7()), Store, "EUR", "DE", "10115", Now).Block);
+        Assert.Equal(CheckoutBlock.InvalidShippingSelection, ShippingCharge.JudgeQuote(Quote(found: false), Store, "EUR", "DE", "10115", Cart, Now).Block);
+        Assert.Equal(CheckoutBlock.InvalidShippingSelection, ShippingCharge.JudgeQuote(Quote(storefrontId: Guid.CreateVersion7()), Store, "EUR", "DE", "10115", Cart, Now).Block);
     }
 
     [Fact]
     public void A_quote_for_another_destination_is_an_invalid_selection()
     {
-        Assert.Equal(CheckoutBlock.InvalidShippingSelection, ShippingCharge.JudgeQuote(Quote(), Store, "EUR", "AT", "10115", Now).Block);
-        Assert.Equal(CheckoutBlock.InvalidShippingSelection, ShippingCharge.JudgeQuote(Quote(), Store, "EUR", "DE", "80331", Now).Block);
+        Assert.Equal(CheckoutBlock.InvalidShippingSelection, ShippingCharge.JudgeQuote(Quote(), Store, "EUR", "AT", "10115", Cart, Now).Block);
+        Assert.Equal(CheckoutBlock.InvalidShippingSelection, ShippingCharge.JudgeQuote(Quote(), Store, "EUR", "DE", "80331", Cart, Now).Block);
     }
 
     [Fact]
     public void An_expired_quote_is_refused_as_expired()
     {
-        var (block, _) = ShippingCharge.JudgeQuote(Quote(expiresAt: Now), Store, "EUR", "DE", "10115", Now);
+        var (block, _) = ShippingCharge.JudgeQuote(Quote(expiresAt: Now), Store, "EUR", "DE", "10115", Cart, Now);
         Assert.Equal(CheckoutBlock.ShippingQuoteExpired, block);
     }
 
     [Fact]
     public void A_quote_in_another_currency_is_refused_never_converted()
     {
-        var (block, detail) = ShippingCharge.JudgeQuote(Quote(currency: "AUD"), Store, "JPY", "DE", "10115", Now);
+        var (block, detail) = ShippingCharge.JudgeQuote(Quote(currency: "AUD"), Store, "JPY", "DE", "10115", Cart, Now);
         Assert.Equal(CheckoutBlock.ShippingQuoteCurrencyMismatch, block);
         Assert.Equal("The selected shipping rate is in AUD, but this order is in JPY; choose a rate in JPY.", detail);
     }
 
     [Fact]
     public void A_negative_quote_is_an_invalid_selection() =>
-        Assert.Equal(CheckoutBlock.InvalidShippingSelection, ShippingCharge.JudgeQuote(Quote(amountMinor: -1), Store, "EUR", "DE", "10115", Now).Block);
+        Assert.Equal(CheckoutBlock.InvalidShippingSelection, ShippingCharge.JudgeQuote(Quote(amountMinor: -1), Store, "EUR", "DE", "10115", Cart, Now).Block);
+
+    [Fact]
+    public void A_quote_for_other_cart_contents_is_refused()
+    {
+        // One more unit than was quoted: the parcel the quote priced is no longer this cart's (ADR-0080).
+        var heavier = ShippingCartSignature.Of([(Product, (Guid?)null, 3)]);
+        var (block, detail) = ShippingCharge.JudgeQuote(Quote(), Store, "EUR", "DE", "10115", heavier, Now);
+        Assert.Equal(CheckoutBlock.ShippingQuoteCartChanged, block);
+        Assert.Equal("Your cart changed since shipping was quoted; get shipping rates again.", detail);
+    }
+
+    [Fact]
+    public void A_quote_recorded_without_cart_contents_is_refused() =>
+        Assert.Equal(CheckoutBlock.ShippingQuoteCartChanged,
+            ShippingCharge.JudgeQuote(Quote(cartSignature: null), Store, "EUR", "DE", "10115", Cart, Now).Block);
+
+    [Fact]
+    public void The_cart_signature_counts_contents_not_order_or_split_lines()
+    {
+        var other = Guid.CreateVersion7();
+        var variant = Guid.CreateVersion7();
+        var a = ShippingCartSignature.Of([(Product, (Guid?)null, 2), (other, variant, 1)]);
+        Assert.Equal(a, ShippingCartSignature.Of([(other, variant, 1), (Product, (Guid?)null, 1), (Product, (Guid?)Guid.Empty, 1)]));
+        Assert.NotEqual(a, ShippingCartSignature.Of([(Product, (Guid?)null, 2), (other, variant, 2)]));
+        Assert.NotEqual(a, ShippingCartSignature.Of([(Product, (Guid?)null, 2), (other, Guid.CreateVersion7(), 1)]));
+        Assert.Equal(64, a.Length);
+    }
 }

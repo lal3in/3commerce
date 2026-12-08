@@ -49,6 +49,14 @@ public class ProductVariantCopy
     public required string Currency { get; set; }
     public int StockQuantity { get; set; }
 
+    // One unit as it is shipped (ADR-0080; projected from ProductUpserted): grams / millimetres, the package dimension
+    // else the item's. Null = not entered (or a publisher that predates the field) — the shipping quote then packs the
+    // unit as Fulfillment's default parcel. These, never the client, decide the parcel a shipping quote prices.
+    public int? ShipWeightGrams { get; set; }
+    public int? ShipLengthMm { get; set; }
+    public int? ShipWidthMm { get; set; }
+    public int? ShipHeightMm { get; set; }
+
     /// <summary>Tenant-authored explicit prices per currency (projected from ProductUpserted). Empty = only the base price.</summary>
     public List<ProductVariantCopyPrice> Prices { get; init; } = [];
 

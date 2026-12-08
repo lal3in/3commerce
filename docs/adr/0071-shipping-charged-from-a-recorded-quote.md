@@ -1,6 +1,6 @@
 # 0071 — Shipping is charged from a recorded Fulfillment quote
 
-Status: Accepted — implemented
+Status: Accepted — implemented (amended by [0080](./0080-shipping-quotes-from-server-built-parcels.md): quotes are requested through Ordering from server-built parcels)
 Area: Checkout / Fulfillment / money
 Decided: audit 2026-12-03 remediation, decision default D4 (work package A1, audit money F6 + F20)
 Touches: [0028](./0028-product-supply-profiles-composable-supply.md) (shipping quotes, expiry/revalidation), [0038](./0038-per-currency-shelf-prices-and-tax-entry.md) (tax on shipping), [0046](./0046-currency-registry-and-variable-decimal-money.md) (currency exponents), [0051](./0051-threshold-promotions-and-combinability.md) / [0054](./0054-cart-preview-shipping-basis-and-promotion-parity.md) (the preview's shipping basis), [0059](./0059-checkout-enforces-storefront-currency-and-catalog-offer-gate.md) (checkout refusal codes)
@@ -64,10 +64,11 @@ cents currencies, but ¥499 and 0.499 KD.
 
 - A client can no longer set the shipping charge. The worst it can do is pick a different recorded rate for the same
   destination.
-- **Remaining risk:** the quote's origin and parcel still come from the client. The storefront's placeholder origin
-  and parcel are shared with the cart preview. A crafted quote request with a tiny parcel could get a cheaper real
-  rate. This closes when parcels are derived from the cart server-side, together with the per-supplier origins
-  already planned in ADR-0028.
+- **Remaining risk (closed by [ADR-0080](./0080-shipping-quotes-from-server-built-parcels.md)):** the quote's origin
+  and parcel came from the client, so a crafted request with a tiny parcel could get a cheaper real rate. Since
+  ADR-0080, chargeable quotes come only from Ordering's `POST /cart/shipping-quotes`, which builds the parcels and the
+  per-supplier origins from the cart on the server; each quote is tied to the cart's contents (`ShippingQuoteCartChanged`
+  30), and Fulfillment's `POST /shipping/quote` no longer records anything.
 - Checkout depends on Fulfillment being reachable when a rate is selected. Without a selected rate (the flat
   fallback) it does not.
 - The Fake carrier is still the fallback when a storefront has no carrier configured (mt4_6). It now quotes in the

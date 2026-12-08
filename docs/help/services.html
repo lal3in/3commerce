@@ -177,6 +177,18 @@
           <li>Unpublish a product from one storefront: it keeps selling on the others.</li>
           <li>After upgrading, run the republish once per tenant so Ordering learns the status and publications of existing products.</li>
         </ul>
+        <h2 id="cart-shipping-quotes">Cart shipping quotes <span style="opacity:.6">(Ordering <code>/api/ordering</code> → Fulfillment over the bus — ADR-0080)</span></h2>
+        <p>Shipping rates are quoted for the <b>cart</b>, and the server decides what is priced: Ordering takes each line that ships, finds the supplier its offer names and ships it from that supplier's <b>warehouse</b> (lines with no supplier warehouse ship from the configured default origin), and takes each unit's <b>shipping dimensions</b> from the catalogue (the package size, else the item size). Fulfillment packs each origin's units into one parcel — the weights added up, the box as large as the largest unit and tall enough for all of them — quotes it, and records every rate for these cart contents. The shopper only says where the order is going and picks a rate; checkout charges that rate only while the cart is unchanged.</p>
+        <table><thead><tr><th>Method</th><th>Path</th><th>Auth</th><th>Purpose</th></tr></thead><tbody>
+              <tr><td><code>POST</code></td><td><code>/api/ordering/cart/shipping-quotes</code></td><td>anonymous</td><td>Body: the <code>destination</code> (name, line 1, city, postcode, country) and an optional <code>storefrontId</code> hint and <code>service</code> — no origin, no parcel. Returns the recorded rates (each with its <code>quoteId</code>), when they expire, whether anything ships, and the parcel each origin was packed into. A cart shipping from two places pays both quotes: a service is offered only when every origin ships it, at the sum of the amounts. 400 for an empty cart, a store that can't sell or a destination it doesn't serve; 503 (19) when Fulfillment does not answer</td></tr>
+              <tr><td><code>POST</code></td><td><code>/api/ordering/checkout</code></td><td>anonymous</td><td><code>selectedShippingQuoteId</code> is a <code>quoteId</code> from the endpoint above. A quote taken before the cart changed is refused with 400 <code>ShippingQuoteCartChanged</code> (30): get shipping rates again</td></tr>
+              <tr><td><code>POST</code></td><td><code>/api/fulfillment/shipping/quote</code></td><td>anonymous</td><td>An estimate for a parcel and origin the caller describes. It records nothing (every <code>quoteId</code> is null), so it can never set what an order pays</td></tr>
+        </tbody></table>
+        <p><b>Use cases</b></p><ul>
+          <li>A shopper buys three 1.2 kg items stocked by a supplier in Hamburg and ships to Berlin: the quote prices one 3.6 kg parcel from Hamburg, whatever the browser sends.</li>
+          <li>A cart mixes that item with one shipped from the default origin: the shopper sees one standard rate, the two origins' rates added together.</li>
+          <li>A shopper adds another unit after getting rates: the checkout page drops the rates and asks for new ones.</li>
+        </ul>
         <footer class="page-nav"><a class="prev" href="deployment.html"><div class="dir">← Previous</div><div class="ttl">Deployment</div></a><a class="next" href="screens.html"><div class="dir">Next →</div><div class="ttl">UI screens</div></a></footer></div></main>
     <aside class="toc"><div class="toc-title">On this page</div><nav></nav></aside></div></div>
 <script src="assets/wiki.js"></script></body></html>

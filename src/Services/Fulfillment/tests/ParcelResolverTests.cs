@@ -37,4 +37,14 @@ public class ParcelResolverTests
         Assert.Equal(750, resolved.WeightGrams);
         Assert.Equal(300, resolved.LengthMm);
     }
+
+    [Fact]
+    public void The_default_origin_is_configured_server_side()
+    {
+        Assert.Equal(new ShipAddress("3commerce warehouse", "1 Warehouse Way", "Sydney", "2000", "AU"), Resolver().DefaultOrigin);
+        var configured = Resolver(
+            ("Shipping:DefaultOrigin:City", "Hamburg"), ("Shipping:DefaultOrigin:Postcode", "20095"),
+            ("Shipping:DefaultOrigin:Country", "de")).DefaultOrigin;
+        Assert.Equal(("Hamburg", "20095", "DE"), (configured.City, configured.Postcode, configured.Country));
+    }
 }

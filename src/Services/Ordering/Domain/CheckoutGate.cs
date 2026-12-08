@@ -129,6 +129,13 @@ public enum CheckoutBlock
     /// <c>title</c>).
     /// </summary>
     NotPricedInCurrency = 29,
+
+    /// <summary>
+    /// The selected shipping rate was quoted for different cart contents (ADR-0080) — 400. The parcel a quote prices is
+    /// built from the cart's lines, so a quote taken before a line or a unit was added (or removed) no longer prices this
+    /// cart: get shipping rates again. A quote recorded without any cart contents is refused the same way.
+    /// </summary>
+    ShippingQuoteCartChanged = 30,
 }
 
 /// <summary>

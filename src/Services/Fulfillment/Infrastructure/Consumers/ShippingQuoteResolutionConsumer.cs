@@ -19,6 +19,7 @@ public sealed class ShippingQuoteResolutionConsumer(ShippingQuoteStore quotes) :
             ? new ShippingQuoteResolution(request.QuoteId, Found: false)
             : new ShippingQuoteResolution(
                 quote.Id, Found: true, quote.StorefrontId, quote.Carrier.ToString(), quote.Service, quote.ServiceName,
-                quote.AmountMinor, quote.Currency, quote.DestinationCountry, quote.DestinationPostcode, quote.ExpiresAt));
+                quote.AmountMinor, quote.Currency, quote.DestinationCountry, quote.DestinationPostcode, quote.ExpiresAt,
+                quote.CartSignature));
     }
 }

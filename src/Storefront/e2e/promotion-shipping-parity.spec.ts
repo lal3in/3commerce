@@ -97,9 +97,10 @@ test.describe("Free-shipping preview parity (ADR-0051)", () => {
       expect(provisional.promotionDiscountMinor).toBe(0);
 
       // ---- 2. An address settles it on the real carrier rate ----------------------------------------
-      // Ask the carrier what this parcel costs to Berlin, with the SAME request the storefront makes, so
-      // the assertions below rest on the deployment's real rate rather than a hardcoded one.
-      const quotedMinor = await quoteRate(request, storefrontId, currency);
+      // Ask what THIS cart costs to ship to Berlin, with the SAME request the storefront makes (ADR-0080: the server
+      // builds the parcel from the cart), so the assertions below rest on the deployment's real rate rather than a
+      // hardcoded one.
+      const quotedMinor = await quoteRate(page, storefrontId, currency);
       test.skip(
         quotedMinor <= CASH_DISCOUNT_MINOR,
         `this deployment's carrier rate (${quotedMinor}) does not out-value the cash discount, so there is no contest to settle`,
@@ -167,22 +168,30 @@ async function summary(
   return (await response.json()) as Summary;
 }
 
-/** The cheapest rate for the spec's destination — the same one the storefront's preview quotes. */
-async function quoteRate(request: APIRequestContext, storefrontId: string, currency: string): Promise<number> {
-  const r = await request.post(`${GATEWAY}/api/fulfillment/shipping/quote`, {
-    data: {
-      storefrontId,
-      // In the store's currency, as the storefront asks (ADR-0071): only an in-currency rate is offered or charged.
-      currency,
-      destination: { name: "Parity Shopper", line1: "1 Parity Street", city: "Berlin", postcode: "10115", country: "DE" },
-      origin: { name: "3commerce warehouse", line1: "1 Warehouse Way", city: "Sydney", postcode: "2000", country: "AU" },
-      parcel: { weightGrams: 500, lengthMm: 200, widthMm: 150, heightMm: 100 },
-    },
-  });
-  expect(r.ok(), `quoting shipping should succeed: ${await r.text()}`).toBeTruthy();
-  const body = (await r.json()) as { rates: { amountMinor: number; currency: string }[] };
-  const inCurrency = body.rates.filter((rate) => rate.currency.toUpperCase() === currency.toUpperCase());
+/**
+ * The cheapest rate for this page's cart to the spec's destination — the same server-built quote the storefront's preview
+ * and checkout ask for (ADR-0080). It also proves the client cannot cheapen it: the same request with a next-door origin
+ * and a 1 g parcel prices exactly the same, because the server never reads either.
+ */
+async function quoteRate(page: Page, storefrontId: string, currency: string): Promise<number> {
+  const destination = { name: "Parity Shopper", line1: "1 Parity Street", city: "Berlin", postcode: "10115", country: "DE" };
+  const quote = async (extra: Record<string, unknown> = {}) => {
+    const r = await page.request.post(`${GATEWAY}/api/ordering/cart/shipping-quotes`, { data: { storefrontId, destination, ...extra } });
+    expect(r.ok(), `quoting shipping should succeed: ${await r.text()}`).toBeTruthy();
+    const body = (await r.json()) as { rates: { service: string; amountMinor: number; currency: string; quoteId: string }[] };
+    // In the store's currency only (ADR-0071): only an in-currency rate is offered or charged.
+    return body.rates.filter((rate) => rate.currency.toUpperCase() === currency.toUpperCase());
+  };
+
+  const inCurrency = await quote();
   expect(inCurrency.length, "the carrier seam always returns at least one rate in the store's currency (Fake fallback)").toBeGreaterThan(0);
+  expect(inCurrency.every((rate) => rate.quoteId), "every rate is recorded, so checkout can charge it").toBeTruthy();
+  const crafted = await quote({
+    origin: { name: "Next door", line1: "2 Parity Street", city: "Berlin", postcode: "10115", country: "DE" },
+    parcel: { weightGrams: 1, lengthMm: 1, widthMm: 1, heightMm: 1 },
+  });
+  expect(crafted.map((rate) => [rate.service, rate.amountMinor]), "a client origin/parcel never changes the rate").toEqual(
+    inCurrency.map((rate) => [rate.service, rate.amountMinor]));
   return inCurrency[0].amountMinor;
 }
 

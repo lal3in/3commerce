@@ -117,6 +117,17 @@ export function CheckoutForm({ cart, profile, addresses, paymentMethods, taxRate
   const [paymentOption, setPaymentOption] = useState("CreditCard");
   const paymentGroupRef = useRef<HTMLDivElement>(null);
   const [quoting, startQuote] = useTransition();
+  // A quote prices THIS cart's parcels (ADR-0080): checkout refuses a rate quoted before a line or a unit changed. The
+  // quantity buttons re-render the page in place, so drop the rates whenever the cart's contents change — the shopper
+  // gets rates again for what they are actually buying.
+  const contentsKey = cart.items.map((item) => `${item.productId}:${item.variantId ?? ""}:${item.quantity}`).join("|");
+  const [lastContentsKey, setLastContentsKey] = useState(contentsKey);
+  if (contentsKey !== lastContentsKey) {
+    setLastContentsKey(contentsKey);
+    setShippingRates([]);
+    setSelectedRate(null);
+    setNoCarrierRate(false);
+  }
 
   // pay_6: the payment radios are uncontrolled (defaultChecked) and visually hidden, so a click
   // that lands BEFORE hydration still checks the native radio — but React state (which drives the
@@ -182,11 +193,12 @@ export function CheckoutForm({ cart, profile, addresses, paymentMethods, taxRate
         setQuoteError(result.error);
         return;
       }
-      // Only rates recorded in the cart's currency come back (ADR-0071) — checkout charges no other.
+      // Only rates recorded in the cart's currency come back (ADR-0071) — checkout charges no other. A cart where nothing
+      // ships has no rates and pays no shipping (not the flat fallback).
       const rates = result.rates ?? [];
       setShippingRates(rates);
       setSelectedRate(rates[0] ?? null);
-      setNoCarrierRate(rates.length === 0);
+      setNoCarrierRate(rates.length === 0 && result.requiresShipping !== false);
       // The quote also re-prices the cart on the rate about to be preselected, so the promotion rows and
       // the totals settle in the same round trip the address did.
       adopt(result.summary ?? null);

@@ -84,6 +84,7 @@ public class FulfillmentDbContext(DbContextOptions<FulfillmentDbContext> options
             quote.Property(x => x.Currency).HasMaxLength(3);
             quote.Property(x => x.DestinationCountry).HasMaxLength(2);
             quote.Property(x => x.DestinationPostcode).HasMaxLength(32);
+            quote.Property(x => x.CartSignature).HasMaxLength(64);
             // Pruning deletes by expiry, so it must not scan the table.
             quote.HasIndex(x => x.ExpiresAt);
         });

@@ -301,6 +301,10 @@ namespace ThreeCommerce.Fulfillment.Infrastructure.Migrations
                         .HasMaxLength(24)
                         .HasColumnType("character varying(24)");
 
+                    b.Property<string>("CartSignature")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -324,6 +328,9 @@ namespace ThreeCommerce.Fulfillment.Infrastructure.Migrations
 
                     b.Property<DateTimeOffset>("ExpiresAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<int?>("ParcelWeightGrams")
+                        .HasColumnType("integer");
 
                     b.Property<string>("Service")
                         .IsRequired()

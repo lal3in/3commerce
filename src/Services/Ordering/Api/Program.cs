@@ -57,6 +57,7 @@ builder.Services.AddServiceBus<OrderingDbContext>(builder.Configuration,
         bus.AddRequestClient<AuthorizePayment>();
         bus.AddRequestClient<ThreeCommerce.BuildingBlocks.Contracts.Fulfillment.ResolveShippingQuote>(); // the charged shipping quote (ADR-0071)
         bus.AddRequestClient<ThreeCommerce.BuildingBlocks.Contracts.Fulfillment.ReserveStock>(); // warehouse stock held before charging (ADR-0078)
+        bus.AddRequestClient<ThreeCommerce.BuildingBlocks.Contracts.Fulfillment.QuoteShipping>(); // server-built shipping quotes (ADR-0080)
     });
 // No message scheduler: the checkout timeout is a deadline on the saga row, fired by the checkout-expiry
 // sweep below (ADR-0073) — an in-memory scheduled message was lost on every restart or redeploy.
@@ -106,6 +107,7 @@ if (app.Configuration.GetValue("Scheduling:Enabled", true))
 }
 
 app.MapCart();
+app.MapCartShipping();
 app.MapCheckout();
 app.MapOrders();
 

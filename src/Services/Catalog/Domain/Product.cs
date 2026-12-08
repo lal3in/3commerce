@@ -189,6 +189,15 @@ public class Variant
     public int? PackageWidthMm { get; set; }
     public int? PackageHeightMm { get; set; }
 
+    // One unit as it is SHIPPED (ADR-0080): the package (boxed) dimension, else the item's own, per field; null when
+    // neither is entered. Published on ProductUpserted so Ordering builds shipping-quote parcels server-side.
+    public int? ShipWeightGrams => Positive(PackageWeightGrams) ?? Positive(WeightGrams);
+    public int? ShipLengthMm => Positive(PackageLengthMm) ?? Positive(LengthMm);
+    public int? ShipWidthMm => Positive(PackageWidthMm) ?? Positive(WidthMm);
+    public int? ShipHeightMm => Positive(PackageHeightMm) ?? Positive(HeightMm);
+
+    private static int? Positive(int? value) => value > 0 ? value : null;
+
     /// <summary>True once every physical dimension AND every package dimension is present and positive.</summary>
     public bool HasShippingDimensions =>
         WeightGrams > 0 && LengthMm > 0 && WidthMm > 0 && HeightMm > 0 &&

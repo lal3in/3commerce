@@ -61,11 +61,14 @@ public static class ShippingCharge
     /// Whether the quote Fulfillment reported may be charged on this order, and if not, why (ADR-0071). The quote must
     /// exist for this tenant, have been asked for THIS storefront (a second storefront sharing the currency may run a
     /// different carrier), be for the order's ship-to country and postcode (the destination is what was priced), be
-    /// unexpired, and be in the cart's currency — a rate in another currency is refused, never converted.
+    /// unexpired, and be in the cart's currency — a rate in another currency is refused, never converted. It must also
+    /// have been quoted for THIS cart's contents (ADR-0080, <paramref name="cartSignature"/> =
+    /// <see cref="ShippingCartSignature"/>): the parcel it priced was built from the cart's lines, so a quote taken for
+    /// fewer or lighter units — or one recorded with no cart at all — is refused.
     /// </summary>
     public static (CheckoutBlock Block, string? Detail) JudgeQuote(
         ShippingQuoteResolution quote, Guid storefrontId, string cartCurrency, string shipToCountry, string shipToPostcode,
-        DateTimeOffset now)
+        string cartSignature, DateTimeOffset now)
     {
         if (!quote.Found || quote.StorefrontId != storefrontId)
         {
@@ -76,6 +79,11 @@ public static class ShippingCharge
             || !string.Equals(NormalizePostcode(quote.DestinationPostcode), NormalizePostcode(shipToPostcode), StringComparison.OrdinalIgnoreCase))
         {
             return (CheckoutBlock.InvalidShippingSelection, "The shipping address changed since the rate was quoted; refresh shipping options.");
+        }
+
+        if (quote.CartSignature is null || !string.Equals(quote.CartSignature, cartSignature, StringComparison.Ordinal))
+        {
+            return (CheckoutBlock.ShippingQuoteCartChanged, "Your cart changed since shipping was quoted; get shipping rates again.");
         }
 
         if (quote.ExpiresAt <= now)

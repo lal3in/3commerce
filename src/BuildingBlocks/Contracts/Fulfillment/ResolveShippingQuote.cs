@@ -13,6 +13,7 @@ public record ResolveShippingQuote(Guid QuoteId, Guid TenantId);
 /// What Fulfillment quoted for <see cref="ResolveShippingQuote.QuoteId"/> (ADR-0071). <c>AmountMinor</c> is in
 /// <c>Currency</c>'s minor units (ISO 4217 exponent) — the carrier's own currency, never converted.
 /// <c>DestinationCountry</c> is ISO 3166-1 alpha-2, upper-case; <c>DestinationPostcode</c> as entered, trimmed.
+/// <c>CartSignature</c> (ADR-0080) ties the quote to the cart contents whose parcels were priced.
 /// </summary>
 public record ShippingQuoteResolution(
     Guid QuoteId,
@@ -25,4 +26,7 @@ public record ShippingQuoteResolution(
     string? Currency = null,
     string? DestinationCountry = null,
     string? DestinationPostcode = null,
-    DateTimeOffset ExpiresAt = default);
+    DateTimeOffset ExpiresAt = default,
+    // ADR-0080 (appended): the signature of the cart contents the quote was asked for (Ordering's
+    // ShippingCartSignature) — null for a quote recorded without one. Checkout charges the quote only for the same cart.
+    string? CartSignature = null);

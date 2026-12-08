@@ -771,7 +771,8 @@
               }
             }
           }
-        }
+        },
+        "summary": "A rate ESTIMATE for a parcel and origin the caller describes (mt4_4). Since ADR-0080 it records nothing and every quoteId is null: chargeable quotes come only from Ordering's POST /cart/shipping-quotes, which builds the parcels from the cart server-side (bus request QuoteShipping)."
       }
     },
     "/shipping/quote/groups": {
@@ -1919,7 +1920,7 @@
               "string"
             ],
             "format": "uuid",
-            "description": "ADR-0071: the recorded quote checkout charges by (selectedShippingQuoteId). Null on the group and revalidation forms."
+            "description": "ADR-0080: always null on these client-parcel endpoints (they record nothing). Chargeable quote ids come from Ordering's POST /cart/shipping-quotes."
           }
         }
       },

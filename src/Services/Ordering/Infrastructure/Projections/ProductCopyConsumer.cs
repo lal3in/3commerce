@@ -67,6 +67,10 @@ public sealed class ProductCopyConsumer(OrderingDbContext db) : IConsumer<Produc
             existing.PriceMinor = variant.PriceMinor;
             existing.Currency = variant.Currency;
             existing.StockQuantity = variant.StockQuantity;
+            existing.ShipWeightGrams = variant.ShipWeightGrams;
+            existing.ShipLengthMm = variant.ShipLengthMm;
+            existing.ShipWidthMm = variant.ShipWidthMm;
+            existing.ShipHeightMm = variant.ShipHeightMm;
 
             // Reconcile per-currency prices (tenant-authored; drives storefront-currency cart/checkout).
             var keptCurrencies = new HashSet<string>();

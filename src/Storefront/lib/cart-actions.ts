@@ -3,9 +3,9 @@
 import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { CheckoutBlock, GATEWAY_URL, getCartSummary, readProblem, type CartSummaryDto } from "./gateway";
+import { CheckoutBlock, GATEWAY_URL, getCartShippingQuotes, getCartSummary, readProblem, type CartSummaryDto } from "./gateway";
 import { resolveStorefront } from "./storefront-context";
-import { isCompleteDestination, QUOTE_ORIGIN, QUOTE_PARCEL, rememberShipDestination } from "./shipping-basis";
+import { isCompleteDestination, rememberShipDestination } from "./shipping-basis";
 
 async function cartHeaders(): Promise<HeadersInit> {
   const store = await cookies();
@@ -76,16 +76,17 @@ export type CheckoutState = { error?: string; field?: string; attempt?: number }
 export type ShippingRate = { carrier: string; service: string; serviceName: string; amountMinor: number; currency: string; estimatedDays: number; expiresAt: string; quoteId: string };
 
 /**
- * Quote the entered destination and offer the rates checkout can actually charge (ADR-0071): only those Fulfillment
- * recorded IN THE CART'S CURRENCY. A carrier that answers in another currency is not offered — nothing converts
- * currencies, and checkout would refuse it. With no rate left, checkout charges the currency's flat fallback
+ * Quote the entered destination for THIS cart and offer the rates checkout can actually charge (ADR-0071/0080): Ordering
+ * builds the parcels and origins from the cart on the server, and Fulfillment records each rate for these cart contents
+ * — only those IN THE CART'S CURRENCY are offered. A carrier that answers in another currency is not offered — nothing
+ * converts currencies, and checkout would refuse it. With no rate left, checkout charges the currency's flat fallback
  * (`flatShippingMinor`, from the cart summary), and the preview is re-priced on that.
  */
 export async function quoteCheckoutShipping(
   formData: FormData,
   cartCurrency: string,
   flatShippingMinor: number | null,
-): Promise<{ rates?: ShippingRate[]; summary?: CartSummaryDto | null; error?: string }> {
+): Promise<{ rates?: ShippingRate[]; requiresShipping?: boolean; summary?: CartSummaryDto | null; error?: string }> {
   const destination = {
     name: String(formData.get("shippingName") || "Checkout"),
     line1: String(formData.get("shippingLine1") || ""),
@@ -97,26 +98,12 @@ export async function quoteCheckoutShipping(
     return { error: "Enter a complete shipping address before getting rates." };
   }
 
+  // The storefront the quote is recorded for (checkout refuses a quote asked for another store); the tenant is the
+  // gateway's, never the client's.
   const storefront = await resolveStorefront();
-  const response = await fetch(`${GATEWAY_URL}/api/fulfillment/shipping/quote`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({
-      // The tenant + storefront the quote is recorded for: checkout refuses a quote asked for another store.
-      tenantId: storefront?.tenantId ?? null,
-      storefrontId: storefront?.id ?? null,
-      destination,
-      // Shared with the cart preview's quote (ADR-0051): the same origin and parcel, so the rate the
-      // preview scored free shipping against is the rate offered here.
-      origin: QUOTE_ORIGIN,
-      parcel: QUOTE_PARCEL,
-      currency: cartCurrency,
-    }),
-    cache: "no-store",
-  });
-  if (!response.ok) return { error: "Could not retrieve shipping rates. Try again." };
-  const body = (await response.json()) as { rates: (Omit<ShippingRate, "expiresAt" | "quoteId"> & { quoteId?: string | null })[]; expiresAt: string };
-  const rates = inCurrency(body.rates, cartCurrency).map((rate) => ({ ...rate, expiresAt: body.expiresAt }));
+  const quoted = await getCartShippingQuotes(storefront?.id ?? null, destination);
+  if (!quoted) return { error: "Could not retrieve shipping rates. Try again." };
+  const rates = inCurrency(quoted.rates, cartCurrency).map((rate) => ({ ...rate, expiresAt: quoted.expiresAt ?? "" }));
 
   // Remember where this order is going. A guest has no saved address, so this is the only way the CART
   // preview learns the destination — and the shipping address is required for anything that ships, so it
@@ -132,7 +119,7 @@ export async function quoteCheckoutShipping(
     destination.country,
     String(formData.get("couponCode") || "") || null,
   );
-  return { rates, summary };
+  return { rates, requiresShipping: quoted.requiresShipping, summary };
 }
 
 /**

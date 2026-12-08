@@ -83,6 +83,7 @@ public static class OrderingProblems
         CheckoutBlock.StockUnavailable => "The stock service is unavailable.",
         CheckoutBlock.ProductUnavailable => "A product in the cart is not for sale on this storefront.",
         CheckoutBlock.NotPricedInCurrency => "A product in the cart has no price in the cart's currency.",
+        CheckoutBlock.ShippingQuoteCartChanged => "The cart changed since shipping was quoted.",
         _ => "The checkout was refused.",
     };
 
