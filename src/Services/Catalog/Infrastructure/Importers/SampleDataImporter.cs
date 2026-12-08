@@ -250,7 +250,8 @@ public sealed class SampleDataImporter(
             product.ImageUrls.FirstOrDefault(),
             product.Variants.Select(v => new ProductVariantUpserted(
                 v.Id, v.Sku, v.PriceMinor, v.Currency, v.StockQuantity,
-                v.Prices.Select(p => new VariantCurrencyPrice(p.Currency, p.PriceMinor)).ToList())).ToList()), ct);
+                v.Prices.Select(p => new VariantCurrencyPrice(p.Currency, p.PriceMinor)).ToList(),
+                v.ShipWeightGrams, v.ShipLengthMm, v.ShipWidthMm, v.ShipHeightMm)).ToList()), ct);
 
     // Demo per-currency prices for seed data only (NOT runtime FX): the tenant would set these
     // explicitly in the admin. Derived once from the base (EUR) so AU/US demo storefronts have prices.

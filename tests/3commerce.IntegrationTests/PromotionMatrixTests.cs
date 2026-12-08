@@ -507,7 +507,7 @@ public class PromotionMatrixTests(Phase3Fixture fixture)
     {
         var storefrontId = Guid.Parse(shopper.DefaultRequestHeaders.GetValues("X-3C-Storefront-Id").Single());
         var currency = (await SummaryAsync(shopper, storefrontId)).Currency;
-        var quoteId = await fixture.SeedShippingQuoteAsync(shippingMinor ?? FlatFallback, currency, storefrontId);
+        var quoteId = await fixture.SeedShippingQuoteAsync(shippingMinor ?? FlatFallback, currency, storefrontId, cartOf: shopper);
         var body = new
         {
             email = "buyer@example.com",

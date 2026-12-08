@@ -27,6 +27,13 @@ public record ProductVariantUpserted(
     int StockQuantity,
     // Tenant-authored explicit prices per currency (no FX). Optional/back-compatible: null or empty
     // means only the base PriceMinor/Currency applies. Consumers price by the storefront currency.
-    IReadOnlyList<VariantCurrencyPrice>? Prices = null);
+    IReadOnlyList<VariantCurrencyPrice>? Prices = null,
+    // The shipping unit (ADR-0080, appended): ONE unit as it is shipped — the variant's package (boxed) dimensions, else
+    // its item dimensions, per field. Null = not entered; the shipping quote then uses Fulfillment's default parcel for
+    // the unit. Ordering builds the parcel of a shipping quote from these, never from the client.
+    int? ShipWeightGrams = null,
+    int? ShipLengthMm = null,
+    int? ShipWidthMm = null,
+    int? ShipHeightMm = null);
 
 public record VariantCurrencyPrice(string Currency, long PriceMinor);

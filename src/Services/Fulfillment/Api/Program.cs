@@ -33,6 +33,7 @@ builder.Services.AddServiceBus<FulfillmentDbContext>(builder.Configuration, bus 
     bus.AddConsumer<RestockRequestedConsumer>();
     bus.AddConsumer<FulfillmentStorefrontDuplicatedConsumer>(); // queue fulfillment-storefront-duplicated — Payments owns storefront-duplicated (ADR-0060)
     bus.AddConsumer<ShippingQuoteResolutionConsumer>(); // checkout resolves the persisted quote it charges (ADR-0071)
+    bus.AddConsumer<CartShippingQuoteConsumer>(); // Ordering quotes a cart from server-built parcels (ADR-0080)
     // Checkout holds warehouse stock before charging (ADR-0078): queue stock-reservation, one tenant at a time in-process.
     bus.AddConsumer<StockReservationConsumer>()
         .Endpoint(e => e.AddConfigureEndpointCallback(StockReservationConsumer.PartitionByTenant));

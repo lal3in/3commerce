@@ -1154,6 +1154,18 @@ namespace ThreeCommerce.Ordering.Infrastructure.Migrations
                     b.Property<Guid>("ProductId")
                         .HasColumnType("uuid");
 
+                    b.Property<int?>("ShipHeightMm")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("ShipLengthMm")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("ShipWeightGrams")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("ShipWidthMm")
+                        .HasColumnType("integer");
+
                     b.Property<string>("Sku")
                         .IsRequired()
                         .HasColumnType("text");

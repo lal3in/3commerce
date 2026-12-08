@@ -640,6 +640,56 @@
         }
       }
     },
+    "/cart/shipping-quotes": {
+      "post": {
+        "tags": [
+          "Cart"
+        ],
+        "summary": "Quote shipping for the current cart (ADR-0080). Ordering builds the parcels and origins from the cart on the server (each shippable line's offer → its supplier's warehouse, else the default origin; each unit's catalogue shipping dimensions; one parcel per origin), and Fulfillment quotes and RECORDS every rate, tied to the cart's contents. The body carries only the destination: there is no origin or parcel field, and one sent anyway is never read. Checkout is sent a rate's quoteId (selectedShippingQuoteId) and refuses it once the cart's contents change (checkoutBlock 30).",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CartShippingQuoteRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK — the recorded rates in the order's currency (a multi-origin cart: one quote per origin, a service offered only when every origin ships it, amounts summed), their expiry, and the parcel each origin was packed into. requiresShipping=false (no rates) when nothing in the cart ships.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CartShippingQuoteResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request — empty cart (checkoutBlock 3), storefront admission (4 / 21 / 11, ADR-0072), mixed-currency cart (5), the cart's currency is not the storefront's (1), or the destination is not served (6, + shipToCountry).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckoutProblem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable — Fulfillment did not answer the quote in time (checkoutBlock 19); retry.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckoutProblem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/admin/promotion-redemptions": {
       "get": {
         "tags": [
@@ -1198,7 +1248,7 @@
               "string"
             ],
             "format": "uuid",
-            "description": "ADR-0071: the quoteId of a rate from POST /api/fulfillment/shipping/quote. Checkout charges the amount Fulfillment recorded for it. Null = the cart currency's flat fallback."
+            "description": "ADR-0071/0080: the quoteId of a rate from POST /api/ordering/cart/shipping-quotes. Checkout charges the amount Fulfillment recorded for it, only for the same cart contents (else checkoutBlock 30). Null = the cart currency's flat fallback."
           }
         }
       },
@@ -2452,6 +2502,200 @@
           "reason": {
             "type": "integer",
             "description": "ProductUnavailableReason (ADR-0079): 1 Inactive, 2 Deleted, 3 NotPublished, 4 UnknownVariant, 5 NotPricedInCurrency."
+          }
+        }
+      },
+      "CartShippingDestination": {
+        "required": [
+          "name",
+          "line1",
+          "city",
+          "postcode",
+          "country"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "maxLength": 200,
+            "type": "string"
+          },
+          "line1": {
+            "maxLength": 200,
+            "type": "string"
+          },
+          "city": {
+            "maxLength": 120,
+            "type": "string"
+          },
+          "postcode": {
+            "maxLength": 32,
+            "type": "string"
+          },
+          "country": {
+            "maxLength": 2,
+            "minLength": 2,
+            "type": "string",
+            "description": "ISO 3166-1 alpha-2."
+          }
+        }
+      },
+      "CartShippingQuoteRequest": {
+        "required": [
+          "destination"
+        ],
+        "type": "object",
+        "properties": {
+          "destination": {
+            "$ref": "#/components/schemas/CartShippingDestination"
+          },
+          "storefrontId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid",
+            "description": "ADR-0072: a hint, used only when the gateway resolved no storefront."
+          },
+          "service": {
+            "maxLength": 64,
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Narrow the quote to one carrier service (e.g. standard)."
+          }
+        },
+        "description": "Where the order is going. No origin and no parcel: the server builds those from the cart (ADR-0080)."
+      },
+      "CartShippingRateDto": {
+        "required": [
+          "carrier",
+          "service",
+          "serviceName",
+          "amountMinor",
+          "currency",
+          "estimatedDays",
+          "quoteId"
+        ],
+        "type": "object",
+        "properties": {
+          "carrier": {
+            "type": "string"
+          },
+          "service": {
+            "type": "string"
+          },
+          "serviceName": {
+            "type": "string"
+          },
+          "amountMinor": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "estimatedDays": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "quoteId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "ADR-0071: send as selectedShippingQuoteId; checkout charges the recorded amount."
+          }
+        }
+      },
+      "CartShipmentDto": {
+        "required": [
+          "originCountry",
+          "originPostcode",
+          "weightGrams",
+          "lengthMm",
+          "widthMm",
+          "heightMm"
+        ],
+        "type": "object",
+        "properties": {
+          "originCountry": {
+            "type": "string"
+          },
+          "originPostcode": {
+            "type": "string"
+          },
+          "weightGrams": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "lengthMm": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "widthMm": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "heightMm": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        },
+        "description": "The parcel one origin group was packed into (ADR-0080 packing rule)."
+      },
+      "CartShippingQuoteResponse": {
+        "required": [
+          "rates",
+          "expiresAt",
+          "requiresShipping",
+          "shipments"
+        ],
+        "type": "object",
+        "properties": {
+          "rates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CartShippingRateDto"
+            }
+          },
+          "expiresAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "requiresShipping": {
+            "type": "boolean"
+          },
+          "shipments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CartShipmentDto"
+            }
           }
         }
       }

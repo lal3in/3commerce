@@ -371,7 +371,8 @@ public static class CheckoutEndpoints
                 }
 
                 var (quoteBlock, quoteDetail) = ShippingCharge.JudgeQuote(
-                    quote, storefrontId, currency, shipToCountry, request.ShippingAddress.Postcode, now);
+                    quote, storefrontId, currency, shipToCountry, request.ShippingAddress.Postcode,
+                    ShippingCartSignature.Of(cart.Items), now);
                 if (quoteBlock != CheckoutBlock.None)
                 {
                     return OrderingProblems.CheckoutRefused(quoteBlock, quoteDetail!);

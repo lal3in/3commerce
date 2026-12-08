@@ -477,6 +477,13 @@
 #       catalogue price is the variant's price in the LINE's currency (a single-SKU base price only in its own currency,
 #       a removed variant none) — never a price in another currency (F9); the integer storefront discount equals the old
 #       double rounding over 375 000 (subtotal, bps) pairs and rounds half away from zero (F10)
+#   A3zz7 Unit · shipping quotes from server-built parcels (ADR-0080, audit A10; ParcelPackingTests + ParcelResolverTests
+#       + ShipmentPlanTests + ShippingChargeTests): one parcel per origin — weights summed, the box the largest unit's
+#       sides turned longest-first, height grown until the units' volume fits, an unknown field = the default parcel, a
+#       tiny unit never shrinks it; the default origin is server configuration; lines group by their offer supplier's
+#       warehouse (else the default origin) with the catalogue shipping unit, deterministically; the cart signature counts
+#       product/variant/quantity only (order, split lines and prices don't); a quote for other contents or with no
+#       signature is refused (30)
 #   A4  Integration · spine: outbox atomicity, durable redelivery, inbox idempotency
 #       (every fixture's teardown also fails the run if a test left a service host running —
 #       TestHostTracker; the check below treats an xUnit 'Cleanup Failure' as a failure)
@@ -618,9 +625,15 @@
 #       consumer outbox): tenant B's checkout settles on tenant B's polar account and charges B's vault + card; tenant A's
 #       on A's stripe account; negative controls — the same B order without a tenant resolves in the host default (A):
 #       synthetic stripe, no vault (RLS hides B's), a warning; tenant A naming storefront B never reaches B's account
-#   A4kz Integration · shipping charged from Fulfillment's recorded quote (ADR-0071, ShippingQuoteCheckoutTests, Phase3 +
-#       a lazy Fulfillment host on the same broker): POST /shipping/quote records every rate and returns its quoteId (EUR
-#       asked → EUR 2150); checkout with that quoteId charges 2150 and IGNORES a tampered selectedShippingAmountMinor=1; a
+#   A4kz Integration · shipping charged from Fulfillment's recorded quote (ADR-0071/0080, ShippingQuoteCheckoutTests, Phase3
+#       + a lazy Fulfillment host on the same broker): POST /cart/shipping-quotes (Ordering builds the parcel, Fulfillment
+#       records every rate over the bus) returns its quoteIds (EUR asked → EUR 2150 for the default 500 g parcel from the
+#       default AU origin); a crafted next-door origin + 1 g parcel in the body changes nothing, and Fulfillment's
+#       client-parcel POST /shipping/quote records nothing (quoteId null — also ShippingQuoteEndpointTests); 3 × a 1.2 kg
+#       300×200×100 variant of a Warehouse offer ships as ONE 3.6 kg 300×200×300 parcel from its supplier's warehouse
+#       (Hamburg → Berlin, 1550) and the row records the weight + cart signature; a two-origin cart pays both quotes
+#       (standard 1550 + 2150, express 2350 + 2950); a quote taken before a unit was added is refused (30) and a re-quote
+#       charges; a quote with no cart signature is refused (30); checkout with that quoteId charges 2150 and IGNORES a tampered selectedShippingAmountMinor=1; a
 #       client amount without a quote is refused (8); an unknown / other-storefront / other-destination quote is refused
 #       (8), an expired one (9), an AUD quote on a EUR cart (18, never converted); with no quote the flat fallback is
 #       per currency (EUR 499, JPY 500, KWD 1500), and a currency without one needs a quoted rate (20). MoneyFlowTests /
@@ -900,7 +913,8 @@
 #   A6k Browser E2E (Playwright) · preview parity (ADR-0054, e2e/promotion-shipping-parity.spec.ts):
 #       a shippable cart with no address shows "free shipping may apply" and never the decided row,
 #       and entering an address at checkout quotes the real carrier rate, settles the contest on it,
-#       and the cart then renders the decided reward with no hedging
+#       and the cart then renders the decided reward with no hedging; the rate is the cart's server-built quote
+#       (POST /cart/shipping-quotes, ADR-0080) and a crafted origin + 1 g parcel in that request changes nothing
 #   A7  Storefront deps self-heal (pnpm install --frozen-lockfile when node_modules is absent/npm-installed, like dev-up),
 #       then typecheck (tsc) + production build (next build), including
 #       auth-aware checkout prefill/review, checkout +/- recalculation, and
@@ -1402,6 +1416,11 @@ run_automated() {
   if dotnet test "$ROOT/3commerce.sln" --no-build \
       --filter 'Category!=Integration&(FullyQualifiedName~ProductSellabilityTests|FullyQualifiedName~OrderingProblemsTests)' 2>&1 \
       | grep -q 'Failed: *0'; then pass "A3zz6 product sellability"; else fail "A3zz6 product sellability"; fi
+
+  stage "A3zz7 Shipping quotes from server-built parcels (ADR-0080) — packing rule, origins, cart signature"
+  if dotnet test "$ROOT/3commerce.sln" --no-build \
+      --filter 'Category!=Integration&(FullyQualifiedName~ParcelPackingTests|FullyQualifiedName~ParcelResolverTests|FullyQualifiedName~ShipmentPlanTests|FullyQualifiedName~ShippingChargeTests)' 2>&1 \
+      | grep -q 'Failed: *0'; then pass "A3zz7 shipping quotes from server-built parcels"; else fail "A3zz7 shipping quotes from server-built parcels"; fi
 
   stage "A4–A6  Integration tests (Testcontainers — Docker required)"
   local out; out="$(dotnet test "$ROOT/tests/3commerce.IntegrationTests" --no-build --filter 'Category=Integration' 2>&1)"

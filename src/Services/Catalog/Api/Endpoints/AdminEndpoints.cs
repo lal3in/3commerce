@@ -456,7 +456,8 @@ public static class AdminEndpoints
             product.ImageUrls.FirstOrDefault(),
             product.Variants.Select(v => new ProductVariantUpserted(
                 v.Id, v.Sku, v.PriceMinor, v.Currency, v.StockQuantity,
-                v.Prices.Select(p => new VariantCurrencyPrice(p.Currency, p.PriceMinor)).ToList())).ToList(),
+                v.Prices.Select(p => new VariantCurrencyPrice(p.Currency, p.PriceMinor)).ToList(),
+                v.ShipWeightGrams, v.ShipLengthMm, v.ShipWidthMm, v.ShipHeightMm)).ToList(),
             product.ShipRules.Select(r => new ProductShipRuleContract(r.CountryCode, r.ChargeDestinationTax, r.ShippingCovered)).ToList()), ct);
 
     /// <summary>

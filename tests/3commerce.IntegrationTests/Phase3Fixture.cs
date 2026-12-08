@@ -1,3 +1,4 @@
+using System.Net.Http.Json;
 using System.Security.Cryptography;
 using MassTransit;
 using Microsoft.AspNetCore.Builder;
@@ -153,13 +154,16 @@ public sealed class Phase3Fixture : IAsyncLifetime
         _fulfillment ??= CreateFactory<ThreeCommerce.Fulfillment.Api.IApiMarker, ThreeCommerce.Fulfillment.Infrastructure.FulfillmentDbContext>("fulfillment_db");
 
     /// <summary>
-    /// Records a shipping quote in Fulfillment's own table — what <c>POST /shipping/quote</c> writes — with a chosen
-    /// amount, currency, destination and expiry, and returns its id for checkout's <c>selectedShippingQuoteId</c>.
-    /// The default storefront is <see cref="DefaultStorefrontId"/>: what a request with no store header is attributed to.
+    /// Records a shipping quote in Fulfillment's own table — what Fulfillment's <c>QuoteShipping</c> consumer writes for
+    /// <c>POST /cart/shipping-quotes</c> — with a chosen amount, currency, destination and expiry, and returns its id for
+    /// checkout's <c>selectedShippingQuoteId</c>. The quote is tied to the CURRENT contents of <paramref name="cartOf"/>'s
+    /// cart (ADR-0080: checkout charges a quote only for the cart it was asked for), read through <c>GET /cart</c> with
+    /// that shopper's cookies; null = no cart signature, a quote checkout refuses (30). The default storefront is
+    /// <see cref="DefaultStorefrontId"/>: what a request with no store header is attributed to.
     /// </summary>
     public async Task<Guid> SeedShippingQuoteAsync(
         long amountMinor, string currency = "EUR", Guid? storefrontId = null, string country = "DE", string postcode = "10115",
-        DateTimeOffset? expiresAt = null)
+        DateTimeOffset? expiresAt = null, HttpClient? cartOf = null)
     {
         var tenantId = new Guid("00000000-0000-0000-0000-000000000001");
         var now = DateTimeOffset.UtcNow;
@@ -168,12 +172,20 @@ public sealed class Phase3Fixture : IAsyncLifetime
             new ThreeCommerce.Fulfillment.Domain.Carriers.CarrierRate(
                 ThreeCommerce.Fulfillment.Domain.CarrierCode.Fake, "standard", "Fake Standard", amountMinor, currency, 4),
             new ThreeCommerce.Fulfillment.Domain.Carriers.ShipAddress("B", "1 St", "Berlin", postcode, country),
-            now, expiresAt ?? now.AddMinutes(30));
+            now, expiresAt ?? now.AddMinutes(30),
+            cartOf is null ? null : await CartSignatureAsync(cartOf));
         using var scope = Fulfillment.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<ThreeCommerce.Fulfillment.Infrastructure.FulfillmentDbContext>();
         db.ShippingQuotes.Add(quote);
         await db.SaveChangesAsync();
         return quote.Id;
+    }
+
+    /// <summary>The ADR-0080 signature of <paramref name="shopper"/>'s cart as it is now (what checkout compares a quote to).</summary>
+    public static async Task<string> CartSignatureAsync(HttpClient shopper)
+    {
+        var cart = await shopper.GetFromJsonAsync<ThreeCommerce.Ordering.Api.Endpoints.CartResponse>("/cart");
+        return ShippingCartSignature.Of(cart!.Items.Select(i => (i.ProductId, i.VariantId, i.Quantity)));
     }
 
     public async Task InitializeAsync()

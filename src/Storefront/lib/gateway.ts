@@ -448,6 +448,7 @@ export const CheckoutBlock = {
   StockUnavailable: 27, // 503 — ADR-0078: Fulfillment did not answer the stock reservation; nothing charged, retry
   ProductUnavailable: 28, // ADR-0079: a product is Inactive / deleted / unpublished here; `unavailableLines` lists them
   NotPricedInCurrency: 29, // ADR-0079 (audit F9): a line has no price in the cart's currency; `unpricedLines` lists them
+  ShippingQuoteCartChanged: 30, // ADR-0080: the rate was quoted for other cart contents — get shipping rates again
 } as const;
 export type CheckoutBlock = (typeof CheckoutBlock)[keyof typeof CheckoutBlock];
 
@@ -536,6 +537,46 @@ export async function getCartSummary(
   const response = await gatewayFetch(`/api/ordering/cart/summary${query}`, { cache: "no-store" });
   if (!response.ok) return null;
   return (await response.json()) as CartSummaryDto;
+}
+
+// A recorded rate (ADR-0071): checkout is sent `quoteId`, never the amount.
+export type CartShippingRateDto = {
+  carrier: string;
+  service: string;
+  serviceName: string;
+  amountMinor: number;
+  currency: string;
+  estimatedDays: number;
+  quoteId: string;
+};
+// The parcel one origin was packed into — what the rates priced (grams / millimetres).
+export type CartShipmentDto = { originCountry: string; originPostcode: string; weightGrams: number; lengthMm: number; widthMm: number; heightMm: number };
+export type CartShippingQuoteDto = {
+  rates: CartShippingRateDto[];
+  expiresAt: string | null;
+  // False when nothing in the cart ships (digital/service lines): no rates, and checkout charges no shipping.
+  requiresShipping: boolean;
+  shipments: CartShipmentDto[];
+};
+export type ShippingDestinationInput = { name: string; line1: string; city: string; postcode: string; country: string };
+
+/**
+ * Shipping rates for THIS cart (ADR-0080): Ordering builds the parcels and origins from the cart's lines on the server
+ * and Fulfillment records every rate, tied to the cart's contents. The storefront sends only the destination — there is
+ * no origin or parcel to send. Cookie-keyed like the rest of /cart; null on any non-OK answer.
+ */
+export async function getCartShippingQuotes(
+  storefrontId: string | null,
+  destination: ShippingDestinationInput,
+): Promise<CartShippingQuoteDto | null> {
+  const response = await gatewayFetch(`/api/ordering/cart/shipping-quotes`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ storefrontId, destination }),
+    cache: "no-store",
+  });
+  if (!response.ok) return null;
+  return (await response.json()) as CartShippingQuoteDto;
 }
 
 export async function getOrderStatus(orderId: string): Promise<string | null> {
