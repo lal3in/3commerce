@@ -147,6 +147,14 @@
     "taxNote": "Les frais de livraison et la taxe sont calculés lors du paiement.",
     "blockedCurrency": "Votre panier est en {cartCurrency}, mais cette boutique vend en {storeCurrency}. Videz le panier pour acheter ici.",
     "blockedSupply": "Un article de votre panier n'est pas disponible dans cette boutique pour le moment. Retirez-le pour passer commande.",
+    "blockedUnavailable": "Certains articles de votre panier ne peuvent plus être achetés dans cette boutique. Retirez les articles signalés pour passer commande.",
+    "unavailable": {
+      "inactive": "N'est plus en vente.",
+      "deleted": "Ce produit n'existe plus.",
+      "notPublished": "Non vendu dans cette boutique.",
+      "unknownVariant": "Cette option n'est plus vendue.",
+      "notPriced": "Aucun prix dans la devise de cette boutique."
+    },
     "checkout": "Valider la commande",
     "remove": "Retirer",
     "decreaseQuantity": "Diminuer la quantité",

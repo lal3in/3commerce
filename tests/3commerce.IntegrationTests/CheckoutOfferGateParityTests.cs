@@ -274,6 +274,13 @@ public class CheckoutOfferGateParityTests(Phase3Fixture fixture) : IAsyncLifetim
 
         await WaitAsync(async db => await db.ProductCopies.AsNoTracking().Include(p => p.Variants)
             .AnyAsync(p => p.ProductId == productId && p.Variants.Any(v => v.VariantId == variantId)), $"Product {productId}");
+        // ADR-0079: checkout sells it only once its Active status and each publication have reached Ordering too.
+        await WaitAsync(async db => await db.ProductStatusCopies.AsNoTracking().AnyAsync(p => p.ProductId == productId), $"Product {productId} status");
+        foreach (var storefrontId in storefronts)
+        {
+            await WaitAsync(async db => await db.ProductPublicationCopies.AsNoTracking()
+                .AnyAsync(p => p.ProductId == productId && p.StorefrontId == storefrontId && p.Published), $"Product {productId} on {storefrontId}");
+        }
         return new Product(productId, variantId, slug);
     }
 

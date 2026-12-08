@@ -32,6 +32,8 @@ builder.Services.AddServiceBus<OrderingDbContext>(builder.Configuration,
     {
         bus.AddConsumer<PingRequestedConsumer>();
         bus.AddConsumer<ProductCopyConsumer>();
+        bus.AddConsumer<ProductStatusChangedConsumer>(); // product sellability (ADR-0079)
+        bus.AddConsumer<ProductPublicationChangedConsumer>();
         bus.AddConsumer<StorefrontConfigConsumer>();
         bus.AddConsumer<OfferChangedConsumer>();
         bus.AddConsumer<PromotionChangedConsumer>();

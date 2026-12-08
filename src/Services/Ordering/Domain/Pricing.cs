@@ -187,9 +187,7 @@ public sealed class PricingEngine(ITaxStrategy? taxStrategy = null)
         // It stacks additively with any promotion discount, and the combined total is capped at the subtotal
         // so the goods can never be discounted below zero (shipping and tax stay outside the base).
         var promotionDiscount = outcome.DiscountMinor;
-        var storefrontDiscount = input.StorefrontDiscountBps > 0
-            ? (long)Math.Round(subtotal * input.StorefrontDiscountBps / 10000m, MidpointRounding.AwayFromZero)
-            : 0;
+        var storefrontDiscount = StorefrontDiscount.MinorFor(subtotal, input.StorefrontDiscountBps);
         var discountMinor = Math.Min(promotionDiscount + storefrontDiscount, subtotal);
         var shippingMinor = outcome.FreeShippingApplied ? 0 : input.ShippingMinor;
         // The strategy sees each line with its share of the whole discount (largest remainder by line value) and its

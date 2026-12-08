@@ -369,9 +369,11 @@ for i in range(variants):
     suffix = chr(ord('A') + i)
     _phys = product_type in ("Physical", "Bundle")
     variant_payload.append({"id": None, "sku": f"E2E-{code.upper()}-{suffix}", "priceMinor": price + (i * 500), "currency": "EUR", "stockQuantity": stock,
-        "weightGrams": (500 + (i * 100)) if _phys else 0, "lengthMm": 200, "widthMm": 150, "heightMm": 100,
-        # Package (boxed) dims — required to publish a physical product (physical readiness). Non-physical: 0.
-        "packageWeightGrams": (650 + (i * 100)) if _phys else 0, "packageLengthMm": 250 if _phys else 0, "packageWidthMm": 200 if _phys else 0, "packageHeightMm": 150 if _phys else 0})
+        # Item + package (boxed) dims on EVERY scenario: the payload sets no top-level productType, so Catalog types them
+        # all Physical, and physical publish readiness needs both — the seed publishes every scenario it buys on the EU
+        # store (ADR-0079: Ordering sells only what is published there).
+        "weightGrams": 500 + (i * 100), "lengthMm": 200, "widthMm": 150, "heightMm": 100,
+        "packageWeightGrams": 650 + (i * 100), "packageLengthMm": 250, "packageWidthMm": 200, "packageHeightMm": 150})
 # ProductStatus enum binds as a NUMBER over HTTP (AGENTS.md invariant): 1=Active, 2=Inactive.
 # The inactive-unpublished-private fixture must NOT be publicly discoverable, so seed it Inactive.
 status = 2 if code == "inactive-unpublished-private" else 1
@@ -955,6 +957,9 @@ seed_smoke() {
   echo "== smoke demo data =="
   login_admin
   api "catalog-import" POST "/api/catalog/admin/import-runs" "$ADMIN_JAR" "" "expect_2xx" >/dev/null
+  # ADR-0079: Ordering sells only products whose status + publications it has heard of — re-publish them for data
+  # that predates those facts (idempotent).
+  api "catalog-republish-facts" POST "/api/catalog/admin/products/republish-facts" "$ADMIN_JAR" "" "allow_4xx" >/dev/null
 
   local email="demo.customer.$RUN_ID@example.test"
   local password="Demo-password-123"
@@ -1029,6 +1034,31 @@ seed_scenario_publications() {
       "{\"productId\":\"$pid\",\"fulfillmentSource\":2}" "allow_4xx" >/dev/null
     api "scenario-pub-$code-publish" POST "/api/catalog/admin/storefronts/$eu_store/products/$pid/publish" "$ADMIN_JAR" "" "allow_4xx" >/dev/null
     manifest_set "products.$code.publishedTo" "$(json_string "demoEu")"
+  done
+}
+
+# The non-physical / out-of-stock scenario products the seed's OWN historical orders buy on the EU demo store. Ordering
+# sells a product on a store only while it is published there (ADR-0079), so they are published for the seed's
+# checkouts and unpublished afterwards: kept off the store's home (newest-first, 8 shown), whose first product and
+# physical-warehouse link the browser E2E specs click.
+SEED_ONLY_EU_SCENARIOS=(digital-download-onetime subscription-monthly-flat subscription-yearly-tiered usage-api-meter out-of-stock-hold)
+
+# seed_only_scenario_publications <publish|unpublish> [code…] (default: every SEED_ONLY_EU_SCENARIOS code)
+seed_only_scenario_publications() {
+  local action="$1" eu_store code pid
+  shift
+  local codes=("$@")
+  (( ${#codes[@]} )) || codes=("${SEED_ONLY_EU_SCENARIOS[@]}")
+  eu_store=$(manifest_get "storefronts.demoEu.id")
+  [[ -n "$eu_store" ]] || return 0
+  for code in "${codes[@]}"; do
+    pid=$(manifest_get "products.$code.id")
+    [[ -n "$pid" ]] || continue
+    if [[ "$action" == publish ]]; then
+      api "scenario-seedpub-$code-assign" POST "/api/catalog/admin/storefronts/$eu_store/products" "$ADMIN_JAR" \
+        "{\"productId\":\"$pid\",\"fulfillmentSource\":2}" "allow_4xx" >/dev/null
+    fi
+    api "scenario-seedpub-$code-$action" POST "/api/catalog/admin/storefronts/$eu_store/products/$pid/$action" "$ADMIN_JAR" "" "allow_4xx" >/dev/null
   done
 }
 
@@ -1372,16 +1402,23 @@ except Exception:
   manifest_set "usage.demo.meterCode" '"api-calls"'
 
   seed_scenario_matrix "$supplier_id" "${location_id:-}"
+  # Publish before buying (ADR-0079: Ordering sells a product on a store only while it is published there).
+  seed_scenario_publications
+  seed_only_scenario_publications publish
   # Give outbox/bus projections (Catalog -> Ordering/Fulfillment/Support) a short window before
-  # driving customer flows that depend on ProductCopy/OfferCopy/OrderSnapshot read models.
+  # driving customer flows that depend on ProductCopy/OfferCopy/publication/OrderSnapshot read models.
   sleep 5
   seed_historical_flows
+  # Off the store again before anything picks products from its listing (out-of-stock-hold would be bought and 409).
+  seed_only_scenario_publications unpublish
   seed_storefront_publications
-  seed_scenario_publications
   seed_store_product_costs
   seed_storefront_orders
   seed_extra_customers
+  seed_only_scenario_publications publish subscription-monthly-flat
+  sleep 3
   seed_subscription_examples
+  seed_only_scenario_publications unpublish subscription-monthly-flat
 
   # The imported-catalog sample: a sellable product published on the EU demo store. It already carries the
   # demo supplier's costed EUR offer (seed_store_product_costs). This used to take the admin list's first

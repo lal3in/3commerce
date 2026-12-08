@@ -147,6 +147,14 @@
     "taxNote": "运费和税费将在结账时计算。",
     "blockedCurrency": "您的购物车使用 {cartCurrency}，但本店以 {storeCurrency} 销售。请清空购物车后在此购物。",
     "blockedSupply": "您购物车中的某件商品目前在本店不可购买。请将其移除后结账。",
+    "blockedUnavailable": "您购物车中的部分商品已无法在本店购买。请移除标记的商品后结账。",
+    "unavailable": {
+      "inactive": "已停售。",
+      "deleted": "该商品已不存在。",
+      "notPublished": "本店不销售。",
+      "unknownVariant": "该选项已停售。",
+      "notPriced": "没有本店货币的价格。"
+    },
     "checkout": "结账",
     "remove": "移除",
     "decreaseQuantity": "减少数量",

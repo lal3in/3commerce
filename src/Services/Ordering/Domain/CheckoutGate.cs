@@ -115,6 +115,20 @@ public enum CheckoutBlock
 
     /// <summary>Fulfillment did not answer the stock reservation in time (ADR-0078) — 503; nothing was charged, retry.</summary>
     StockUnavailable = 27,
+
+    /// <summary>
+    /// A cart line's product is not sold on this storefront (ADR-0079): Inactive (or its status unknown), deleted, not
+    /// published here, or its variant is gone — 400. The problem's <c>unavailableLines</c> extension lists each line
+    /// (<c>productId</c>, <c>variantId</c>, <c>title</c>, <c>reason</c> = <see cref="ProductUnavailableReason"/>).
+    /// </summary>
+    ProductUnavailable = 28,
+
+    /// <summary>
+    /// A cart line has no price in the cart's currency (ADR-0079, audit F9) — 400, never the old fallback to a price in
+    /// another currency. The problem's <c>unpricedLines</c> extension lists each line (<c>productId</c>, <c>variantId</c>,
+    /// <c>title</c>).
+    /// </summary>
+    NotPricedInCurrency = 29,
 }
 
 /// <summary>
@@ -140,6 +154,15 @@ public enum CartRefusal
 
     /// <summary>The line being updated is not in the cart (404).</summary>
     LineNotFound = 5,
+
+    /// <summary>The product is Inactive in Catalog, or its status has not reached Ordering (404, ADR-0079).</summary>
+    ProductInactive = 6,
+
+    /// <summary>The product is not published on the storefront the cart is filled on (404, ADR-0079).</summary>
+    ProductNotPublished = 7,
+
+    /// <summary>The product was deleted from Catalog (404, ADR-0079).</summary>
+    ProductDeleted = 8,
 }
 
 /// <summary>

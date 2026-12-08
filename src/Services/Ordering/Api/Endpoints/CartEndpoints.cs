@@ -139,6 +139,11 @@ public static class CartEndpoints
                 StorefrontCurrency: storefrontCopy.Currency));
         }
 
+        // Product sellability (ADR-0079): the facts checkout refuses by — Active, not deleted, published on THIS store,
+        // the variant still sold — loaded once; the copies are reused for the ship rules below.
+        var sellability = await CartSellability.LoadAsync(db, cart.Items, storeId, ct);
+        var unavailableProducts = CartSellability.Unavailable(cart.Items, storeId, sellability);
+
         var productIds = cart.Items.Select(i => i.ProductId).Distinct().ToList();
         var offerCopies = await db.OfferCopies.AsNoTracking()
             .Where(o => o.TenantId == tenantId && productIds.Contains(o.ProductId))
@@ -156,10 +161,18 @@ public static class CartEndpoints
         var unavailableLine = cart.Items.FirstOrDefault(i => !OfferResolution.IsSupplyAvailable(
             offerCopies, tenantId, i.ProductId, i.VariantId, storeId, i.Currency, approvedSupplierIds));
 
+        var unpricedLines = new List<CartItem>();
         var lines = cart.Items.Select(i =>
         {
             var offerPrice = OfferResolution.ResolvePricingOffer(
                 offerCopies, tenantId, i.ProductId, i.VariantId, storeId, i.Currency, now, approvedSupplierIds)?.PriceMinor;
+            // Checkout refuses a line priced neither by an offer nor by the catalogue in this currency (audit F9).
+            if (offerPrice is null && CartSellability.CatalogPrice(i, sellability) is null
+                && unavailableProducts.All(u => u.Item != i))
+            {
+                unpricedLines.Add(i);
+            }
+
             return new PromotionLine(i.ProductId, offerPrice ?? i.UnitPriceMinor, i.Quantity);
         }).ToList();
 
@@ -202,16 +215,12 @@ public static class CartEndpoints
             ? null
             : shipToCountry.Trim().ToUpperInvariant();
         var allShippingCovered = false;
-        List<ProductCopy> ruleCopies = [];
+        // The product copies (loaded as entities by CartSellability, so EF applied the jsonb ShipRules converter).
+        var ruleCopies = sellability.Products;
         if (destination is not null)
         {
-            // Load the copies as entities (not a .Select of the property) so EF applies the jsonb ShipRules
-            // value converter on materialization — a projected converted collection comes back empty.
-            ruleCopies = await db.ProductCopies.AsNoTracking()
-                .Where(p => productIds.Contains(p.ProductId))
-                .ToListAsync(ct);
             allShippingCovered = cart.Items.All(i =>
-                ruleCopies.FirstOrDefault(c => c.ProductId == i.ProductId)?.RuleFor(destination)?.ShippingCovered == true);
+                ruleCopies.GetValueOrDefault(i.ProductId)?.RuleFor(destination)?.ShippingCovered == true);
         }
 
         long? shippingBasis = !anyShippable || allShippingCovered
@@ -226,9 +235,7 @@ public static class CartEndpoints
         var outcome = preview.Outcome;
 
         var discountBps = storefrontCopy.DiscountBasisPoints;
-        var storefrontDiscountMinor = discountBps > 0
-            ? (long)Math.Round(subtotalMinor * discountBps / 10000.0, MidpointRounding.AwayFromZero)
-            : 0L;
+        var storefrontDiscountMinor = StorefrontDiscount.MinorFor(subtotalMinor, discountBps);
 
         // Same joint cap as checkout: the goods can never be discounted below zero.
         var totalDiscount = Math.Clamp(outcome.DiscountMinor + storefrontDiscountMinor, 0, subtotalMinor);
@@ -256,7 +263,7 @@ public static class CartEndpoints
         var taxAddedOnRenewal = storefrontCopy is { TaxInclusive: false, TaxRateBasisPoints: > 0 };
         bool ExemptHere(Guid productId) =>
             destination is not null
-            && ruleCopies.FirstOrDefault(c => c.ProductId == productId)?.RuleFor(destination) is { ChargeDestinationTax: false };
+            && ruleCopies.GetValueOrDefault(productId)?.RuleFor(destination) is { ChargeDestinationTax: false };
         var renewals = lines
             .Select((line, index) => (Line: line, Offer: lineOffers[index], Index: index))
             .Where(x => x.Offer is { BillingMode: BillingMode.Recurring })
@@ -268,6 +275,16 @@ public static class CartEndpoints
             .OrderBy(r => r.BillingPeriod)
             .ToList();
 
+        // Why checkout would refuse this cart, in checkout's own order: an unsellable product (ADR-0079), a line with no
+        // approved supply (ADR-0059), a line with no price in the cart's currency (audit F9).
+        var (block, blockedReason) = unavailableProducts.Count > 0
+            ? (CheckoutBlock.ProductUnavailable, ProductSellability.CheckoutMessage(unavailableProducts.Select(u => (u.Item.Title, u.Reason))))
+            : unavailableLine is not null
+                ? (CheckoutBlock.SupplyUnavailable, CheckoutGate.SupplyUnavailableMessage(unavailableLine.Title))
+                : unpricedLines.Count > 0
+                    ? (CheckoutBlock.NotPricedInCurrency, ProductSellability.NotPricedMessage(unpricedLines.Select(i => i.Title), currency))
+                    : (CheckoutBlock.None, (string?)null);
+
         return TypedResults.Ok(new CartSummaryResponse(
             subtotalMinor, storefrontDiscountMinor, outcome.DiscountMinor,
             subtotalMinor - totalDiscount,
@@ -275,19 +292,42 @@ public static class CartEndpoints
             // POSSIBLE (via Basis) and the storefront says "may apply at checkout" instead of "free".
             preview.Basis != PromotionBasis.Provisional && outcome.FreeShippingApplied, applied, currency,
             couponEvaluation.Status, enteredCode, couponEvaluation.Name, preview.Basis, renewals,
-            unavailableLine is null ? CheckoutBlock.None : CheckoutBlock.SupplyUnavailable,
-            unavailableLine is null ? null : CheckoutGate.SupplyUnavailableMessage(unavailableLine.Title),
+            block, blockedReason,
             storefrontCopy.Currency,
-            CheckoutEndpoints.FlatShippingMinorFor(currency, config)));
+            CheckoutEndpoints.FlatShippingMinorFor(currency, config),
+            unavailableProducts.Count > 0 || unpricedLines.Count > 0
+                ? unavailableProducts.Select(u => new CartUnavailableLineResponse(u.Item.ProductId, u.Item.VariantId, u.Item.Title, u.Reason))
+                    .Concat(unpricedLines.Select(i => new CartUnavailableLineResponse(i.ProductId, i.VariantId, i.Title, ProductUnavailableReason.NotPricedInCurrency)))
+                    .ToList()
+                : null));
     }
 
+    /// <summary>
+    /// Adds a line. Refused (problem+json, numeric <c>cartRefusal</c>) for an unknown product or variant, a currency the
+    /// product has no price in, a cart in another currency — and, per ADR-0079, a product that is not for sale: Inactive
+    /// (or its status unknown), deleted, or not published on the storefront the request names (gateway header, else the
+    /// body's <see cref="AddItemRequest.StorefrontId"/> hint). With no store context only the status is checked; checkout
+    /// re-checks every line against its admitted storefront.
+    /// </summary>
     private static async Task<Results<Ok<CartResponse>, ProblemHttpResult>> AddItem(
-        AddItemRequest request, HttpContext http, CartService carts, OrderingDbContext db, CancellationToken ct)
+        AddItemRequest request, HttpContext http, CartService carts, OrderingDbContext db, IConfiguration config, CancellationToken ct)
     {
         var product = await db.ProductCopies.Include(p => p.Variants).ThenInclude(v => v.Prices).SingleOrDefaultAsync(p => p.ProductId == request.ProductId, ct);
         if (product is null)
         {
             return OrderingProblems.CartRefused(CartRefusal.UnknownProduct, "Unknown product.");
+        }
+
+        var storefrontId = StorefrontContext.ChosenStorefrontId(http, request.StorefrontId, config);
+        var status = await db.ProductStatusCopies.AsNoTracking().SingleOrDefaultAsync(s => s.ProductId == product.ProductId, ct);
+        var publications = storefrontId is { } store
+            ? await db.ProductPublicationCopies.AsNoTracking()
+                .Where(p => p.ProductId == product.ProductId && p.StorefrontId == store).ToListAsync(ct)
+            : [];
+        var unavailable = ProductSellability.Check(status, storefrontId, publications);
+        if (unavailable != ProductUnavailableReason.None)
+        {
+            return OrderingProblems.CartRefused(ProductSellability.CartRefusalFor(unavailable), ProductSellability.Message(product.Title, unavailable));
         }
 
         var selected = SelectVariant(product, request.VariantId);
@@ -428,7 +468,12 @@ public static class CartEndpoints
     }
 }
 
-public record AddItemRequest([property: Required] Guid ProductId, Guid? VariantId, [property: Range(1, 99)] int Quantity, string? Currency = null);
+/// <summary>
+/// <see cref="StorefrontId"/> (appended, optional) is a HINT naming the storefront the shopper is on, used only when the
+/// gateway resolved no store (ADR-0072's precedence); it lets add-to-cart refuse a product not published there (ADR-0079).
+/// </summary>
+public record AddItemRequest(
+    [property: Required] Guid ProductId, Guid? VariantId, [property: Range(1, 99)] int Quantity, string? Currency = null, Guid? StorefrontId = null);
 public record UpdateItemRequest([property: Range(0, 99)] int Quantity);
 public record CartItemResponse(Guid ProductId, Guid? VariantId, string? VariantSku, string Slug, string Title, string? ImageUrl, long UnitPriceMinor, string Currency, int Quantity);
 public record CartResponse(Guid CartId, List<CartItemResponse> Items, long SubtotalMinor, string Currency);
@@ -473,7 +518,14 @@ public record CartSummaryResponse(
     string? StorefrontCurrency = null,
     // What checkout charges for shipping when the shopper selects no carrier rate (ADR-0071): the cart currency's flat
     // fallback in ITS minor units, or null when that currency has none (checkout then requires a quoted rate).
-    long? FlatShippingMinor = null);
+    long? FlatShippingMinor = null,
+    // The lines checkout would refuse (ADR-0079): an unsellable product — Inactive, deleted, not published on this
+    // store, or its variant gone — or no price in the cart's currency (audit F9). Reason crosses HTTP as a NUMBER
+    // (ProductUnavailableReason). Null when every line can be sold.
+    List<CartUnavailableLineResponse>? UnavailableLines = null);
+
+/// <summary>One cart line checkout would refuse, and why (<see cref="ProductUnavailableReason"/>, ADR-0079).</summary>
+public record CartUnavailableLineResponse(Guid ProductId, Guid? VariantId, string Title, ProductUnavailableReason Reason);
 
 /// <summary>
 /// What the cart's recurring lines of one billing period cost per period after the first. <see cref="TaxAdded"/>

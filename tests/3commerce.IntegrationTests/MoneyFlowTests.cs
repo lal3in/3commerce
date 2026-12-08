@@ -933,6 +933,7 @@ public class MoneyFlowTests(Phase3Fixture fixture)
             ShipRules = rules.ToList(),
         });
         await db.SaveChangesAsync();
+        await fixture.MarkSellableEverywhereAsync(id);
         return id;
     }
 

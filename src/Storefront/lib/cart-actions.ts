@@ -28,10 +28,18 @@ async function relayCartCookie(response: Response): Promise<void> {
 }
 
 export async function addToCart(productId: string, variantId?: string, quantity = 1, currency?: string): Promise<void> {
+  // Name the active storefront (header + body hint, as checkout does): Ordering refuses a product that is not published
+  // on it (ADR-0079), so the cart never takes a line checkout would refuse.
+  const storefront = await resolveStorefront();
+  const headers: Record<string, string> = { ...((await cartHeaders()) as Record<string, string>) };
+  if (storefront) {
+    headers["X-3C-Tenant-Id"] = storefront.tenantId;
+    headers["X-3C-Storefront-Id"] = storefront.id;
+  }
   const response = await fetch(`${GATEWAY_URL}/api/ordering/cart/items`, {
     method: "POST",
-    headers: await cartHeaders(),
-    body: JSON.stringify({ productId, variantId, quantity: Math.max(1, quantity), currency }),
+    headers,
+    body: JSON.stringify({ productId, variantId, quantity: Math.max(1, quantity), currency, storefrontId: storefront?.id ?? null }),
   });
   await relayCartCookie(response);
   revalidatePath("/cart");

@@ -1079,6 +1079,48 @@ namespace ThreeCommerce.Ordering.Infrastructure.Migrations
                     b.ToTable("ProductCopies", "ordering");
                 });
 
+            modelBuilder.Entity("ThreeCommerce.Ordering.Domain.ProductPublicationCopy", b =>
+                {
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("StorefrontId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("AsOf")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("Published")
+                        .HasColumnType("boolean");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("ProductId", "StorefrontId");
+
+                    b.ToTable("ProductPublicationCopies", "ordering");
+                });
+
+            modelBuilder.Entity("ThreeCommerce.Ordering.Domain.ProductStatusCopy", b =>
+                {
+                    b.Property<Guid>("ProductId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("AsOf")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("ProductId");
+
+                    b.ToTable("ProductStatusCopies", "ordering");
+                });
+
             modelBuilder.Entity("ThreeCommerce.Ordering.Domain.ProductTypeShippingPolicyCopy", b =>
                 {
                     b.Property<Guid>("TenantId")

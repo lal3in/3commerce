@@ -143,6 +143,9 @@ case "$DATA_PROFILE" in
       echo "seed import: $code (attempt $attempt)"
       [[ "$code" == 2* ]] && break
     done
+    # ADR-0079: Ordering sells only products whose status + publications it has heard of. Re-publish those facts for
+    # data that predates them (idempotent; a no-op change for a fresh DB) so an upgraded dev DB keeps selling.
+    echo "republish product facts: $(curl -s -b "$j" -X POST http://localhost:8080/api/catalog/admin/products/republish-facts -o /dev/null -w '%{http_code}')"
     rm -f "$j"
     ;;
   # The demo seed exits non-zero when a required step (e.g. a checkout) failed: finish bringing the stack up

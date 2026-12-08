@@ -11,6 +11,8 @@ namespace ThreeCommerce.Ordering.Infrastructure;
 public class OrderingDbContext(DbContextOptions<OrderingDbContext> options) : DbContext(options)
 {
     public DbSet<ProductCopy> ProductCopies => Set<ProductCopy>();
+    public DbSet<ProductStatusCopy> ProductStatusCopies => Set<ProductStatusCopy>();
+    public DbSet<ProductPublicationCopy> ProductPublicationCopies => Set<ProductPublicationCopy>();
     public DbSet<ProductVariantCopy> ProductVariantCopies => Set<ProductVariantCopy>();
     public DbSet<ProductVariantCopyPrice> ProductVariantCopyPrices => Set<ProductVariantCopyPrice>();
     public DbSet<StorefrontTaxCopy> StorefrontTaxCopies => Set<StorefrontTaxCopy>();
@@ -235,6 +237,18 @@ public class OrderingDbContext(DbContextOptions<OrderingDbContext> options) : Db
         {
             copy.HasKey(x => x.Email);
             copy.Property(x => x.Email).HasMaxLength(320);
+        });
+
+        // Product sellability (ADR-0079): status per product, publication per (product, storefront). Status is int-backed
+        // (ProductSaleStatus crosses the bus as a number).
+        modelBuilder.Entity<ProductStatusCopy>(status =>
+        {
+            status.HasKey(x => x.ProductId);
+        });
+
+        modelBuilder.Entity<ProductPublicationCopy>(publication =>
+        {
+            publication.HasKey(x => new { x.ProductId, x.StorefrontId });
         });
 
         modelBuilder.Entity<SupplierApprovalCopy>(approval =>

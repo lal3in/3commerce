@@ -202,7 +202,7 @@
             }
           },
           "404": {
-            "description": "Not Found — unknown product (cartRefusal 1) or variant (2), or the product has no price in the requested currency (3).",
+            "description": "Not Found — unknown product (cartRefusal 1) or variant (2), the product has no price in the requested currency (3), or is not for sale (ADR-0079): Inactive (6), not published on the named storefront (7), deleted (8).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -941,6 +941,14 @@
               "null",
               "string"
             ]
+          },
+          "storefrontId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid",
+            "description": "ADR-0079: a HINT naming the storefront the shopper is on, used only when the gateway resolved no store (ADR-0072 precedence). Lets add-to-cart refuse a product not published there (cartRefusal 7)."
           }
         }
       },
@@ -1763,6 +1771,16 @@
             ],
             "format": "int64",
             "description": "ADR-0071: the cart currency's flat shipping fallback in its minor units (charged when no rate is selected), or null when it has none."
+          },
+          "unavailableLines": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "description": "ADR-0079: the lines checkout would refuse — reason (ProductUnavailableReason, a number) 1 Inactive, 2 Deleted, 3 NotPublished, 4 UnknownVariant, 5 NotPricedInCurrency. Null when every line can be sold.",
+            "items": {
+              "$ref": "#/components/schemas/CartUnavailableLineResponse"
+            }
           }
         }
       },
@@ -1792,11 +1810,11 @@
       },
       "CheckoutBlock": {
         "type": "integer",
-        "description": "Numeric checkout refusal code (crosses HTTP as a number; append-only, never renumbered). 0 None, 1 CurrencyMismatch, 2 SupplyUnavailable (the ADR-0059 storefront gates; GET /cart/summary only ever reports 0-2), 3 CartEmpty, 4 StorefrontRequired, 5 MixedCurrencyCart, 6 ShipToNotServed, 7 CollectNotEligible, 8 InvalidShippingSelection, 9 ShippingQuoteExpired, 10 CouponRefused, 11 StorefrontNotOpen, 12 SubscriptionRequiresMember, 13 SubscriptionRequiresVerifiedEmail, 14 SubscriptionRequiresSavedPaymentMethod, 15 PricesChanged (409), 16 PaymentUnavailable (503), 17 InvalidBuyerIdentity (the business-purchase block; see field), 18 ShippingQuoteCurrencyMismatch, 19 ShippingUnavailable (503), 20 ShippingRateRequired (ADR-0071), 21 UnknownStorefront (ADR-0072: not a projected storefront of this tenant), 22 InvalidIdempotencyKey, 23 CheckoutInProgress (409), 24 CheckoutClosed (409), 25 PaymentNotAuthorized (402) (ADR-0074), 26 OutOfStock (409 — warehouse stock cannot cover the cart; nothing recorded or charged; see shortages), 27 StockUnavailable (503 — Fulfillment did not answer the stock reservation; retry) (ADR-0078). GET /cart/summary refuses a non-empty cart for no / an unknown or foreign / a not-live store with a 400 problem carrying 4 / 21 / 11."
+        "description": "Numeric checkout refusal code (crosses HTTP as a number; append-only, never renumbered). 0 None, 1 CurrencyMismatch, 2 SupplyUnavailable (the ADR-0059 storefront gates; GET /cart/summary reports 0-2, 28 and 29 in its body), 3 CartEmpty, 4 StorefrontRequired, 5 MixedCurrencyCart, 6 ShipToNotServed, 7 CollectNotEligible, 8 InvalidShippingSelection, 9 ShippingQuoteExpired, 10 CouponRefused, 11 StorefrontNotOpen, 12 SubscriptionRequiresMember, 13 SubscriptionRequiresVerifiedEmail, 14 SubscriptionRequiresSavedPaymentMethod, 15 PricesChanged (409), 16 PaymentUnavailable (503), 17 InvalidBuyerIdentity (the business-purchase block; see field), 18 ShippingQuoteCurrencyMismatch, 19 ShippingUnavailable (503), 20 ShippingRateRequired (ADR-0071), 21 UnknownStorefront (ADR-0072: not a projected storefront of this tenant), 22 InvalidIdempotencyKey, 23 CheckoutInProgress (409), 24 CheckoutClosed (409), 25 PaymentNotAuthorized (402) (ADR-0074), 26 OutOfStock (409 — warehouse stock cannot cover the cart; nothing recorded or charged; see shortages), 27 StockUnavailable (503 — Fulfillment did not answer the stock reservation; retry) (ADR-0078), 28 ProductUnavailable (a line's product is Inactive, deleted, not published on this storefront, or its variant is gone; see unavailableLines), 29 NotPricedInCurrency (a line has no price in the cart's currency — never charged in another; see unpricedLines) (ADR-0079). GET /cart/summary refuses a non-empty cart for no / an unknown or foreign / a not-live store with a 400 problem carrying 4 / 21 / 11."
       },
       "CartRefusal": {
         "type": "integer",
-        "description": "Numeric cart refusal code (append-only). 0 None, 1 UnknownProduct (404), 2 UnknownVariant (404), 3 NotPricedInCurrency (404), 4 CurrencyConflict (409), 5 LineNotFound (404)."
+        "description": "Numeric cart refusal code (append-only). 0 None, 1 UnknownProduct (404), 2 UnknownVariant (404), 3 NotPricedInCurrency (404), 4 CurrencyConflict (409), 5 LineNotFound (404), 6 ProductInactive (404 — Inactive in Catalog, or its status has not reached Ordering; ADR-0079), 7 ProductNotPublished (404 — not published on the named storefront; ADR-0079), 8 ProductDeleted (404 — deleted from Catalog; ADR-0079)."
       },
       "CheckoutProblem": {
         "type": "object",
@@ -1976,6 +1994,62 @@
                 "available": {
                   "type": "integer",
                   "description": "Units that could be held (sellable stock, never negative)."
+                }
+              }
+            }
+          },
+          "unavailableLines": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "description": "ProductUnavailable (28) only (ADR-0079): each cart line that is not for sale on this storefront — nothing was priced, reserved or charged.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "productId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "variantId": {
+                  "type": [
+                    "null",
+                    "string"
+                  ],
+                  "format": "uuid"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "reason": {
+                  "type": "integer",
+                  "description": "ProductUnavailableReason: 1 Inactive (or status unknown), 2 Deleted, 3 NotPublished, 4 UnknownVariant."
+                }
+              }
+            }
+          },
+          "unpricedLines": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "description": "NotPricedInCurrency (29) only (ADR-0079, audit F9): each cart line with neither an effective offer price nor a catalogue price in the cart's currency.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "productId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "variantId": {
+                  "type": [
+                    "null",
+                    "string"
+                  ],
+                  "format": "uuid"
+                },
+                "title": {
+                  "type": "string"
                 }
               }
             }
@@ -2355,6 +2429,29 @@
         "properties": {
           "cron": {
             "type": "string"
+          }
+        }
+      },
+      "CartUnavailableLineResponse": {
+        "type": "object",
+        "properties": {
+          "productId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "variantId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "integer",
+            "description": "ProductUnavailableReason (ADR-0079): 1 Inactive, 2 Deleted, 3 NotPublished, 4 UnknownVariant, 5 NotPricedInCurrency."
           }
         }
       }
