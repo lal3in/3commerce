@@ -2,7 +2,7 @@
 
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { GATEWAY_URL } from "./gateway";
+import { clientIpHeaders, GATEWAY_URL } from "./gateway";
 
 export type AuthState = { error?: string; mfaRequired?: boolean };
 
@@ -13,9 +13,12 @@ export async function login(_prev: AuthState, formData: FormData): Promise<AuthS
   const password = String(formData.get("password") ?? "");
   const mfaCode = String(formData.get("mfaCode") ?? "").trim();
 
+  // The shopper's own address, signed (ADR-0081): the gateway's auth window is per shopper + per account, not one
+  // window for everyone signing in through this server.
+  const clientIp = await clientIpHeaders();
   const response = await fetch(`${GATEWAY_URL}/api/identity/login`, {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": "application/json", ...clientIp },
     body: JSON.stringify({ email, password }),
   });
 
@@ -34,7 +37,7 @@ export async function login(_prev: AuthState, formData: FormData): Promise<AuthS
 
     const challenge = await fetch(`${GATEWAY_URL}/api/identity/mfa/challenge`, {
       method: "POST",
-      headers: { "content-type": "application/json", cookie: `3c_session=${token}` },
+      headers: { "content-type": "application/json", cookie: `3c_session=${token}`, ...clientIp },
       body: JSON.stringify({ code: mfaCode }),
     });
     if (!challenge.ok) {
@@ -66,7 +69,7 @@ export async function register(_prev: AuthState, formData: FormData): Promise<Au
 
   const response = await fetch(`${GATEWAY_URL}/api/identity/register`, {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": "application/json", ...(await clientIpHeaders()) },
     body: JSON.stringify({
       email,
       password,
@@ -94,7 +97,7 @@ export async function logout(): Promise<void> {
   if (session) {
     await fetch(`${GATEWAY_URL}/api/identity/logout`, {
       method: "POST",
-      headers: { cookie: `3c_session=${session.value}` },
+      headers: { cookie: `3c_session=${session.value}`, ...(await clientIpHeaders()) },
     });
     cookieStore.delete("3c_session");
   }

@@ -42,6 +42,25 @@ ingress:
   className: ""
   host: 3commerce.local
 
+# Who the client is, for the gateway's rate limits (ADR-0081). The gateway believes X-Forwarded-For only from these
+# networks — where the ingress controller's pods live (kind: 10.244.0.0/16). Private ranges by default: the gateway
+# Service is ClusterIP, so only in-cluster peers (the ingress) reach it. Empty = trust no proxy (every browser behind the
+# ingress then shares one window). Never keep these if the gateway is exposed through an L4 LoadBalancer.
+forwardedHeaders:
+  knownNetworks:
+    - 10.0.0.0/8
+    - 172.16.0.0/12
+    - 192.168.0.0/16
+
+clientIp:
+  # Development only: the committed DEV-ONLY key the .NET hosts default to (TrustedClientIp.DevSigningKey, also
+  # scripts/lib/client-ip.sh — pinned equal by the gateway tests), handed to the storefront. Any other environment reads
+  # ClientIp__SigningKey from the deploy Secret (deploy/helm/make-secret.sh) and ignores this value.
+  devSigningKey: dev-only-client-ip-X-5hzQiWDI48myRC9ibb-pPKpNtJxhh7V7vi9DHjPQE
+  # Proxies in front of the storefront pod that append X-Forwarded-For. 0 while nothing routes to it from outside; set 1
+  # when an ingress fronts the storefront.
+  storefrontTrustedProxyHops: 0
+
 postgres:
   deploy: true          # in-cluster Postgres (kind/dev). false + externalHost = use an external instance
   externalHost: ""

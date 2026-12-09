@@ -1,7 +1,7 @@
 "use server";
 
 import { cookies } from "next/headers";
-import { GATEWAY_URL } from "./gateway";
+import { clientIpHeaders, GATEWAY_URL } from "./gateway";
 import type { PayUsageChargeState } from "./usage-charge-pay";
 
 // The customer's own attempt to pay an unpaid usage charge (usage_charge_pay_page). Payments charges it ON-SESSION with a
@@ -15,6 +15,7 @@ export async function payUsageCharge(prev: PayUsageChargeState, formData: FormDa
   const session = store.get("3c_session");
   const headers: Record<string, string> = { "content-type": "application/json", "Idempotency-Key": idempotencyKey };
   if (session) headers.cookie = `3c_session=${session.value}`;
+  Object.assign(headers, await clientIpHeaders());
 
   const response = await fetch(`${GATEWAY_URL}/api/payments/me/usage-charges/${encodeURIComponent(reference)}/pay`, {
     method: "POST",

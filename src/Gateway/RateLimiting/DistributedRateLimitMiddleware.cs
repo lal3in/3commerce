@@ -19,22 +19,48 @@ public sealed class DistributedRateLimitMiddleware(
 {
     public async Task InvokeAsync(HttpContext context)
     {
-        var decision = RateLimitPolicy.Resolve(context, options);
+        var route = RateLimitPolicy.ClassifyAuthRoute(context.Request.Path.Value);
 
-        var allowed = options.Backend == RateLimitBackend.Redis
-            ? await AllowedViaRedisAsync(decision, context.RequestAborted)
-            : await AllowedInProcessAsync(decision.Key);
-
-        if (!allowed)
+        // The client's window first (tenant + storefront + IP) — a flood is turned away before its body is read.
+        var client = RateLimitPolicy.Resolve(context, options)[0];
+        if (!await AdmitAsync(client, context))
         {
-            RedisMetrics.RecordRateLimitDecision("reject", decision.Kind);
-            logger.LogInformation("Rate limit rejected: partition={Kind} key={Key}", decision.Kind, decision.Key);
-            context.Response.StatusCode = StatusCodes.Status429TooManyRequests;
             return;
         }
 
-        RedisMetrics.RecordRateLimitDecision("allow", decision.Kind);
+        if (route != AuthRoute.None)
+        {
+            // Then, on an auth route naming an account, that account's window (ADR-0081), whatever the address.
+            var accountKey = await AccountIdentifier.ResolveAsync(context, route);
+            logger.LogDebug("Auth rate limit: route={Route} client={ClientIp} source={Source} account-keyed={AccountKeyed}",
+                route, context.Connection.RemoteIpAddress, context.Items[ClientIpMiddleware.SourceItem], accountKey is not null);
+
+            var decisions = RateLimitPolicy.Resolve(context, options, accountKey);
+            if (decisions.Count > 1 && !await AdmitAsync(decisions[1], context))
+            {
+                return;
+            }
+        }
+
+        RedisMetrics.RecordRateLimitDecision("allow", client.Kind);
         await next(context);
+    }
+
+    /// <summary>One window; on rejection answers 429 and records it. Each admitted call consumes a permit.</summary>
+    private async Task<bool> AdmitAsync(RateLimitPolicy.Decision decision, HttpContext context)
+    {
+        var allowed = options.Backend == RateLimitBackend.Redis
+            ? await AllowedViaRedisAsync(decision, context.RequestAborted)
+            : await AllowedInProcessAsync(decision.Key);
+        if (allowed)
+        {
+            return true;
+        }
+
+        RedisMetrics.RecordRateLimitDecision("reject", decision.Kind);
+        logger.LogInformation("Rate limit rejected: partition={Kind} key={Key}", decision.Kind, decision.Key);
+        context.Response.StatusCode = StatusCodes.Status429TooManyRequests;
+        return false;
     }
 
     private async Task<bool> AllowedViaRedisAsync(RateLimitPolicy.Decision d, CancellationToken ct)

@@ -217,6 +217,7 @@ compose-smoke failure was a NuGet **cache-mount race**, not a code bug. Match th
 │   ├── lib/release.sh             # release identity (ADR-0064): release_revision (HEAD SHA + -dirty) / release_version — what builds + images are stamped with
 │   ├── lib/glitchtip.sh           # the dev GlitchTip error inbox (ADR-0067): glitchtip_dsn backend|storefront (SENTRY_DSN for bare-run), glitchtip_api
 │   ├── lib/hosts.sh · procs.sh · preflight.sh · volumes.sh  # host-check targets · process hygiene (run-all/dev-up/dev-down) · Docker-VM memory preflight · dev/containerized volume keep-set + cleanup
+│   ├── lib/client-ip.sh           # the storefront's client-IP signing key (ADR-0081): the committed dev key for dev-up / e2e-verify / launch.sh dev
 │   └── screenshots/               # screenshot-history CLI + index builder (shots.cjs, lib.cjs)
 ├── test-artifacts/screenshots/    # GITIGNORED screenshot history: runs/<runId>/…, INDEX.md, index.json
 ├── .github/workflows/ci.yml      # jobs: changes, build-test (build/format/unit), integration, browser-e2e (Playwright), docker matrix, compose-smoke, kind-deploy (+ kubeconform of the Helm chart dev/prod values)
@@ -225,8 +226,8 @@ compose-smoke failure was a NuGet **cache-mount race**, not a code bug. Match th
 │   ├── BuildingBlocks/
 │   │   ├── Contracts/             # message contracts ONLY (versioned additively)
 │   │   ├── Infrastructure/        # AddServiceBus (outbox/inbox), AddServiceTelemetry, ProblemDetails, health
-│   │   └── Observability/         # LIGHT OTel block (no MassTransit/EF): ReleaseIdentity, AddTelemetryCore, ErrorTracking (GlitchTip, ADR-0067), Profiling (Pyroscope span profiles, ADR-0068), Blazor telemetry (Admin/SupplierPortal)
-│   ├── Gateway/                   # YARP (port 8080); Dockerfile per runnable project
+│   │   └── Observability/         # LIGHT OTel block (no MassTransit/EF): ReleaseIdentity, AddTelemetryCore, ErrorTracking (GlitchTip, ADR-0067), Profiling (Pyroscope span profiles, ADR-0068), Blazor telemetry (Admin/SupplierPortal), ClientIp/ (signed client IP + trusted X-Forwarded-For, ADR-0081)
+│   ├── Gateway/                   # YARP (port 8080); Dockerfile per runnable project; RateLimiting/ (client IP + per-account windows, ADR-0081); tests/ = 3commerce.Gateway.Tests
 │   ├── Services/
 │   │   ├── Identity/  ├── Catalog/  ├── Ordering/  ├── Payments/  ├── Fulfillment/  ├── Support/  ├── Entity/
 │   │   ├── Marketing/  ├── Pricing/  ├── Audit/  ├── Workflow/  ├── Entitlement/  └── Usage/

@@ -1,5 +1,5 @@
 import { cookies } from "next/headers";
-import { GATEWAY_URL } from "@/lib/gateway";
+import { clientIpHeaders, GATEWAY_URL } from "@/lib/gateway";
 
 // Same-origin proxy so the browser can download a support attachment: it forwards the shopper's
 // session cookie to the gateway (which the browser can't reach directly with auth) and streams the
@@ -9,7 +9,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   const store = await cookies();
   const session = store.get("3c_session");
   const res = await fetch(`${GATEWAY_URL}/api/support/attachments/${id}`, {
-    headers: session ? { cookie: `3c_session=${session.value}` } : {},
+    headers: { ...(session ? { cookie: `3c_session=${session.value}` } : {}), ...(await clientIpHeaders()) },
     cache: "no-store",
   });
   if (!res.ok || !res.body) {

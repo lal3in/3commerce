@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { GATEWAY_URL } from "@/lib/gateway";
+import { clientIpHeaders, GATEWAY_URL } from "@/lib/gateway";
 import { resolveStorefront } from "@/lib/storefront-context";
 
 // Thin proxy for the consent-gated batcher (lib/analytics.ts, def_4): keeps the gateway URL
@@ -9,7 +9,7 @@ export async function POST(req: Request) {
   try {
     const body = await req.text();
     const storefront = await resolveStorefront();
-    const headers: Record<string, string> = { "content-type": "application/json" };
+    const headers: Record<string, string> = { "content-type": "application/json", ...(await clientIpHeaders()) };
     if (storefront) {
       headers["X-3C-Tenant-Id"] = storefront.tenantId;
     }

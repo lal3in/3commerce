@@ -13,6 +13,7 @@ Development if they are still configured with the committed dev ES256 key**
 | Internal-claims **private** key (ES256) | `InternalAuth:PrivateKey` | Gateway only | `src/Gateway/appsettings.json` |
 | Internal-claims **public** key (ES256) | `InternalAuth:PublicKey` | every service | `src/Services/*/appsettings.json` |
 | Seed-admin password | `Identity:SeedAdmin:Password` | Identity (dev seeder) | `src/Services/Identity/Api/appsettings.json` |
+| Client-IP signing key (HMAC, ADR-0081) | `ClientIp:SigningKey` (.NET) / `CLIENT_IP_SIGNING_KEY` (storefront) | Gateway (verifies) + Storefront, Admin, Supplier Portal (sign) — one shared value | code default `TrustedClientIp.DevSigningKey` in Development only (also `scripts/lib/client-ip.sh`, Helm `clientIp.devSigningKey`); **ignored outside Development** |
 | Postgres / RabbitMQ credentials | `ConnectionStrings:*` | each service | `appsettings.json` |
 | Stripe API key | `Stripe:SecretKey` | Payments | _empty_ (keyless dev runs LocalMock) |
 | Stripe webhook signing secret (config fallback) | `Stripe:WebhookSecret` | Payments | _unset_ |
@@ -45,9 +46,13 @@ ready-to-paste environment variables (it writes nothing). Then:
 
 1. Store the values in your secret manager (never commit them).
 2. Inject them as environment variables — ASP.NET maps `__` to config nesting, e.g.
-   `InternalAuth__PrivateKey`, `InternalAuth__PublicKey`, `Identity__SeedAdmin__Password`.
+   `InternalAuth__PrivateKey`, `InternalAuth__PublicKey`, `Identity__SeedAdmin__Password`,
+   `ClientIp__SigningKey` (+ the same value as the storefront's `CLIENT_IP_SIGNING_KEY`).
    Env vars override `appsettings.json`, so the committed dev values are shadowed.
-3. Give the **private** key only to the Gateway; give the **public** key to every service.
+3. Give the **private** key only to the Gateway; give the **public** key to every service. Give the client-IP
+   signing key to the Gateway, Admin, Supplier Portal and storefront. A host without it doesn't fail: the gateway then
+   keys every storefront shopper on the storefront server's address (one shared auth window) and logs
+   `Signed client IPs are not trusted` at startup — fix it, don't ignore it (ADR-0081).
 4. Rotate the Postgres/RabbitMQ credentials in the connection strings too.
 5. Set `ASPNETCORE_ENVIRONMENT` to a non-Development value (`Production`, `Staging`, …).
 

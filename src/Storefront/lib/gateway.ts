@@ -1,4 +1,5 @@
-import { cookies } from "next/headers";
+import { cookies, headers as requestHeaders } from "next/headers";
+import { resolveClientIp, signedClientIpHeaders } from "@/lib/client-ip";
 import type { ThemeTokens } from "@/lib/theme";
 import type { BusinessIdentityDto } from "@/lib/business-identity";
 
@@ -42,10 +43,27 @@ export type Category = { id: string; slug: string; name: string };
 
 export type SearchResult = { hits: ProductHit[]; total: number };
 
-/** Server-side fetch through the gateway, forwarding the session cookie (components.md §2). */
+/**
+ * The shopper's address for the gateway's rate limiter, signed so a browser can't forge it (ADR-0081, lib/client-ip.ts).
+ * EVERY server-side gateway call spreads this into its headers — without it the call counts against the storefront
+ * server's own address, the one window all shoppers share. Empty outside a request or without CLIENT_IP_SIGNING_KEY.
+ */
+export async function clientIpHeaders(): Promise<Record<string, string>> {
+  let forwardedFor: string | null = null;
+  try {
+    forwardedFor = (await requestHeaders()).get("x-forwarded-for");
+  } catch {
+    return {}; // no request scope (build time)
+  }
+  const ip = resolveClientIp(forwardedFor, Number(process.env.TRUSTED_PROXY_HOPS ?? "0"));
+  return signedClientIpHeaders(ip, process.env.CLIENT_IP_SIGNING_KEY, Date.now() / 1000);
+}
+
+/** Server-side fetch through the gateway, forwarding the session cookie (components.md §2) and the shopper's IP. */
 async function gatewayFetch(path: string, init?: RequestInit): Promise<Response> {
   const cookieStore = await cookies();
   const headers = new Headers(init?.headers);
+  for (const [name, value] of Object.entries(await clientIpHeaders())) headers.set(name, value);
   const parts: string[] = [];
   const session = cookieStore.get("3c_session");
   const cart = cookieStore.get("3c_cart");

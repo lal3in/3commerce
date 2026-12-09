@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Localization;
 using Microsoft.Extensions.Options;
 using ThreeCommerce.BuildingBlocks.Observability.Blazor;
+using ThreeCommerce.BuildingBlocks.Observability.ClientIp;
 using ThreeCommerce.SupplierPortal.Components;
 using ThreeCommerce.SupplierPortal.Services;
 
@@ -41,7 +42,12 @@ builder.Services.AddHttpClient("gateway", c =>
 builder.Services.AddScoped<SupplierGatewayClient>();
 builder.Services.AddHttpContextAccessor();
 
+// The operator's real address on sign-in (ADR-0081): X-Forwarded-For only from ForwardedHeaders:* proxies, then the
+// gateway login/MFA calls carry it as a signed pair — otherwise everyone signing in shares this server's auth window.
+builder.AddClientIpSigning();
+
 var app = builder.Build();
+app.UseTrustedForwardedHeaders();
 
 if (!app.Environment.IsDevelopment())
 {

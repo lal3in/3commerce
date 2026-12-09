@@ -2,7 +2,7 @@
 
 import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
-import { GATEWAY_URL } from "./gateway";
+import { clientIpHeaders, GATEWAY_URL } from "./gateway";
 
 export type ReviewState = { error?: string; ok?: boolean };
 
@@ -20,6 +20,7 @@ export async function submitReview(_prev: ReviewState, formData: FormData): Prom
   const session = store.get("3c_session");
   const headers: Record<string, string> = { "content-type": "application/json" };
   if (session) headers["cookie"] = `3c_session=${session.value}`;
+  Object.assign(headers, await clientIpHeaders());
 
   const res = await fetch(`${GATEWAY_URL}/api/catalog/products/${productId}/reviews`, {
     method: "POST",
@@ -46,6 +47,7 @@ export async function submitReply(_prev: ReviewState, formData: FormData): Promi
   const session = store.get("3c_session");
   const headers: Record<string, string> = { "content-type": "application/json" };
   if (session) headers["cookie"] = `3c_session=${session.value}`;
+  Object.assign(headers, await clientIpHeaders());
 
   const res = await fetch(`${GATEWAY_URL}/api/catalog/products/${productId}/reviews`, {
     method: "POST",

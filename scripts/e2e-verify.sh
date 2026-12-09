@@ -484,6 +484,15 @@
 #       warehouse (else the default origin) with the catalogue shipping unit, deterministically; the cart signature counts
 #       product/variant/quantity only (order, split lines and prices don't); a quote for other contents or with no
 #       signature is refused (30)
+#   A3zz8 Unit · rate limits key on the real client (ADR-0081, audit B1 F-H/F-F; src/Gateway/tests: ClientIpSignatureTests +
+#       RateLimitPolicyTests + GatewayAuthRateLimitTests + TrustedForwardedHeadersTests): the signed client-IP pair
+#       verifies only fresh, for its own address and under the gateway's key (the storefront's test vector), is always
+#       stripped, and the dev key is ignored outside Development (scripts/lib/client-ip.sh holds the same one); X-Forwarded-For
+#       counts only from configured proxies (none configured = middleware off — ASP.NET would trust every peer); login,
+#       register, convert-guest, verify-email, password-reset/*, mfa/challenge, mfa/step-up share the tight window (case /
+#       doubled slashes can't dodge it); a per-account window on the normalised email (last case-insensitive key) or the
+#       MFA session; IPv6 by /64; through the whole pipeline: 31 bad logins from shopper A don't block shopper B, a
+#       browser's own X-Forwarded-For or a forged signature doesn't buy a new window, one account from 11 addresses is refused
 #   A4  Integration · spine: outbox atomicity, durable redelivery, inbox idempotency
 #       (every fixture's teardown also fails the run if a test left a service host running —
 #       TestHostTracker; the check below treats an xUnit 'Cleanup Failure' as a failure)
@@ -929,6 +938,9 @@
 #       + error inbox conversion (ADR-0067): a DSN parses to its store endpoint; Faro exceptions become events with
 #       release, environment, trace id, support_ref, Sentry-ordered frames and no session/user/UA/email/query; no
 #       exceptions = nothing, a flood is capped; an SSR error becomes a node event with digest, route and trace id
+#   A7e Client-IP forwarding unit spec (e2e/client-ip-forwarding.spec.ts "pure", no stack; ADR-0081): the TS signer
+#       matches the .NET test vector, X-Forwarded-For resolves to the entry TRUSTED_PROXY_HOPS from the right, entries are
+#       normalised (port, brackets, ::ffff:), no key or no address = no headers
 #   A8  No vulnerable NuGet packages
 #   A8b No high/critical vulnerabilities in the storefront production deps (pnpm audit --prod --audit-level high, ADR-0070)
 #
@@ -1048,6 +1060,8 @@
 #       Loki/Tempo/Mimir ready, every provisioned dashboard's panels return data after a real checkout (RED, SLOs —
 #       ADR-0069 — logs, traces), and the Deploys annotation (a new service.version, ADR-0069) is on all five Mimir
 #       dashboards, identical, enabled, and marks the running .NET services with their service.version;
+#       client-IP forwarding live (ADR-0081, e2e/client-ip-forwarding.spec.ts; skips without .run/gateway.log): a
+#       login through the storefront's server action reaches the gateway keyed on the browser's address, source=signed;
 #   L20b Telemetry reaches the LGTM stack (observability audit P0-3/P1-1/P1-4): after the live journeys, Loki holds
 #       gateway logs (OTLP logs pipeline, service_name=gateway) and Tempo holds Npgsql DB spans
 #       (span.db.system.name=postgresql) and Admin traces (resource.service.name=admin, from L20's admin flows);
@@ -1095,6 +1109,7 @@ source "$ROOT/scripts/lib/release.sh"   # release_revision (ADR-0064): what an o
 source "$ROOT/scripts/lib/procs.sh"
 source "$ROOT/scripts/lib/preflight.sh"  # require_storefront_deps: A7 self-heals a missing/npm-installed node_modules (ADR-0070)
 source "$ROOT/scripts/lib/glitchtip.sh"  # the dev error inbox (ADR-0067): SENTRY_DSN for the frontends, L20c queries
+source "$ROOT/scripts/lib/client-ip.sh"  # the storefront's client-IP signing key (ADR-0081)
 
 PASS=0 FAIL=0
 declare -a FAILED=()
@@ -1422,6 +1437,11 @@ run_automated() {
       --filter 'Category!=Integration&(FullyQualifiedName~ParcelPackingTests|FullyQualifiedName~ParcelResolverTests|FullyQualifiedName~ShipmentPlanTests|FullyQualifiedName~ShippingChargeTests)' 2>&1 \
       | grep -q 'Failed: *0'; then pass "A3zz7 shipping quotes from server-built parcels"; else fail "A3zz7 shipping quotes from server-built parcels"; fi
 
+  stage "A3zz8 Rate limits key on the real client (ADR-0081) — signed client IP, trusted proxies only, per-account window"
+  if dotnet test "$ROOT/3commerce.sln" --no-build \
+      --filter 'Category!=Integration&(FullyQualifiedName~ClientIpSignatureTests|FullyQualifiedName~RateLimitPolicyTests|FullyQualifiedName~GatewayAuthRateLimitTests|FullyQualifiedName~TrustedForwardedHeadersTests)' 2>&1 \
+      | grep -q 'Failed: *0'; then pass "A3zz8 rate limits key on the real client"; else fail "A3zz8 rate limits key on the real client"; fi
+
   stage "A4–A6  Integration tests (Testcontainers — Docker required)"
   local out; out="$(dotnet test "$ROOT/tests/3commerce.IntegrationTests" --no-build --filter 'Category=Integration' 2>&1)"
   # The whole run is kept: a one-off failure must be diagnosable after the fact, not only by a rerun that passes.
@@ -1465,6 +1485,9 @@ run_automated() {
     # Telemetry scrubber + helpers (pure; no stack, no browser launched).
     ( cd "$ROOT/src/Storefront" && pnpm exec playwright test e2e/telemetry-scrub.spec.ts --project=storefront --reporter=line >/tmp/3c-telemetry-unit.log 2>&1 ) \
       && pass "A7d telemetry scrubber unit spec" || { fail "A7d telemetry scrubber unit spec"; tail -20 /tmp/3c-telemetry-unit.log; }
+    # Client-IP signer + X-Forwarded-For resolution (pure half of the spec; the live half runs in L20).
+    ( cd "$ROOT/src/Storefront" && pnpm exec playwright test e2e/client-ip-forwarding.spec.ts --project=storefront --grep "pure" --reporter=line >/tmp/3c-client-ip-unit.log 2>&1 ) \
+      && pass "A7e client-IP forwarding unit spec" || { fail "A7e client-IP forwarding unit spec"; tail -20 /tmp/3c-client-ip-unit.log; }
   else
     fail "A7 storefront deps could not be installed (run: cd src/Storefront && pnpm install --frozen-lockfile)"
   fi
@@ -1645,6 +1668,7 @@ run_live() {
          OTEL_EXPORTER_OTLP_ENDPOINT="${STOREFRONT_OTLP_ENDPOINT-http://localhost:4318}" \
          FARO_RECEIVER_URL="${FARO_RECEIVER_URL-http://localhost:8027/}" \
          SENTRY_DSN="${STOREFRONT_SENTRY_DSN-$(glitchtip_dsn storefront)}" \
+         CLIENT_IP_SIGNING_KEY="$(client_ip_signing_key)" \
          pnpm start:standalone >"$ROOT/.run/storefront.log" 2>&1 & )
   # Run the managed DLLs directly (no apphost — the solution build doesn't always emit one in CI).
   local admin_dll="$ROOT/src/Admin/bin/Debug/net10.0/3commerce.Admin.dll"

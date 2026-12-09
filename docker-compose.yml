@@ -175,6 +175,11 @@ services:
       NODE_ENV: production
       GATEWAY_URL: http://gateway:8080
       PORT: "3000"
+      # Signs each shopper's address for the gateway's rate limiter (ADR-0081); launch.sh exports it (dev key in dev, a
+      # fresh one in prod). Empty = unsigned: every shopper then shares this container's auth window.
+      CLIENT_IP_SIGNING_KEY: ${CLIENT_IP_SIGNING_KEY:-}
+      # Reverse proxies in front of this container that append X-Forwarded-For (0 = exposed directly).
+      TRUSTED_PROXY_HOPS: ${STOREFRONT_TRUSTED_PROXY_HOPS:-0}
       # Browser RUM relay target (ADR-0066; receiver ADR-0065): the collector's internal faro receiver. Fails soft when absent.
       FARO_RECEIVER_URL: http://otel-collector:8027/
     ports:

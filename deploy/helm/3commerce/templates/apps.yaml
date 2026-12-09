@@ -69,6 +69,8 @@ spec:
             {{- include "3commerce.otelResourceEnv" . | nindent 12 }}
             {{- include "3commerce.errorTrackingEnv" (dict "root" . "key" "backend") | nindent 12 }}
             {{- include "3commerce.profilingEnv" . | nindent 12 }}
+            {{- /* ADR-0081: sign-in calls carry the operator's address, signed. */}}
+            {{- include "3commerce.clientIpKeyEnv" (dict "root" . "name" "ClientIp__SigningKey") | nindent 12 }}
           readinessProbe:
             httpGet:
               path: /health
@@ -124,6 +126,8 @@ spec:
             {{- include "3commerce.otelResourceEnv" . | nindent 12 }}
             {{- include "3commerce.errorTrackingEnv" (dict "root" . "key" "backend") | nindent 12 }}
             {{- include "3commerce.profilingEnv" . | nindent 12 }}
+            {{- /* ADR-0081: sign-in calls carry the operator's address, signed. */}}
+            {{- include "3commerce.clientIpKeyEnv" (dict "root" . "name" "ClientIp__SigningKey") | nindent 12 }}
           readinessProbe:
             httpGet:
               path: /health
@@ -191,6 +195,11 @@ spec:
             {{- end }}
             {{- /* ADR-0067: browser (via /rum) + SSR errors to the GlitchTip inbox, server-side. */}}
             {{- include "3commerce.errorTrackingEnv" (dict "root" . "key" "storefront") | nindent 12 }}
+            {{- /* ADR-0081: server actions forward the shopper's address to the gateway, signed; TRUSTED_PROXY_HOPS = the
+                   proxies in front of this pod that append X-Forwarded-For (the ingress, when one routes here). */}}
+            {{- include "3commerce.clientIpKeyEnv" (dict "root" . "name" "CLIENT_IP_SIGNING_KEY") | nindent 12 }}
+            - name: TRUSTED_PROXY_HOPS
+              value: {{ .Values.clientIp.storefrontTrustedProxyHops | quote }}
           readinessProbe:
             httpGet:
               path: /

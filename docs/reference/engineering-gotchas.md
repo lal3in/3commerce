@@ -331,11 +331,18 @@ you are touching before you push.
   raising the poll timeout does not help. Wrap the POST in
   `expect.poll(async () => (await request.post(…)).status(), { timeout }).toBe(202)` (stops on the
   first 202, so no duplicates), then poll the read model. Signature: passes alone, fails in the full suite.
-- **Auth-heavy specs can hit the gateway's auth rate limit.** Production caps login/register/reset at
-  30/min per `{tenant}:{storefront}:{IP}` (ADR-0044); the whole suite runs from one IP. `run-all.sh`
-  raises `RateLimiting__AuthPermitLimit` for the bare-run dev/E2E gateway only. A 429, or a
-  `beforeAll` user-create returning `undefined`, after adding specs means this budget — raise the
-  dev/E2E lever, never weaken assertions or the production default.
+- **Auth-heavy specs can hit the gateway's auth rate limit.** Production caps the identity mutations (login,
+  register, convert-guest, verify-email, password-reset, MFA challenge/step-up) at 30/min per
+  `{tenant}:{storefront}:{client IP}` AND 10/min per account (hashed email / MFA session) (ADR-0044, ADR-0081); the
+  whole suite runs from one IP and signs the same seeded accounts in again and again. `run-all.sh` raises
+  `RateLimiting__AuthPermitLimit` and `RateLimiting__AccountPermitLimit` for the bare-run dev/E2E gateway only. A 429,
+  or a `beforeAll` user-create returning `undefined`, after adding specs means this budget — raise the dev/E2E lever,
+  never weaken assertions or the production default.
+- **ASP.NET's ForwardedHeadersMiddleware trusts EVERY peer when `KnownProxies` and `KnownNetworks` are both empty.**
+  Clearing the loopback defaults to "trust nothing" does the opposite: any client's `X-Forwarded-For` is applied.
+  `UseTrustedForwardedHeaders` (BuildingBlocks.Observability/ClientIp) therefore adds the middleware only when a proxy
+  or network is configured (ADR-0081, pinned by `GatewayAuthRateLimitTests`). Likewise Next.js keeps a client-sent
+  `X-Forwarded-For` and only fills in the socket address when there is none — count trusted hops from the right.
 - **Never turn a broken precondition helper into a skip.** `driveCheckout()` once returned `false` on
   ANY error, so the three "after a real checkout" portal cases skipped on every local run while the
   real cause (global `products[0]` was an unapproved approval-gate fixture → checkout 400) stayed
