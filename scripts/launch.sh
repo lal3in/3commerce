@@ -61,6 +61,7 @@ if [ "$ENV" = prod ]; then
   export INTERNAL_AUTH_PUBLIC_KEY="$PUB"
   export INTERNAL_AUTH_ADMIN_PASSWORD="$(openssl rand -base64 24 | tr '+/' '-_' | tr -d '=')"
   export CLIENT_IP_SIGNING_KEY="$(openssl rand -base64 32 | tr '+/' '-_' | tr -d '=')"
+  export STOREFRONT_ACCESS_SIGNING_KEY="$(openssl rand -base64 32 | tr '+/' '-_' | tr -d '=')" # ADR-0083 (Catalog + Ordering)
   printf 'ASPNETCORE_ENVIRONMENT=Production\nOTEL_RESOURCE_ATTRIBUTES=deployment.environment.name=prod\n' > deploy/.env.prod
   COMPOSE+=(-f docker-compose.prod.yml)
 fi

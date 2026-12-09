@@ -81,8 +81,13 @@ public class CheckoutGateTests
     private static StorefrontTaxCopy Visible(StorefrontVisibility visibility, bool preview = false, bool live = true) =>
         new()
         {
-            StorefrontId = Guid.CreateVersion7(), TenantId = Tenant, Currency = "EUR", IsLive = live,
-            Visibility = visibility, IsPreview = preview, AccessVersion = visibility == StorefrontVisibility.Password ? "abc" : "",
+            StorefrontId = Guid.CreateVersion7(),
+            TenantId = Tenant,
+            Currency = "EUR",
+            IsLive = live,
+            Visibility = visibility,
+            IsPreview = preview,
+            AccessVersion = visibility == StorefrontVisibility.Password ? "abc" : "",
         };
 
     [Fact]

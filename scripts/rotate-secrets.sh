@@ -27,6 +27,9 @@ ADMIN_PASSWORD="$(openssl rand -base64 24 | tr '+/' '-_' | tr -d '=')"
 # The client-IP signing key (ADR-0081): storefront / Admin / Supplier Portal sign the client's address for the gateway.
 CLIENT_IP_KEY="$(openssl rand -base64 32 | tr '+/' '-_' | tr -d '=')"
 
+# The storefront access-token key (ADR-0083): Catalog mints and verifies, Ordering verifies.
+SF_ACCESS_KEY="$(openssl rand -base64 32 | tr '+/' '-_' | tr -d '=')"
+
 # Collapse PEMs to single-line \n form for env vars / JSON.
 to_oneline() { awk 'BEGIN{ORS="\\n"} {print}' <<<"$1" | sed 's/\\n$//'; }
 
@@ -51,6 +54,10 @@ Identity__SeedAdmin__Password="${ADMIN_PASSWORD}"
 # (ADR-0081). Without it every shopper shares the storefront server's auth rate-limit window.
 ClientIp__SigningKey="${CLIENT_IP_KEY}"
 CLIENT_IP_SIGNING_KEY="${CLIENT_IP_KEY}"
+
+# Catalog AND Ordering — one shared key (ADR-0083). Without it password-protected and preview-only storefronts stay
+# closed; rotating it signs every shopper out of every password store and voids open preview links.
+StorefrontAccess__SigningKey="${SF_ACCESS_KEY}"
 
 # Reminder: also rotate the Postgres / RabbitMQ credentials in your ConnectionStrings.
 EOF

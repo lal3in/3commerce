@@ -1,7 +1,7 @@
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.FileProviders;
+using Microsoft.Extensions.Hosting;
 using ThreeCommerce.BuildingBlocks.Infrastructure.StorefrontAccess;
 using ThreeCommerce.Catalog.Api.Endpoints;
 using ThreeCommerce.Catalog.Domain;

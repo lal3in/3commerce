@@ -370,6 +370,16 @@ you are touching before you push.
   seed host goes in `lib/image-hosts.ts`, which the fixture reads. Also give every `networkidle` wait a timeout.
   Routing turns off Chromium's HTTP cache for the context, which is harmless against localhost.
 
+- **A storefront in Preview is invisible to shoppers (ADR-0083) — E2E and seeds must use an ACTIVE store.** The path-slug
+  demo stores used to stay in Preview ("activate needs a canonical domain") and every flow shopped them; since B4 a
+  Preview store is 404 without an operator's preview link. `dev-dummy-data.sh` now gives each demo store its own demo
+  host (`<slug>.demo.3commerce.localhost`) and activates it once its payment readiness has reached Catalog (retried). A
+  spec that needs its own shoppable store takes it live the same way (domain → preview → payment account → poll
+  activate; see `e2e/storefront-visibility.spec.ts`). In integration tests: a hand-published `StorefrontConfigChanged`
+  must carry `Visibility: 4` — a message without it projects a PRIVATE store (fail closed) — and an override of a store
+  Catalog also knows must carry an `AsOf` ahead of Catalog's, because `republish-facts` now re-sends every storefront
+  config and would close it again.
+
 ## Money
 
 On any change to pricing, promotions, discounts, tax or subscriptions, ask: **what does this do to

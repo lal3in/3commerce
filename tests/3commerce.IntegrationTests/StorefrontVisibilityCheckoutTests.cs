@@ -108,8 +108,11 @@ public class StorefrontVisibilityCheckoutTests(Phase3Fixture fixture)
         admin.DefaultRequestHeaders.Add(InternalClaimsAuth.HeaderName, fixture.MintInternalClaims(Guid.CreateVersion7(), Roles.Admin));
         var created = await admin.PostAsJsonAsync("/admin/storefronts", new
         {
-            tenantId = Phase3Fixture.DefaultTenantId, name = $"Vis-{Guid.NewGuid():N}"[..20], visibility = 2,
-            accessPassword = "a-long-enough-password", currency = "QVF",
+            tenantId = Phase3Fixture.DefaultTenantId,
+            name = $"Vis-{Guid.NewGuid():N}"[..20],
+            visibility = 2,
+            accessPassword = "a-long-enough-password",
+            currency = "QVF",
         });
         Assert.True(created.IsSuccessStatusCode, await created.Content.ReadAsStringAsync());
         var store = (await created.Content.ReadFromJsonAsync<IdDto>())!.Id;

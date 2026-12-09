@@ -125,7 +125,10 @@ public class StorefrontVisibilityCatalogTests(Phase2Fixture fixture) : IAsyncLif
     {
         var create = await _admin.PostAsJsonAsync("/admin/storefronts", new
         {
-            tenantId = Tenant, name = $"Pw-{Guid.NewGuid():N}", visibility = 2, currency = "EUR",
+            tenantId = Tenant,
+            name = $"Pw-{Guid.NewGuid():N}",
+            visibility = 2,
+            currency = "EUR",
         });
         Assert.Equal(HttpStatusCode.BadRequest, create.StatusCode);
         Assert.Contains("AccessPassword", await create.Content.ReadAsStringAsync());
