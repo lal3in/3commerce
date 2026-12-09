@@ -484,20 +484,27 @@ public sealed class Storefront
         UpdatedAt = now;
     }
 
-    public void SetVisibility(StorefrontVisibility visibility, string? accessPasswordHash, DateTimeOffset now)
+    /// <summary>
+    /// Sets who may see the storefront (ADR-0083). <paramref name="newAccessPasswordHash"/> is the Argon2id hash of a NEW
+    /// access password (the API hashes the operator's plaintext — a client never supplies a hash); null keeps the current
+    /// password, so an edit of other settings never wipes it. A Password store needs a password; any other visibility
+    /// drops it, so switching back to Password later asks for one again.
+    /// </summary>
+    public void SetVisibility(StorefrontVisibility visibility, string? newAccessPasswordHash, DateTimeOffset now)
     {
         if (!Enum.IsDefined(visibility))
         {
-            throw new CatalogRuleException($"Unknown storefront visibility '{visibility}'.");
+            throw new CatalogRuleException($"Unknown storefront visibility '{visibility}'.", nameof(Visibility));
         }
 
-        if (visibility == StorefrontVisibility.Password && string.IsNullOrWhiteSpace(accessPasswordHash))
+        var hash = string.IsNullOrWhiteSpace(newAccessPasswordHash) ? AccessPasswordHash : newAccessPasswordHash;
+        if (visibility == StorefrontVisibility.Password && string.IsNullOrWhiteSpace(hash))
         {
-            throw new CatalogRuleException("Password storefronts require an access password hash.");
+            throw new CatalogRuleException("A password-protected storefront needs an access password.", "AccessPassword");
         }
 
         Visibility = visibility;
-        AccessPasswordHash = visibility == StorefrontVisibility.Password ? accessPasswordHash : null;
+        AccessPasswordHash = visibility == StorefrontVisibility.Password ? hash : null;
         UpdatedAt = now;
     }
 

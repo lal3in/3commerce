@@ -76,6 +76,22 @@
       "browse": "Durchsuchen Sie die in diesem Shop veröffentlichten Produkte."
     }
   },
+  "storefrontAccess": {
+    "title": "Dieser Shop ist passwortgeschützt",
+    "intro": "{name} ist nur mit Passwort zugänglich. Gib es ein, um fortzufahren.",
+    "label": "Shop-Passwort",
+    "submit": "Shop betreten",
+    "submitting": "Wird geprüft…",
+    "errors": {
+      "required": "Gib das Shop-Passwort ein.",
+      "wrong": "Das Passwort stimmt nicht. Versuche es erneut.",
+      "tooMany": "Zu viele Versuche. Warte eine Minute und versuche es dann erneut.",
+      "unavailable": "Der Shop kann gerade nicht entsperrt werden. Versuche es später erneut."
+    },
+    "tips": {
+      "password": "Das Passwort, das dir der Shopbetreiber gegeben hat."
+    }
+  },
   "search": {
     "allProducts": "Alle Produkte",
     "resultsFor": "Ergebnisse für „{query}“",

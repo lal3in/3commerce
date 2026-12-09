@@ -234,7 +234,7 @@ public class CheckoutOfferGateParityTests(Phase3Fixture fixture) : IAsyncLifetim
         var id = (await response.Content.ReadFromJsonAsync<StorefrontDto>())!.Id;
 
         await WaitAsync(async db => await db.StorefrontTaxCopies.AsNoTracking().AnyAsync(c => c.StorefrontId == id), $"Storefront {id} (draft)");
-        await fixture.PublishAsync(new StorefrontConfigChanged(id, TenantId, "Parity", currency, 0, IsLive: true, TaxInclusive: false, DiscountBps: 0));
+        await fixture.PublishAsync(new StorefrontConfigChanged(id, TenantId, "Parity", currency, 0, IsLive: true, TaxInclusive: false, DiscountBps: 0, Visibility: 4));
         await WaitAsync(async db => await db.StorefrontTaxCopies.AsNoTracking().AnyAsync(c => c.StorefrontId == id && c.IsLive), $"Storefront {id} (live)");
         return id;
     }

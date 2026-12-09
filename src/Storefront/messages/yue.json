@@ -76,6 +76,22 @@
       "browse": "瀏覽已經上架到呢間店嘅產品。"
     }
   },
+  "storefrontAccess": {
+    "title": "呢間舖頭有密碼保護",
+    "intro": "{name} 只開放俾有密碼嘅顧客。請輸入密碼繼續。",
+    "label": "舖頭密碼",
+    "submit": "入舖",
+    "submitting": "核對緊…",
+    "errors": {
+      "required": "請輸入舖頭密碼。",
+      "wrong": "密碼唔啱，請再試一次。",
+      "tooMany": "試咗太多次。請等一分鐘再試。",
+      "unavailable": "而家解鎖唔到呢間舖頭，請遲啲再試。"
+    },
+    "tips": {
+      "password": "舖頭老闆俾你嘅密碼。"
+    }
+  },
   "search": {
     "allProducts": "所有產品",
     "resultsFor": "「{query}」嘅搜尋結果",

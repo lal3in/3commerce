@@ -280,7 +280,10 @@ public class ProductSellabilityCheckoutTests(Phase3Fixture fixture) : IAsyncLife
         var id = (await response.Content.ReadFromJsonAsync<StorefrontDto>())!.Id;
 
         await WaitAsync(async db => await db.StorefrontTaxCopies.AsNoTracking().AnyAsync(c => c.StorefrontId == id), $"Storefront {id} (draft)");
-        await fixture.PublishAsync(new StorefrontConfigChanged(id, TenantId, "Sellability", currency, 0, IsLive: true, TaxInclusive: false, DiscountBps: 0));
+        // Stands in for an activated, public store. Dated ahead (ADR-0083 AsOf) so republish-facts, which re-sends the real
+        // Draft/Private Catalog row's config, is an older snapshot and can't close the store again.
+        await fixture.PublishAsync(new StorefrontConfigChanged(id, TenantId, "Sellability", currency, 0, IsLive: true, TaxInclusive: false, DiscountBps: 0,
+            Visibility: 4, AsOf: DateTimeOffset.UtcNow.AddYears(1)));
         await WaitAsync(async db => await db.StorefrontTaxCopies.AsNoTracking().AnyAsync(c => c.StorefrontId == id && c.IsLive), $"Storefront {id} (live)");
         return id;
     }

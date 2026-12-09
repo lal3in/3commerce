@@ -8,7 +8,9 @@ import { LanguageSwitcher } from "@/components/i18n/LanguageSwitcher";
 import { organizationJsonLd, siteUrl, webSiteJsonLd } from "@/lib/seo";
 import { ThemeStyle } from "@/components/theme/ThemeStyle";
 import { mergeTheme } from "@/lib/theme";
-import { resolveStorefront } from "@/lib/storefront-context";
+import { resolveStorefrontGate } from "@/lib/storefront-context";
+import type { StorefrontGate } from "@/lib/gateway";
+import { StorefrontPasswordGate } from "@/components/storefront/StorefrontPasswordGate";
 import { FaroInit } from "@/components/telemetry/FaroInit";
 import { resolveEnvironment } from "@/lib/telemetry/release";
 import { safeJsonLd } from "@/lib/json-ld";
@@ -25,11 +27,26 @@ function rumConfig(): { enabled: boolean; traceOrigins: string[] } {
   };
 }
 
-export const metadata: Metadata = {
-  metadataBase: new URL(siteUrl()),
-  title: { default: "3commerce", template: "%s · 3commerce" },
-  description: "A from-scratch e-commerce storefront.",
-};
+// A store that is not open to everyone — a password store (shown or unlocked) or one opened by a preview link — must never
+// be indexed (ADR-0083): only an Active, Public store is `indexable`. A gateway hiccup is treated as "not indexable".
+async function storefrontGate(): Promise<StorefrontGate | null> {
+  try {
+    return await resolveStorefrontGate();
+  } catch {
+    return null;
+  }
+}
+
+export async function generateMetadata(): Promise<Metadata> {
+  const gate = await storefrontGate();
+  const noindex = gate?.status === "password" || (gate?.status === "open" && !gate.config.indexable);
+  return {
+    metadataBase: new URL(siteUrl()),
+    title: { default: "3commerce", template: "%s · 3commerce" },
+    description: "A from-scratch e-commerce storefront.",
+    ...(noindex ? { robots: { index: false, follow: false } } : {}),
+  };
+}
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   // i18n_1: the request locale (session cookie → storefront defaultLanguage → Accept-Language → en,
@@ -41,13 +58,9 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   // Per-storefront theme overrides (mt5_6): fetch the active storefront's sanitized tokens server-side and
   // merge them over the default. mergeTheme re-sanitizes as defence-in-depth. A gateway hiccup must never
   // 500 a page over a *look* — fall back to the default theme, exactly like the locale resolution does.
-  let theme = mergeTheme(null);
-  try {
-    const storefront = await resolveStorefront();
-    theme = mergeTheme(storefront?.theme ?? null);
-  } catch {
-    /* storefront config unavailable — the default theme renders */
-  }
+  // ADR-0083: a password-protected store shows ONLY its password page — every route — until it is unlocked.
+  const gate = await storefrontGate();
+  const theme = mergeTheme(gate?.status === "open" ? (gate.config.theme ?? null) : null);
   return (
     <html lang={locale}>
       <head>
@@ -97,7 +110,9 @@ export default async function RootLayout({ children }: { children: React.ReactNo
               </nav>
             </div>
           </header>
-          <main className="flex-1 mx-auto w-full max-w-6xl px-4 py-8">{children}</main>
+          <main className="flex-1 mx-auto w-full max-w-6xl px-4 py-8">
+            {gate?.status === "password" ? <StorefrontPasswordGate storefrontId={gate.storefrontId} name={gate.name} /> : children}
+          </main>
           <footer className="border-t border-neutral-200 py-6 text-center text-sm text-neutral-500">
             {tf("tagline")}
           </footer>

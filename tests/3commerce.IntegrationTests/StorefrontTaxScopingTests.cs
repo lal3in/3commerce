@@ -180,7 +180,7 @@ public class StorefrontTaxScopingTests(Phase3Fixture fixture)
     {
         var storefrontId = Guid.CreateVersion7();
         await fixture.PublishAsync(new StorefrontConfigChanged(
-            storefrontId, tenantId ?? TenantId, name, currency, taxBps, IsLive: true, TaxInclusive: inclusive, DiscountBps: 0));
+            storefrontId, tenantId ?? TenantId, name, currency, taxBps, IsLive: true, TaxInclusive: inclusive, DiscountBps: 0, Visibility: 4));
         await WaitForCopyAsync(storefrontId, c => c.IsLive && c.TaxRateBasisPoints == taxBps && c.TaxInclusive == inclusive);
         return storefrontId;
     }
@@ -188,7 +188,7 @@ public class StorefrontTaxScopingTests(Phase3Fixture fixture)
     private async Task PauseAsync(Guid storefrontId, string currency, int taxBps)
     {
         await fixture.PublishAsync(new StorefrontConfigChanged(
-            storefrontId, TenantId, "Paused Store", currency, taxBps, IsLive: false, TaxInclusive: false, DiscountBps: 0));
+            storefrontId, TenantId, "Paused Store", currency, taxBps, IsLive: false, TaxInclusive: false, DiscountBps: 0, Visibility: 4));
         await WaitForCopyAsync(storefrontId, c => !c.IsLive);
     }
 

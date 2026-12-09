@@ -292,7 +292,7 @@ public class MoneyFlowTests(Phase3Fixture fixture)
         var storefrontId = Guid.CreateVersion7();
         var tenantId = new Guid("00000000-0000-0000-0000-000000000001");
         await fixture.PublishAsync(new StorefrontConfigChanged(
-            storefrontId, tenantId, "Tax Store", currency, 2_000, IsLive: true, TaxInclusive: false));
+            storefrontId, tenantId, "Tax Store", currency, 2_000, IsLive: true, TaxInclusive: false, Visibility: 4));
         await WaitForLiveTaxCopyAsync(currency, 2_000);
 
         var productId = await fixture.SeedProductAsync(10_000, currency);
@@ -346,7 +346,7 @@ public class MoneyFlowTests(Phase3Fixture fixture)
         var storefrontId = Guid.CreateVersion7();
         var tenantId = new Guid("00000000-0000-0000-0000-000000000001");
         await fixture.PublishAsync(new StorefrontConfigChanged(
-            storefrontId, tenantId, "Inclusive Store", currency, 2_000, IsLive: true, TaxInclusive: true));
+            storefrontId, tenantId, "Inclusive Store", currency, 2_000, IsLive: true, TaxInclusive: true, Visibility: 4));
         await WaitForLiveTaxCopyAsync(currency, 2_000);
 
         var productId = await fixture.SeedProductAsync(12_000, currency);
@@ -402,7 +402,7 @@ public class MoneyFlowTests(Phase3Fixture fixture)
         var storefrontId = Guid.CreateVersion7();
         var tenantId = new Guid("00000000-0000-0000-0000-000000000001");
         await fixture.PublishAsync(new StorefrontConfigChanged(
-            storefrontId, tenantId, "Discount Store", currency, 1_000, IsLive: true, TaxInclusive: false, DiscountBps: 1_000));
+            storefrontId, tenantId, "Discount Store", currency, 1_000, IsLive: true, TaxInclusive: false, DiscountBps: 1_000, Visibility: 4));
         await WaitForDiscountCopyAsync(storefrontId, 1_000);
 
         var productId = await fixture.SeedProductAsync(10_000, currency);
@@ -435,7 +435,7 @@ public class MoneyFlowTests(Phase3Fixture fixture)
         var storefrontId = Guid.CreateVersion7();
         var tenantId = new Guid("00000000-0000-0000-0000-000000000001");
         await fixture.PublishAsync(new StorefrontConfigChanged(
-            storefrontId, tenantId, "No Discount Store", currency, 0, IsLive: true, TaxInclusive: false, DiscountBps: 0));
+            storefrontId, tenantId, "No Discount Store", currency, 0, IsLive: true, TaxInclusive: false, DiscountBps: 0, Visibility: 4));
         await WaitForDiscountCopyAsync(storefrontId, 0);
 
         var productId = await fixture.SeedProductAsync(10_000, currency);
@@ -465,7 +465,7 @@ public class MoneyFlowTests(Phase3Fixture fixture)
         var storefrontId = Guid.CreateVersion7();
         var tenantId = new Guid("00000000-0000-0000-0000-000000000001");
         await fixture.PublishAsync(new StorefrontConfigChanged(
-            storefrontId, tenantId, "Offer Discount Store", currency, 0, IsLive: true, TaxInclusive: false, DiscountBps: 1_000));
+            storefrontId, tenantId, "Offer Discount Store", currency, 0, IsLive: true, TaxInclusive: false, DiscountBps: 1_000, Visibility: 4));
         await WaitForDiscountCopyAsync(storefrontId, 1_000);
 
         var productId = await fixture.SeedProductAsync(10_000, currency);
@@ -506,7 +506,7 @@ public class MoneyFlowTests(Phase3Fixture fixture)
         var storefrontId = Guid.CreateVersion7();
         var tenantId = new Guid("00000000-0000-0000-0000-000000000001");
         await fixture.PublishAsync(new StorefrontConfigChanged(
-            storefrontId, tenantId, "Free Ship Store", currency, 0, IsLive: true, TaxInclusive: false, DiscountBps: 0));
+            storefrontId, tenantId, "Free Ship Store", currency, 0, IsLive: true, TaxInclusive: false, DiscountBps: 0, Visibility: 4));
         await WaitForDiscountCopyAsync(storefrontId, 0);
 
         var promotionId = Guid.CreateVersion7();
@@ -547,7 +547,7 @@ public class MoneyFlowTests(Phase3Fixture fixture)
         var storefrontId = Guid.CreateVersion7();
         var tenantId = new Guid("00000000-0000-0000-0000-000000000001");
         await fixture.PublishAsync(new StorefrontConfigChanged(
-            storefrontId, tenantId, "Below Threshold Store", currency, 0, IsLive: true, TaxInclusive: false, DiscountBps: 0));
+            storefrontId, tenantId, "Below Threshold Store", currency, 0, IsLive: true, TaxInclusive: false, DiscountBps: 0, Visibility: 4));
         await WaitForDiscountCopyAsync(storefrontId, 0);
 
         var promotionId = Guid.CreateVersion7();
@@ -586,7 +586,7 @@ public class MoneyFlowTests(Phase3Fixture fixture)
         var storefrontId = Guid.CreateVersion7();
         var tenantId = new Guid("00000000-0000-0000-0000-000000000001");
         await fixture.PublishAsync(new StorefrontConfigChanged(
-            storefrontId, tenantId, "Product Scope Store", currency, 0, IsLive: true, TaxInclusive: false, DiscountBps: 0));
+            storefrontId, tenantId, "Product Scope Store", currency, 0, IsLive: true, TaxInclusive: false, DiscountBps: 0, Visibility: 4));
         await WaitForDiscountCopyAsync(storefrontId, 0);
 
         var productA = await fixture.SeedProductAsync(6_000, currency);
@@ -630,7 +630,7 @@ public class MoneyFlowTests(Phase3Fixture fixture)
         var storefrontId = Guid.CreateVersion7();
         var tenantId = new Guid("00000000-0000-0000-0000-000000000001");
         await fixture.PublishAsync(new StorefrontConfigChanged(
-            storefrontId, tenantId, "Offer Base Store", currency, 0, IsLive: true, TaxInclusive: false, DiscountBps: 0));
+            storefrontId, tenantId, "Offer Base Store", currency, 0, IsLive: true, TaxInclusive: false, DiscountBps: 0, Visibility: 4));
         await WaitForDiscountCopyAsync(storefrontId, 0);
 
         var productId = await fixture.SeedProductAsync(10_000, currency);
@@ -679,7 +679,7 @@ public class MoneyFlowTests(Phase3Fixture fixture)
         var storefrontId = Guid.CreateVersion7();
         var tenantId = new Guid("00000000-0000-0000-0000-000000000001");
         await fixture.PublishAsync(new StorefrontConfigChanged(
-            storefrontId, tenantId, "Stacking Store", currency, 0, IsLive: true, TaxInclusive: false, DiscountBps: 0));
+            storefrontId, tenantId, "Stacking Store", currency, 0, IsLive: true, TaxInclusive: false, DiscountBps: 0, Visibility: 4));
         await WaitForDiscountCopyAsync(storefrontId, 0);
 
         var exclusiveId = Guid.CreateVersion7();
@@ -725,7 +725,7 @@ public class MoneyFlowTests(Phase3Fixture fixture)
         var storefrontId = Guid.CreateVersion7();
         var tenantId = new Guid("00000000-0000-0000-0000-000000000001");
         await fixture.PublishAsync(new StorefrontConfigChanged(
-            storefrontId, tenantId, "Double Discount Store", currency, 1_000, IsLive: true, TaxInclusive: false, DiscountBps: 1_000));
+            storefrontId, tenantId, "Double Discount Store", currency, 1_000, IsLive: true, TaxInclusive: false, DiscountBps: 1_000, Visibility: 4));
         await WaitForDiscountCopyAsync(storefrontId, 1_000);
 
         var promotionId = Guid.CreateVersion7();

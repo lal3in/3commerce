@@ -76,6 +76,22 @@
       "browse": "Parcourez les produits publiés dans cette boutique."
     }
   },
+  "storefrontAccess": {
+    "title": "Cette boutique est protégée par un mot de passe",
+    "intro": "{name} n'est ouverte qu'aux personnes qui ont son mot de passe. Saisissez-le pour continuer.",
+    "label": "Mot de passe de la boutique",
+    "submit": "Entrer dans la boutique",
+    "submitting": "Vérification…",
+    "errors": {
+      "required": "Saisissez le mot de passe de la boutique.",
+      "wrong": "Ce mot de passe n'est pas le bon. Réessayez.",
+      "tooMany": "Trop de tentatives. Patientez une minute, puis réessayez.",
+      "unavailable": "La boutique ne peut pas être déverrouillée pour le moment. Réessayez plus tard."
+    },
+    "tips": {
+      "password": "Le mot de passe que vous a donné le propriétaire de la boutique."
+    }
+  },
   "search": {
     "allProducts": "Tous les produits",
     "resultsFor": "Résultats pour « {query} »",

@@ -807,7 +807,7 @@
   <data name="Ops.Field.Discount" xml:space="preserve"><value>Descuento %</value></data>
   <data name="Ops.Field.Discount.Tip" xml:space="preserve"><value>Descuento para toda la tienda en porcentaje (p. ej. 10 = 10 %). Se deduce solo del subtotal de los artículos al finalizar la compra — nunca del envío ni de los impuestos — y se aplica sobre cualquier oferta o precio de catálogo vigente. 0 = sin descuento.</value></data>
   <data name="Ops.Field.Visibility" xml:space="preserve"><value>Visibilidad</value></data>
-  <data name="Ops.Field.Visibility.Tip" xml:space="preserve"><value>Quién puede ver la tienda: Pública (en vivo) o Privada (borrador).</value></data>
+  <data name="Ops.Field.Visibility.Tip" xml:space="preserve"><value>Quién puede ver la tienda y comprar en ella. Pública: cualquiera. Contraseña: quien introduce la contraseña de acceso. Privada y Solo por invitación: nadie (404); ábrela con un enlace de vista previa. Una tienda en Vista previa solo se ve con un enlace de vista previa.</value></data>
   <data name="Ops.CreateStorefront" xml:space="preserve"><value>Crear tienda</value></data>
   <data name="Ops.CreateStorefront.Tip" xml:space="preserve"><value>Cree la tienda con los campos de la izquierda.</value></data>
   <data name="Ops.TaxRegime.None" xml:space="preserve"><value>Ninguno</value></data>
@@ -1878,4 +1878,12 @@
   <data name="Ops.SellerEstablishment.None" xml:space="preserve"><value>— sin vincular —</value></data>
   <data name="Ops.SellerEstablishment.Unknown" xml:space="preserve"><value>no es un establecimiento del vendedor</value></data>
   <data name="Ops.SellerEstablishment.Hint" xml:space="preserve"><value>Aún no hay establecimientos: designe el vendedor registrado y añada sus establecimientos en Entidades.</value></data>
+  <data name="Ops.Visibility.Hint" xml:space="preserve"><value>Visibilidad — Pública: cualquiera puede navegar y comprar. Contraseña: los clientes introducen primero la contraseña de acceso de la tienda (Catalog solo guarda un hash Argon2id; cambiarla cierra la sesión de todos en la tienda). Privada: oculta para todos (404). Solo por invitación: se comporta como Privada; aún no hay invitaciones. Una tienda en Vista previa está oculta para los clientes sea cual sea su visibilidad; usa Enlace de vista previa para abrirla. Solo una tienda Activa y Pública puede ser indexada por los buscadores.</value></data>
+  <data name="Ops.Field.AccessPassword" xml:space="preserve"><value>Contraseña de acceso</value></data>
+  <data name="Ops.Field.AccessPassword.Tip" xml:space="preserve"><value>La contraseña que los clientes introducen en la página de contraseña de la tienda (al menos 8 caracteres). Solo se guarda como hash Argon2id; una contraseña nueva cierra la sesión de todos los clientes en la tienda.</value></data>
+  <data name="Ops.Field.AccessPassword.Keep" xml:space="preserve"><value>Déjalo en blanco para conservar la contraseña actual</value></data>
+  <data name="Ops.PreviewLink" xml:space="preserve"><value>Enlace de vista previa</value></data>
+  <data name="Ops.PreviewLink.Tip" xml:space="preserve"><value>Crea un enlace (válido 24 horas) que abre esta tienda sea cual sea su visibilidad, para revisar una tienda en Vista previa o Privada antes de que la vean los clientes.</value></data>
+  <data name="Ops.PreviewLink.Ready" xml:space="preserve"><value>Enlace de vista previa, válido hasta {0}:</value></data>
+  <data name="Ops.Status.PreviewLink" xml:space="preserve"><value>Enlace de vista previa creado.</value></data>
 </root>

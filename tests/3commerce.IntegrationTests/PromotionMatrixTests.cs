@@ -536,7 +536,7 @@ public class PromotionMatrixTests(Phase3Fixture fixture)
     {
         var storefrontId = Guid.CreateVersion7();
         await fixture.PublishAsync(new StorefrontConfigChanged(
-            storefrontId, TenantId, name, currency, taxBps, IsLive: true, TaxInclusive: false, DiscountBps: discountBps));
+            storefrontId, TenantId, name, currency, taxBps, IsLive: true, TaxInclusive: false, DiscountBps: discountBps, Visibility: 4));
 
         await Eventually.UntilAsync(
             async () =>

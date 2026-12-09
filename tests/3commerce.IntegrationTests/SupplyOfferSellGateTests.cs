@@ -298,7 +298,7 @@ public class SupplyOfferSellGateTests(Phase3Fixture fixture)
     {
         var storefrontId = Guid.CreateVersion7();
         await fixture.PublishAsync(new StorefrontConfigChanged(
-            storefrontId, TenantId, $"Supply Store {currency}", currency, 0, IsLive: true, TaxInclusive: false));
+            storefrontId, TenantId, $"Supply Store {currency}", currency, 0, IsLive: true, TaxInclusive: false, Visibility: 4));
         await WaitAsync(async () =>
         {
             using var scope = fixture.Ordering.Services.CreateScope();

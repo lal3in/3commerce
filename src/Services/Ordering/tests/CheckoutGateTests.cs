@@ -47,23 +47,23 @@ public class CheckoutGateTests
 
     [Fact]
     public void A_live_storefront_of_the_tenant_is_admitted() =>
-        Assert.Equal(CheckoutBlock.None, CheckoutGate.StorefrontRefusal(Owned("EUR", live: true), Tenant));
+        Assert.Equal(CheckoutBlock.None, CheckoutGate.StorefrontRefusal(Owned("EUR", live: true), Tenant, previewProof: false, passwordProof: false));
 
     [Fact]
     public void An_unknown_storefront_is_refused_never_untaxed() =>
-        Assert.Equal(CheckoutBlock.UnknownStorefront, CheckoutGate.StorefrontRefusal(null, Tenant));
+        Assert.Equal(CheckoutBlock.UnknownStorefront, CheckoutGate.StorefrontRefusal(null, Tenant, previewProof: false, passwordProof: false));
 
     [Fact]
     public void Another_tenants_storefront_is_refused_like_an_unknown_one() =>
-        Assert.Equal(CheckoutBlock.UnknownStorefront, CheckoutGate.StorefrontRefusal(Owned("EUR", live: true), Guid.CreateVersion7()));
+        Assert.Equal(CheckoutBlock.UnknownStorefront, CheckoutGate.StorefrontRefusal(Owned("EUR", live: true), Guid.CreateVersion7(), previewProof: false, passwordProof: false));
 
     [Fact]
     public void A_storefront_with_no_currency_is_refused() =>
-        Assert.Equal(CheckoutBlock.UnknownStorefront, CheckoutGate.StorefrontRefusal(Owned(" ", live: true), Tenant));
+        Assert.Equal(CheckoutBlock.UnknownStorefront, CheckoutGate.StorefrontRefusal(Owned(" ", live: true), Tenant, previewProof: false, passwordProof: false));
 
     [Fact]
     public void A_storefront_that_is_not_live_is_not_open() =>
-        Assert.Equal(CheckoutBlock.StorefrontNotOpen, CheckoutGate.StorefrontRefusal(Owned("EUR", live: false), Tenant));
+        Assert.Equal(CheckoutBlock.StorefrontNotOpen, CheckoutGate.StorefrontRefusal(Owned("EUR", live: false), Tenant, previewProof: false, passwordProof: false));
 
     [Fact]
     public void Every_storefront_refusal_has_a_shopper_facing_sentence()
@@ -75,6 +75,57 @@ public class CheckoutGateTests
 
     private static StorefrontTaxCopy Owned(string currency, bool live) =>
         new() { StorefrontId = Guid.CreateVersion7(), TenantId = Tenant, Currency = currency, IsLive = live };
+
+    // ---- ADR-0083: storefront visibility (audit B4, security F-M, plan D5) ----
+
+    private static StorefrontTaxCopy Visible(StorefrontVisibility visibility, bool preview = false, bool live = true) =>
+        new()
+        {
+            StorefrontId = Guid.CreateVersion7(), TenantId = Tenant, Currency = "EUR", IsLive = live,
+            Visibility = visibility, IsPreview = preview, AccessVersion = visibility == StorefrontVisibility.Password ? "abc" : "",
+        };
+
+    [Fact]
+    public void A_public_active_store_needs_no_token() =>
+        Assert.Equal(CheckoutBlock.None, CheckoutGate.StorefrontRefusal(Visible(StorefrontVisibility.Public), Tenant, false, false));
+
+    [Theory]
+    [InlineData(StorefrontVisibility.Private)]
+    [InlineData(StorefrontVisibility.InviteOnly)]
+    public void A_private_or_invite_only_store_answers_like_an_unknown_one(StorefrontVisibility visibility)
+    {
+        Assert.Equal(CheckoutBlock.UnknownStorefront, CheckoutGate.StorefrontRefusal(Visible(visibility), Tenant, false, false));
+        // A password token is no key to a private store; only an operator's preview token is.
+        Assert.Equal(CheckoutBlock.UnknownStorefront, CheckoutGate.StorefrontRefusal(Visible(visibility), Tenant, false, true));
+        Assert.Equal(CheckoutBlock.None, CheckoutGate.StorefrontRefusal(Visible(visibility), Tenant, true, false));
+    }
+
+    [Fact]
+    public void A_password_store_needs_the_shoppers_access_token()
+    {
+        Assert.Equal(CheckoutBlock.StorefrontAccessRequired, CheckoutGate.StorefrontRefusal(Visible(StorefrontVisibility.Password), Tenant, false, false));
+        Assert.Equal(CheckoutBlock.None, CheckoutGate.StorefrontRefusal(Visible(StorefrontVisibility.Password), Tenant, false, true));
+        Assert.Equal(CheckoutBlock.None, CheckoutGate.StorefrontRefusal(Visible(StorefrontVisibility.Password), Tenant, true, false));
+        Assert.StartsWith("This storefront is password-protected", CheckoutGate.StorefrontRefusalMessage(CheckoutBlock.StorefrontAccessRequired));
+    }
+
+    [Fact]
+    public void A_preview_store_opens_only_to_a_preview_token_whatever_its_visibility()
+    {
+        Assert.Equal(CheckoutBlock.UnknownStorefront, CheckoutGate.StorefrontRefusal(Visible(StorefrontVisibility.Public, preview: true), Tenant, false, false));
+        Assert.Equal(CheckoutBlock.UnknownStorefront, CheckoutGate.StorefrontRefusal(Visible(StorefrontVisibility.Password, preview: true), Tenant, false, true));
+        Assert.Equal(CheckoutBlock.None, CheckoutGate.StorefrontRefusal(Visible(StorefrontVisibility.Public, preview: true), Tenant, true, false));
+    }
+
+    [Fact]
+    public void A_hidden_store_is_refused_before_its_live_state_is_revealed() =>
+        Assert.Equal(CheckoutBlock.UnknownStorefront,
+            CheckoutGate.StorefrontRefusal(Visible(StorefrontVisibility.Private, live: false), Tenant, false, false));
+
+    [Fact]
+    public void A_preview_token_does_not_open_another_tenants_store() =>
+        Assert.Equal(CheckoutBlock.UnknownStorefront,
+            CheckoutGate.StorefrontRefusal(Visible(StorefrontVisibility.Public), Guid.CreateVersion7(), true, true));
 
     [Fact]
     public void The_message_names_both_currencies_and_the_remedy() =>

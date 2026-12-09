@@ -8,8 +8,10 @@ using ThreeCommerce.BuildingBlocks.Contracts.Catalog;
 using ThreeCommerce.BuildingBlocks.Contracts.Supply;
 using ThreeCommerce.BuildingBlocks.Infrastructure.Audit;
 using ThreeCommerce.BuildingBlocks.Infrastructure.Auth;
+using ThreeCommerce.BuildingBlocks.Infrastructure.StorefrontAccess;
 using ThreeCommerce.Catalog.Domain;
 using ThreeCommerce.Catalog.Infrastructure;
+using ThreeCommerce.Catalog.Infrastructure.Security;
 
 namespace ThreeCommerce.Catalog.Api.Endpoints;
 
@@ -29,6 +31,8 @@ public static class StorefrontEndpoints
         group.MapPost("/{id:guid}/domains", AddDomain);
         group.MapGet("/{id:guid}/readiness", Readiness);
         group.MapPost("/{id:guid}/preview", Preview);
+        group.MapPost("/{id:guid}/preview-link", PreviewLink)
+            .WithSummary("Mint an expiring preview link that opens this Active or Preview storefront whatever its visibility (ADR-0083).");
         group.MapPost("/{id:guid}/activate", Activate);
         group.MapPost("/{id:guid}/pause", Pause);
         group.MapPost("/{id:guid}/archive", Archive);
@@ -48,8 +52,14 @@ public static class StorefrontEndpoints
 
         // Public (anon): the storefront app resolves its active storefront's currency/tax config
         // by canonical domain host (production) or by the PublicUrl path slug (local /{slug} demo).
+        // Only stores the caller may see answer (ADR-0083): Public + Active, or a valid access token.
         var publicGroup = app.MapGroup("/storefronts").WithTags("Storefronts");
-        publicGroup.MapGet("/public", GetPublicConfig);
+        publicGroup.MapGet("/public", GetPublicConfig)
+            .WithSummary("A storefront's shopper-facing config; 403 + {storefrontId, name} for a password-protected store without its access token, 404 for a hidden one.");
+        // Password gate (ADR-0083): the shopper's password for a Password store → an access token. Rate-limited by the
+        // gateway's auth window (ADR-0081).
+        publicGroup.MapPost("/{id:guid}/access", Unlock)
+            .WithSummary("Exchange a password-protected storefront's access password for an expiring access token.");
         // The languages a storefront's UI can be set to (i18n_0) — a static vocabulary, anon-readable
         // so the storefront app and the admin language pickers share one source of truth.
         publicGroup.MapGet("/languages", GetSupportedLanguages);
@@ -60,11 +70,14 @@ public static class StorefrontEndpoints
     private static Ok<List<SupportedLanguageResponse>> GetSupportedLanguages() =>
         TypedResults.Ok(SupportedLanguages.All.Select(l => new SupportedLanguageResponse(l.Code, l.Label)).ToList());
 
-    private static async Task<Results<Ok<PublicStorefrontResponse>, NotFound>> GetPublicConfig(
+    private static async Task<Results<Ok<PublicStorefrontResponse>, NotFound, ProblemHttpResult>> GetPublicConfig(
         string? host,
         string? slug,
         string? currency,
+        HttpRequest request,
         CatalogDbContext db,
+        StorefrontAccessSettings access,
+        TimeProvider clock,
         CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(host) && string.IsNullOrWhiteSpace(slug) && string.IsNullOrWhiteSpace(currency))
@@ -72,42 +85,171 @@ public static class StorefrontEndpoints
             return TypedResults.NotFound();
         }
 
-        // Only live-ish storefronts expose a public config; never Draft/Paused/Archived.
+        // Only live-ish storefronts can expose a public config; never Draft/Paused/Archived. Which of them THIS caller may
+        // see is StorefrontAccessPolicy's call (ADR-0083): Public + Active, or a valid password / preview token.
         var candidates = await db.Storefronts.AsNoTracking()
             .Include(s => s.Domains)
             .Where(s => s.State == StorefrontState.Active || s.State == StorefrontState.Preview)
             .ToListAsync(cancellationToken);
+        var grants = StorefrontAccessGate.Grants(request, access, clock);
 
-        Storefront? storefront = null;
+        // Host, then slug: a store the caller may not see counts as no match there (a hidden store answers exactly like
+        // an unknown one), but a PASSWORD store answers 403 with what its password page needs — its id and name.
+        var byKey = new List<Storefront?>();
         if (!string.IsNullOrWhiteSpace(host))
         {
             var h = host.Trim();
-            storefront = candidates.FirstOrDefault(s => s.Domains.Any(d => string.Equals(d.Host, h, StringComparison.OrdinalIgnoreCase)));
+            byKey.Add(candidates.FirstOrDefault(s => s.Domains.Any(d => string.Equals(d.Host, h, StringComparison.OrdinalIgnoreCase))));
         }
 
-        if (storefront is null && !string.IsNullOrWhiteSpace(slug))
+        if (!string.IsNullOrWhiteSpace(slug))
         {
-            var s = slug.Trim();
-            storefront = candidates.FirstOrDefault(x => string.Equals(PublicUrlSlug(x.PublicUrl), s, StringComparison.OrdinalIgnoreCase));
+            var sl = slug.Trim();
+            byKey.Add(candidates.FirstOrDefault(x => string.Equals(PublicUrlSlug(x.PublicUrl), sl, StringComparison.OrdinalIgnoreCase)));
         }
 
-        if (storefront is null && !string.IsNullOrWhiteSpace(currency))
+        foreach (var match in byKey.OfType<Storefront>())
+        {
+            switch (StorefrontAccessGate.Evaluate(match, grants))
+            {
+                case StorefrontAccess.Open:
+                    return TypedResults.Ok(ToPublicResponse(match));
+                case StorefrontAccess.PasswordRequired:
+                    return PasswordRequired(match);
+            }
+        }
+
+        // The currency fallback only ever lands on a store the caller may see.
+        if (!string.IsNullOrWhiteSpace(currency))
         {
             var c = currency.Trim();
-            storefront = candidates.FirstOrDefault(x => string.Equals(x.Currency, c, StringComparison.OrdinalIgnoreCase));
+            var byCurrency = candidates
+                .Where(x => string.Equals(x.Currency, c, StringComparison.OrdinalIgnoreCase))
+                .FirstOrDefault(x => StorefrontAccessGate.Evaluate(x, grants) == StorefrontAccess.Open);
+            if (byCurrency is not null)
+            {
+                return TypedResults.Ok(ToPublicResponse(byCurrency));
+            }
         }
 
-        return storefront is null
-            ? TypedResults.NotFound()
-            : TypedResults.Ok(new PublicStorefrontResponse(
-                storefront.Id, storefront.TenantId, storefront.Name, storefront.PublicUrl, storefront.Currency,
-                storefront.TaxRegime, storefront.TaxRateBasisPoints, storefront.DefaultLanguage,
-                // Theme rides on the (anon, uncached) public config so the storefront app can render per-store
-                // CSS vars server-side. Null when unthemed → the app falls back to the default look.
-                storefront.ThemeJson.Length > 0 ? ParseTheme(storefront.ThemeJson) : null,
-                storefront.ShipToCountries,
-                storefront.DiscountBasisPoints));
+        return TypedResults.NotFound();
     }
+
+    private static PublicStorefrontResponse ToPublicResponse(Storefront storefront) => new(
+        storefront.Id, storefront.TenantId, storefront.Name, storefront.PublicUrl, storefront.Currency,
+        storefront.TaxRegime, storefront.TaxRateBasisPoints, storefront.DefaultLanguage,
+        // Theme rides on the (anon, uncached) public config so the storefront app can render per-store
+        // CSS vars server-side. Null when unthemed → the app falls back to the default look.
+        storefront.ThemeJson.Length > 0 ? ParseTheme(storefront.ThemeJson) : null,
+        storefront.ShipToCountries,
+        storefront.DiscountBasisPoints,
+        // ADR-0083: only an Active, Public store may be indexed; a store opened by a token renders noindex.
+        StorefrontAccessPolicy.Indexable(storefront.State, storefront.Visibility));
+
+    // 403 problem+json for a password-protected store without its token: just what the password page needs.
+    private static ProblemHttpResult PasswordRequired(Storefront storefront) => TypedResults.Problem(
+        statusCode: StatusCodes.Status403Forbidden,
+        title: "This storefront is password-protected.",
+        detail: "Enter the storefront's access password to continue.",
+        extensions: new Dictionary<string, object?>
+        {
+            ["storefrontId"] = storefront.Id,
+            ["name"] = storefront.Name,
+            ["storefrontAccess"] = (int)StorefrontAccess.PasswordRequired,
+        });
+
+    /// <summary>
+    /// Password gate (ADR-0083): a password-protected Active store's access password → an access token the storefront
+    /// keeps in an HttpOnly cookie. 404 for any other store (never reveals a hidden one), 401 for a wrong password, 503
+    /// when this host has no token key. The gateway's auth window rate-limits this route per client (ADR-0081).
+    /// </summary>
+    private static async Task<Results<Ok<StorefrontAccessResponse>, NotFound, ProblemHttpResult>> Unlock(
+        Guid id,
+        StorefrontAccessRequest request,
+        CatalogDbContext db,
+        StorefrontAccessSettings access,
+        StorefrontPasswordHasher hasher,
+        TimeProvider clock,
+        ILoggerFactory loggers,
+        CancellationToken cancellationToken)
+    {
+        var storefront = await db.Storefronts.AsNoTracking().SingleOrDefaultAsync(s => s.Id == id, cancellationToken);
+        if (storefront is null || storefront.State != StorefrontState.Active
+            || storefront.Visibility != StorefrontVisibility.Password || string.IsNullOrEmpty(storefront.AccessPasswordHash))
+        {
+            return TypedResults.NotFound();
+        }
+
+        if (access.Key is null)
+        {
+            return TypedResults.Problem(statusCode: StatusCodes.Status503ServiceUnavailable,
+                title: "Storefront passwords are not available.",
+                detail: "This deployment has no StorefrontAccess:SigningKey, so no access token can be issued.");
+        }
+
+        if (!hasher.Verify(request.Password, storefront.AccessPasswordHash))
+        {
+            loggers.CreateLogger("ThreeCommerce.Catalog.Security").LogWarning(
+                "Security: wrong access password for storefront {StorefrontId}", storefront.Id);
+            return TypedResults.Problem(statusCode: StatusCodes.Status401Unauthorized,
+                title: "Wrong password.", detail: "That is not this storefront's access password.");
+        }
+
+        var expiresAt = clock.GetUtcNow().Add(access.PasswordTokenLifetime);
+        var token = StorefrontAccessToken.Mint(access.Key, storefront.Id, StorefrontAccessKind.Password, expiresAt,
+            StorefrontAccessToken.PasswordVersion(storefront.AccessPasswordHash));
+        return TypedResults.Ok(new StorefrontAccessResponse(storefront.Id, token, expiresAt));
+    }
+
+    /// <summary>
+    /// An operator's preview link (ADR-0083): a token that opens this Active or Preview store whatever its visibility, for
+    /// <see cref="StorefrontAccessSettings.PreviewTokenLifetime"/>. The path goes to the storefront app's
+    /// <c>/preview/storefront</c> route, which stores the token in a cookie and lands on the store.
+    /// </summary>
+    private static async Task<Results<Ok<StorefrontPreviewLinkResponse>, NotFound, ValidationProblem, ProblemHttpResult>> PreviewLink(
+        Guid id,
+        CatalogDbContext db,
+        StorefrontAccessSettings access,
+        IAuditRecorder audit,
+        ClaimsPrincipal user,
+        TimeProvider clock,
+        CancellationToken cancellationToken)
+    {
+        var storefront = await db.Storefronts.AsNoTracking().SingleOrDefaultAsync(s => s.Id == id, cancellationToken);
+        if (storefront is null)
+        {
+            return TypedResults.NotFound();
+        }
+
+        if (storefront.State is not (StorefrontState.Active or StorefrontState.Preview))
+        {
+            return TypedResults.ValidationProblem(new Dictionary<string, string[]>
+            {
+                ["state"] = [$"Only an Active or Preview storefront can be previewed (this one is {storefront.State})."],
+            });
+        }
+
+        if (access.Key is null)
+        {
+            return TypedResults.Problem(statusCode: StatusCodes.Status503ServiceUnavailable,
+                title: "Preview links are not available.",
+                detail: "This deployment has no StorefrontAccess:SigningKey, so no access token can be issued.");
+        }
+
+        var expiresAt = clock.GetUtcNow().Add(access.PreviewTokenLifetime);
+        var token = StorefrontAccessToken.Mint(access.Key, storefront.Id, StorefrontAccessKind.Preview, expiresAt);
+        var landing = PublicUrlPath(storefront.PublicUrl);
+        var path = $"/preview/storefront?token={Uri.EscapeDataString(token)}&to={Uri.EscapeDataString(landing)}";
+        // Issuing a credential is audited like a mutation (same unit of work as the local audit entry).
+        await audit.RecordAsync(user.Mutation(
+            storefront.TenantId, "Storefront", storefront.Id.ToString(), "catalog.storefront.preview_link", storefront.Name), cancellationToken);
+        await db.SaveChangesAsync(cancellationToken);
+        return TypedResults.Ok(new StorefrontPreviewLinkResponse(storefront.Id, token, expiresAt, path));
+    }
+
+    // The path part of a storefront's PublicUrl ("http://localhost:3000/au" → "/au"), "/" when it has none.
+    private static string PublicUrlPath(string publicUrl) =>
+        Uri.TryCreate(publicUrl, UriKind.Absolute, out var uri) && uri.AbsolutePath.Length > 1 ? uri.AbsolutePath : "/";
 
     // Turn a create/update request's theme dict into a JSON string for Storefront.SetTheme. Null (theme
     // omitted) leaves the current theme untouched; blank values are dropped (an operator clearing a field).
@@ -170,6 +312,7 @@ public static class StorefrontEndpoints
     private static async Task<Results<Created<StorefrontResponse>, ValidationProblem, Conflict<string>>> Create(
         CreateStorefrontRequest request,
         CatalogDbContext db,
+        StorefrontPasswordHasher hasher,
         IPublishEndpoint publisher,
         IAuditRecorder audit,
         ClaimsPrincipal user,
@@ -190,7 +333,7 @@ public static class StorefrontEndpoints
         try
         {
             var storefront = Storefront.Create(request.TenantId, request.Name, time.GetUtcNow());
-            storefront.SetVisibility(request.Visibility, request.AccessPasswordHash, time.GetUtcNow());
+            storefront.SetVisibility(request.Visibility, HashNewPassword(hasher, request.AccessPassword), time.GetUtcNow());
             storefront.ConfigureCommerce(request.PublicUrl ?? string.Empty, request.Currency ?? "EUR", request.TaxRegime, request.TaxRateBasisPoints, time.GetUtcNow());
             storefront.SetDiscount(request.DiscountBasisPoints, time.GetUtcNow());
             storefront.SetDefaultLanguage(request.DefaultLanguage, time.GetUtcNow());
@@ -306,6 +449,7 @@ public static class StorefrontEndpoints
         Guid id,
         UpdateStorefrontRequest request,
         CatalogDbContext db,
+        StorefrontPasswordHasher hasher,
         IPublishEndpoint publisher,
         IAuditRecorder audit,
         ClaimsPrincipal user,
@@ -334,7 +478,7 @@ public static class StorefrontEndpoints
         {
             var now = time.GetUtcNow();
             storefront.Rename(request.Name, now);
-            storefront.SetVisibility(request.Visibility, request.AccessPasswordHash, now);
+            storefront.SetVisibility(request.Visibility, HashNewPassword(hasher, request.AccessPassword), now); // null = keep the current password
             storefront.ConfigureCommerce(request.PublicUrl ?? string.Empty, request.Currency, request.TaxRegime, request.TaxRateBasisPoints, now);
             storefront.SetDiscount(request.DiscountBasisPoints, now); // null = leave as-is (older client can't wipe it)
             storefront.SetDefaultLanguage(request.DefaultLanguage, now); // null = leave as-is (language is not commerce)
@@ -472,8 +616,12 @@ public static class StorefrontEndpoints
         }
     }
 
+    // The operator's new access password, hashed (Argon2id); null/blank = no new password (keep the current one).
+    private static string? HashNewPassword(StorefrontPasswordHasher hasher, string? password) =>
+        string.IsNullOrWhiteSpace(password) ? null : hasher.Hash(password);
+
     // Project the storefront's shopper-facing config to other services (ADR-0008), e.g. Ordering's tax.
-    private static Task PublishConfigAsync(IPublishEndpoint publisher, Storefront s, CancellationToken ct) =>
+    internal static Task PublishConfigAsync(IPublishEndpoint publisher, Storefront s, CancellationToken ct) =>
         publisher.Publish(new StorefrontConfigChanged(
             s.Id, s.TenantId, s.Name, s.Currency, s.TaxRateBasisPoints,
             s.State is StorefrontState.Active or StorefrontState.Preview,
@@ -485,7 +633,12 @@ public static class StorefrontEndpoints
             ShipToCountries: s.ShipToCountries.ToArray(),
             DiscountBps: s.DiscountBasisPoints,
             TaxJurisdiction: s.TaxJurisdiction, // ADR-0063 P2
-            SellerEstablishmentKey: s.SellerEstablishmentKey), ct);
+            SellerEstablishmentKey: s.SellerEstablishmentKey,
+            // ADR-0083: who may see (and buy from) the store, and the password version a password token must carry.
+            Visibility: (int)s.Visibility,
+            IsPreview: s.State == StorefrontState.Preview,
+            AccessVersion: StorefrontAccessToken.PasswordVersion(s.AccessPasswordHash),
+            AsOf: s.UpdatedAt), ct);
 
     private static async Task<Results<Created<ProductPublicationResponse>, NotFound, Conflict<string>, ValidationProblem>> AssignProduct(
         Guid id,
@@ -717,14 +870,17 @@ public static class StorefrontEndpoints
         storefront.ActivatedAt,
         storefront.DuplicatedFromStorefrontId,
         storefront.TaxJurisdiction,
-        storefront.SellerEstablishmentKey);
+        storefront.SellerEstablishmentKey,
+        !string.IsNullOrEmpty(storefront.AccessPasswordHash));
 }
 
 public sealed record CreateStorefrontRequest(
     [property: Required] Guid TenantId,
     [property: Required, StringLength(120, MinimumLength = 2)] string Name,
     StorefrontVisibility Visibility,
-    string? AccessPasswordHash,
+    // ADR-0083: the access password of a Password store, in PLAINTEXT over TLS — Catalog hashes it (Argon2id). Required
+    // for Visibility = Password; ignored otherwise. (Replaces the old client-supplied "accessPasswordHash".)
+    [property: StringLength(200, MinimumLength = 8)] string? AccessPassword = null,
     string? PublicUrl = null,
     string? Currency = "EUR",
     StorefrontTaxRegime TaxRegime = StorefrontTaxRegime.None,
@@ -752,7 +908,9 @@ public sealed record CreateStorefrontRequest(
 public sealed record UpdateStorefrontRequest(
     [property: Required, StringLength(120, MinimumLength = 2)] string Name,
     StorefrontVisibility Visibility,
-    string? AccessPasswordHash,
+    // ADR-0083: a NEW access password (plaintext over TLS; hashed with Argon2id). Null keeps the current one — needed
+    // only when switching to Password visibility or changing the password.
+    [property: StringLength(200, MinimumLength = 8)] string? AccessPassword,
     string? PublicUrl,
     [property: Required, StringLength(3, MinimumLength = 3)] string Currency,
     StorefrontTaxRegime TaxRegime,
@@ -812,7 +970,9 @@ public sealed record StorefrontResponse(
     Guid? DuplicatedFromStorefrontId = null,
     // ADR-0063 P2: place of taxation and seller-establishment binding ('' = not configured).
     string TaxJurisdiction = "",
-    string SellerEstablishmentKey = "");
+    string SellerEstablishmentKey = "",
+    // ADR-0083: whether a Password store has its access password set (the hash itself never leaves Catalog).
+    bool HasAccessPassword = false);
 
 public sealed record StorefrontDomainResponse(Guid Id, string Host, bool Canonical);
 
@@ -835,7 +995,19 @@ public sealed record PublicStorefrontResponse(
     IReadOnlyList<string> ShipToCountries,
     // Storefront-wide discount in basis points (0–10000; 0 = none). The storefront app shows it as its own
     // line in the cart/checkout summary (shown == charged); checkout deducts it from the items' subtotal.
-    int DiscountBasisPoints);
+    int DiscountBasisPoints,
+    // ADR-0083: true only for an Active, Public store. A store reached with an access token (password / preview) is
+    // false — the storefront app renders it noindex and leaves it out of the sitemap and robots.txt.
+    bool Indexable = false);
+
+// ADR-0083 password gate.
+public sealed record StorefrontAccessRequest([property: Required, StringLength(200, MinimumLength = 1)] string Password);
+
+// The access token for the storefront app's per-store HttpOnly cookie, and when it (and so the cookie) expires.
+public sealed record StorefrontAccessResponse(Guid StorefrontId, string Token, DateTimeOffset ExpiresAt);
+
+// An operator's preview link: the token, its expiry, and the storefront-app path that stores it and lands on the store.
+public sealed record StorefrontPreviewLinkResponse(Guid StorefrontId, string Token, DateTimeOffset ExpiresAt, string Path);
 
 // The languages a storefront's UI can be set to (i18n_0). Label is an endonym ("中文"), not a translation.
 public sealed record SupportedLanguageResponse(string Code, string Label);

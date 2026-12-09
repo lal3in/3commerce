@@ -61,6 +61,9 @@ public enum AuthRoute
     VerifyEmail,
     MfaChallenge,
     MfaStepUp,
+
+    /// <summary>A storefront's access password (ADR-0083): <c>POST /api/catalog/storefronts/{id}/access</c>.</summary>
+    StorefrontUnlock,
 }
 
 /// <summary>
@@ -77,12 +80,20 @@ public static class RateLimitPolicy
     public readonly record struct Decision(string Key, string Kind, int PermitLimit, TimeSpan Window);
 
     /// <summary>
-    /// Classifies <c>/api/identity/…</c> by its segments (case-insensitive; empty segments from <c>//</c> ignored, the
-    /// same way the gateway's internal-path guard reads them), so a doubled slash or odd casing can't dodge the auth window.
+    /// Classifies <c>/api/identity/…</c> — and the storefront password gate <c>/api/catalog/storefronts/{id}/access</c>
+    /// (ADR-0083) — by its segments (case-insensitive; empty segments from <c>//</c> ignored, the same way the gateway's
+    /// internal-path guard reads them), so a doubled slash or odd casing can't dodge the auth window.
     /// </summary>
     public static AuthRoute ClassifyAuthRoute(string? path)
     {
         var segments = (path ?? string.Empty).Split('/', StringSplitOptions.RemoveEmptyEntries);
+        static bool Is(string segment, string name) => segment.Equals(name, StringComparison.OrdinalIgnoreCase);
+        if (segments.Length >= 5 && Is(segments[0], "api") && Is(segments[1], "catalog")
+            && Is(segments[2], "storefronts") && Is(segments[4], "access"))
+        {
+            return AuthRoute.StorefrontUnlock;
+        }
+
         if (segments.Length < 3
             || !segments[0].Equals("api", StringComparison.OrdinalIgnoreCase)
             || !segments[1].Equals("identity", StringComparison.OrdinalIgnoreCase))
@@ -90,7 +101,6 @@ public static class RateLimitPolicy
             return AuthRoute.None;
         }
 
-        static bool Is(string segment, string name) => segment.Equals(name, StringComparison.OrdinalIgnoreCase);
         var first = segments[2];
         var second = segments.Length > 3 ? segments[3] : string.Empty;
         return first switch

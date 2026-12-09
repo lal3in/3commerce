@@ -337,11 +337,37 @@ PY
   fi
   if [[ -n "$storefront_id" ]]; then
     manifest_set "storefronts.$key.id" "$(json_string "$storefront_id")"
-    # Draft -> Preview so the public storefront-config endpoint (Active/Preview only) resolves it.
-    # (Activate needs a canonical domain, which path-slug demo stores sharing one host can't have.)
-    # allow_4xx: on re-runs the store is already Preview and the transition is a no-op 4xx.
+    # Draft -> Preview; activate_demo_storefront takes it live once its payment account is ready (ADR-0083: a Preview
+    # store is hidden from shoppers — only an operator's preview link opens it).
+    # allow_4xx: on re-runs the store is already Preview/Active and the transition is a no-op 4xx.
     api "catalog-storefront-$key-preview" POST "/api/catalog/admin/storefronts/$storefront_id/preview" "$ADMIN_JAR" "" "allow_4xx" >/dev/null
   fi
+}
+
+# Take a demo store live (ADR-0083: shoppers see only Active stores; Public visibility). Activation needs a canonical
+# domain: each store gets its own demo host — hosts are globally unique, and the path-slug demo stores are reached by
+# their /<slug> on localhost, never by this host — plus the go-live signals (ADR-0042): its payment account (and a carrier
+# once it lists physical products), which Payments/Fulfillment project into Catalog asynchronously, so retry a while.
+activate_demo_storefront() {
+  local key="$1" slug="$2" id i state body
+  id=$(manifest_get "storefronts.$key.id")
+  [[ -n "$id" ]] || return 0
+  api "catalog-storefront-$key-domain" POST "/api/catalog/admin/storefronts/$id/domains" "$ADMIN_JAR" \
+    "{\"host\":\"$slug.demo.3commerce.localhost\",\"canonical\":true}" "allow_4xx" >/dev/null
+  for i in $(seq 1 30); do
+    body=$(api "catalog-storefront-$key-state-$i" GET "/api/catalog/admin/storefronts?tenantId=$TENANT_ID" "$ADMIN_JAR" "" "allow_4xx")
+    state=$(printf '%s' "$body" | python3 -c "import sys,json
+try:
+    print(next((r.get('state','') for r in json.load(sys.stdin) if r.get('id')=='$id'), ''))
+except Exception:
+    print('')")
+    [[ "$state" == "3" ]] && return 0
+    api "catalog-storefront-$key-activate-$i" POST "/api/catalog/admin/storefronts/$id/activate" "$ADMIN_JAR" "" "allow_4xx" >/dev/null
+    sleep 1
+  done
+  # Still not live: every page of this store 404s. Say so loudly (with the readiness blockers).
+  api "catalog-storefront-$key-activate" POST "/api/catalog/admin/storefronts/$id/activate" "$ADMIN_JAR" "" "must_2xx" >/dev/null
+  manifest_append "warnings" "$(json_string "storefront $key could not be activated (see catalog-storefront-$key-activate)")"
 }
 
 
@@ -1381,7 +1407,9 @@ except Exception:
 
   # Carriers are per-storefront (ADR-0042): give each demo storefront its own active default carrier.
   local sf_key sf_id
-  for sf_key in demoEu demoAu demoUs; do
+  # Every demo store (not only EU/AU/US): a store that lists physical products needs an active carrier to go live
+  # (ADR-0042), and every demo store is taken live below (ADR-0083).
+  for sf_key in demoEu demoAu demoUs demoCa demoUk demoCn demoJp demoKw; do
     sf_id=$(manifest_get "storefronts.$sf_key.id")
     [[ -n "$sf_id" ]] || continue
     carrier_json=$(api "fulfillment-carrier-$sf_key" POST "/api/fulfillment/admin/carriers" "$ADMIN_JAR" \
@@ -1393,6 +1421,16 @@ except Exception:
       manifest_set "fulfillment.carriers.$sf_key.id" "$(json_string "$carrier_id")"
     fi
   done
+
+  # ADR-0083: only Active stores are shown to shoppers (a Preview store needs an operator's preview link).
+  activate_demo_storefront demoAu au
+  activate_demo_storefront demoEu eu
+  activate_demo_storefront demoUs us
+  activate_demo_storefront demoCa ca
+  activate_demo_storefront demoUk uk
+  activate_demo_storefront demoCn cn
+  activate_demo_storefront demoJp jp
+  activate_demo_storefront demoKw kw
 
   api "usage-provision" POST "/api/usage/admin/usage/provision" "$ADMIN_JAR" \
     "{\"tenantId\":\"$TENANT_ID\",\"customerEmail\":\"usage.demo@example.test\",\"meter\":3,\"includedQuantity\":1000,\"overageAllowed\":true,\"overageUnitPriceMinor\":5,\"currency\":\"EUR\",\"periodEnd\":null}" "allow_4xx" >/dev/null

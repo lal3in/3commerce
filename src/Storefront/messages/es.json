@@ -76,6 +76,22 @@
       "browse": "Explorar los productos publicados en esta tienda."
     }
   },
+  "storefrontAccess": {
+    "title": "Esta tienda está protegida con contraseña",
+    "intro": "{name} solo está abierta a quienes tienen su contraseña. Introdúcela para continuar.",
+    "label": "Contraseña de la tienda",
+    "submit": "Entrar en la tienda",
+    "submitting": "Comprobando…",
+    "errors": {
+      "required": "Introduce la contraseña de la tienda.",
+      "wrong": "La contraseña no es correcta. Inténtalo de nuevo.",
+      "tooMany": "Demasiados intentos. Espera un minuto e inténtalo de nuevo.",
+      "unavailable": "Ahora no se puede desbloquear la tienda. Inténtalo más tarde."
+    },
+    "tips": {
+      "password": "La contraseña que te dio el propietario de la tienda."
+    }
+  },
   "search": {
     "allProducts": "Todos los productos",
     "resultsFor": "Resultados para “{query}”",

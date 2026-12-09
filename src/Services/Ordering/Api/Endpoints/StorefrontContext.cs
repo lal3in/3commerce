@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using ThreeCommerce.BuildingBlocks.Infrastructure.StorefrontAccess;
 using ThreeCommerce.Ordering.Domain;
 using ThreeCommerce.Ordering.Infrastructure;
 
@@ -9,8 +10,9 @@ namespace ThreeCommerce.Ordering.Api.Endpoints;
 /// <c>POST /checkout</c> and <c>GET /cart/summary</c> call <see cref="ResolveAsync"/>, so what the preview prices
 /// is exactly what checkout would charge, and a store checkout refuses is never priced.
 /// <para>
-/// Storefront VISIBILITY (Private / Password / InviteOnly, Preview by token — audit work package B4) extends
-/// <see cref="CheckoutGate.StorefrontRefusal"/>, which this calls; nothing else decides admission.
+/// Storefront VISIBILITY (Private / Password / InviteOnly, Preview by token — ADR-0083) is part of
+/// <see cref="CheckoutGate.StorefrontRefusal"/>, which this calls with the request's verified access tokens
+/// (<see cref="StorefrontAccessToken.Header"/>, forwarded by the storefront app); nothing else decides admission.
 /// </para>
 /// </summary>
 public static class StorefrontContext
@@ -53,7 +55,8 @@ public static class StorefrontContext
         }
 
         var copy = await db.StorefrontTaxCopies.AsNoTracking().FirstOrDefaultAsync(t => t.StorefrontId == id, ct);
-        var refusal = CheckoutGate.StorefrontRefusal(copy, tenantId);
+        var (preview, password) = copy is null ? (false, false) : Proofs(http, copy);
+        var refusal = CheckoutGate.StorefrontRefusal(copy, tenantId, preview, password);
         return refusal == CheckoutBlock.None
             ? new Resolution(tenantId, copy, CheckoutBlock.None, null)
             : new Resolution(tenantId, null, refusal, CheckoutGate.StorefrontRefusalMessage(refusal));
@@ -67,6 +70,44 @@ public static class StorefrontContext
     public static Guid? ChosenStorefrontId(HttpContext http, Guid? clientStorefrontId, IConfiguration config) =>
         CheckoutGate.ChooseStorefrontId(HeaderGuid(http, StorefrontHeader), clientStorefrontId, SyntheticDefaultStorefrontId(config));
 
+    /// <summary>
+    /// Whether the request may shop on <paramref name="storefrontId"/> by visibility alone (ADR-0083) — add-to-cart's
+    /// check. A store with no copy of this tenant is left to the later gates (publication, checkout's admission).
+    /// </summary>
+    public static async Task<bool> IsHiddenAsync(HttpContext http, Guid storefrontId, Guid tenantId, OrderingDbContext db, CancellationToken ct)
+    {
+        var copy = await db.StorefrontTaxCopies.AsNoTracking().FirstOrDefaultAsync(t => t.StorefrontId == storefrontId, ct);
+        if (copy is null || copy.TenantId != tenantId)
+        {
+            return false;
+        }
+
+        var (preview, password) = Proofs(http, copy);
+        return CheckoutGate.AccessRefusal(copy, preview, password) != CheckoutBlock.None;
+    }
+
+    /// <summary>The gateway tenant of the request (the platform default tenant when none was stamped).</summary>
+    public static Guid TenantOf(HttpContext http) => HeaderGuid(http, TenantHeader) ?? DefaultTenantId;
+
+    // The request's verified access tokens for this store: an operator's preview token, and a shopper's password token
+    // for the store's CURRENT password (a changed password revokes the old tokens).
+    private static (bool Preview, bool Password) Proofs(HttpContext http, StorefrontTaxCopy copy)
+    {
+        var settings = http.RequestServices.GetRequiredService<StorefrontAccessKey>();
+        var clock = http.RequestServices.GetService<TimeProvider>() ?? TimeProvider.System;
+        var grants = StorefrontAccessToken.ReadGrants(http.Request, settings.Key, clock.GetUtcNow());
+        var preview = grants.Any(g => g.StorefrontId == copy.StorefrontId && g.Kind == StorefrontAccessKind.Preview);
+        var password = copy.AccessVersion.Length > 0 && grants.Any(g =>
+            g.StorefrontId == copy.StorefrontId && g.Kind == StorefrontAccessKind.Password && g.Version == copy.AccessVersion);
+        return (preview, password);
+    }
+
     private static Guid? HeaderGuid(HttpContext http, string name) =>
         Guid.TryParse(http.Request.Headers[name].FirstOrDefault(), out var id) ? id : null;
 }
+
+/// <summary>
+/// Ordering's storefront access-token key (ADR-0083): <c>StorefrontAccess:SigningKey</c>, shared with Catalog (which mints
+/// the tokens). Null = no token verifies, so password-protected and preview-only stores take no orders.
+/// </summary>
+public sealed record StorefrontAccessKey(string? Key);

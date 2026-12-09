@@ -270,7 +270,7 @@ public class CheckoutExpirySweepTests(Phase3Fixture fixture)
     {
         var storefrontId = Guid.CreateVersion7();
         await fixture.PublishAsync(new StorefrontConfigChanged(
-            storefrontId, TenantId, $"Expiry Store {currency}", currency, 0, IsLive: true, TaxInclusive: false, DiscountBps: 0));
+            storefrontId, TenantId, $"Expiry Store {currency}", currency, 0, IsLive: true, TaxInclusive: false, DiscountBps: 0, Visibility: 4));
         await Eventually.UntilAsync(
             async () =>
             {

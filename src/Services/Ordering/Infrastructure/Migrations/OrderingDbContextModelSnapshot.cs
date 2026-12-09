@@ -1344,6 +1344,14 @@ namespace ThreeCommerce.Ordering.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<string>("AccessVersion")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTimeOffset?>("ConfigAsOf")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("Currency")
                         .IsRequired()
                         .HasMaxLength(3)
@@ -1353,6 +1361,9 @@ namespace ThreeCommerce.Ordering.Infrastructure.Migrations
                         .HasColumnType("integer");
 
                     b.Property<bool>("IsLive")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsPreview")
                         .HasColumnType("boolean");
 
                     b.Property<string>("SellerEstablishmentKey")
@@ -1382,6 +1393,9 @@ namespace ThreeCommerce.Ordering.Infrastructure.Migrations
 
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uuid");
+
+                    b.Property<int>("Visibility")
+                        .HasColumnType("integer");
 
                     b.HasKey("StorefrontId");
 

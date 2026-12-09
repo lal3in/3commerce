@@ -44,4 +44,29 @@ public class StorefrontTaxCopy
 
     /// <summary>ADR-0063 P2: the seller establishment key the storefront sells from; empty = not bound.</summary>
     public string SellerEstablishmentKey { get; set; } = string.Empty;
+
+    /// <summary>
+    /// ADR-0083 (audit B4): who may buy here — Catalog's visibility. The projection ALWAYS sets it, and a message from a
+    /// publisher older than the field projects <see cref="StorefrontVisibility.Private"/> (fail closed), as do rows that
+    /// predate the column (migration default). The CLR default only serves code that builds a copy by hand (tests).
+    /// </summary>
+    public StorefrontVisibility Visibility { get; set; } = StorefrontVisibility.Public;
+
+    /// <summary>ADR-0083: the store is in Preview (<see cref="IsLive"/> covers Active and Preview) — only an operator's preview token buys here.</summary>
+    public bool IsPreview { get; set; }
+
+    /// <summary>ADR-0083: the version a password access token must carry (a hash of Catalog's password hash; empty = no password).</summary>
+    public string AccessVersion { get; set; } = string.Empty;
+
+    /// <summary>When Catalog read the snapshot this copy holds (its UpdatedAt); an older message never overwrites it. Null = unknown.</summary>
+    public DateTimeOffset? ConfigAsOf { get; set; }
+}
+
+/// <summary>Catalog's storefront visibility, by the same numbers (ADR-0083). Ordering's own copy — services share no domain types.</summary>
+public enum StorefrontVisibility
+{
+    Private = 1,
+    Password = 2,
+    InviteOnly = 3,
+    Public = 4,
 }

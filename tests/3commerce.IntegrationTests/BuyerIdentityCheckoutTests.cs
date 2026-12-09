@@ -224,7 +224,7 @@ public class BuyerIdentityCheckoutTests(Phase3Fixture fixture)
     {
         var storefrontId = Guid.CreateVersion7();
         await fixture.PublishAsync(new StorefrontConfigChanged(
-            storefrontId, TenantId, $"Buyer Identity {currency}", currency, 1_000, IsLive: true, TaxInclusive: false, DiscountBps: 0));
+            storefrontId, TenantId, $"Buyer Identity {currency}", currency, 1_000, IsLive: true, TaxInclusive: false, DiscountBps: 0, Visibility: 4));
         await Eventually.UntilAsync(
             async () =>
             {

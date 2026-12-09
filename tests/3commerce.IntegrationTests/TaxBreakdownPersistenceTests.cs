@@ -161,7 +161,7 @@ public class TaxBreakdownPersistenceTests(Phase3Fixture fixture)
     {
         var storefrontId = Guid.CreateVersion7();
         await fixture.PublishAsync(new StorefrontConfigChanged(
-            storefrontId, TenantId, $"Tax Facts {currency}", currency, taxBps, IsLive: true, TaxInclusive: inclusive, DiscountBps: discountBps));
+            storefrontId, TenantId, $"Tax Facts {currency}", currency, taxBps, IsLive: true, TaxInclusive: inclusive, DiscountBps: discountBps, Visibility: 4));
         await Eventually.UntilAsync(
             async () =>
             {

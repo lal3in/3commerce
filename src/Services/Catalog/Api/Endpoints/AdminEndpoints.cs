@@ -384,9 +384,18 @@ public static class AdminEndpoints
     {
         var command = new RepublishProductFacts(tenantId ?? DefaultTenantId(config));
         await publisher.Publish(command, cancellationToken);
+        // ADR-0083: the tenant's storefront configs too (a handful of rows, same outbox tx), so every consumer's copy
+        // carries the visibility fields — a copy projected before them is treated as not public until it does.
+        var storefronts = await db.Storefronts.AsNoTracking()
+            .Where(s => s.TenantId == command.TenantId).ToListAsync(cancellationToken);
+        foreach (var storefront in storefronts)
+        {
+            await StorefrontEndpoints.PublishConfigAsync(publisher, storefront, cancellationToken);
+        }
+
         await audit.RecordAsync(user.Mutation(
             command.TenantId, "Catalog", command.TenantId.ToString(), "catalog.product.republish_facts",
-            "Re-publish product sale status + publications"), cancellationToken);
+            "Re-publish product sale status + publications + storefront configs"), cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
         return TypedResults.Accepted((string?)null, command);
     }

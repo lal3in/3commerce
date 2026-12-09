@@ -440,7 +440,7 @@ public class SubscriptionRenewalDunningTests(Phase3Fixture fixture)
         await fixture.PublishAsync(new StorefrontConfigChanged(
             id, TenantId, $"Dunning Store {currency}", currency, bps, IsLive: true, TaxInclusive: inclusive,
             ReceivableAccountCode: $"receivable.store-{id:N}", RevenueAccountCode: $"revenue.store-{id:N}",
-            TaxAccountCode: $"tax.store-{id:N}", ShippingAccountCode: $"shipping.store-{id:N}"));
+            TaxAccountCode: $"tax.store-{id:N}", ShippingAccountCode: $"shipping.store-{id:N}", Visibility: 4));
         await WaitAsync(async () =>
         {
             using var ordering = fixture.Ordering.Services.CreateScope();

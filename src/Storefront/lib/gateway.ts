@@ -1,5 +1,6 @@
 import { cookies, headers as requestHeaders } from "next/headers";
 import { resolveClientIp, signedClientIpHeaders } from "@/lib/client-ip";
+import { storefrontAccessHeaders } from "@/lib/storefront-access";
 import type { ThemeTokens } from "@/lib/theme";
 import type { BusinessIdentityDto } from "@/lib/business-identity";
 
@@ -59,11 +60,15 @@ export async function clientIpHeaders(): Promise<Record<string, string>> {
   return signedClientIpHeaders(ip, process.env.CLIENT_IP_SIGNING_KEY, Date.now() / 1000);
 }
 
-/** Server-side fetch through the gateway, forwarding the session cookie (components.md §2) and the shopper's IP. */
+/**
+ * Server-side fetch through the gateway, forwarding the session cookie (components.md §2), the shopper's IP and the
+ * shopper's storefront access tokens (ADR-0083 — what opens a password-protected or previewed store).
+ */
 async function gatewayFetch(path: string, init?: RequestInit): Promise<Response> {
   const cookieStore = await cookies();
   const headers = new Headers(init?.headers);
   for (const [name, value] of Object.entries(await clientIpHeaders())) headers.set(name, value);
+  for (const [name, value] of Object.entries(await storefrontAccessHeaders())) headers.set(name, value);
   const parts: string[] = [];
   const session = cookieStore.get("3c_session");
   const cart = cookieStore.get("3c_cart");
@@ -148,7 +153,20 @@ export type StorefrontConfig = {
   // Ship-to allowlist (ISO 3166-1 alpha-2). Empty = ships worldwide; non-empty = checkout limits the
   // country picker to these and the checkout API rejects anything outside the list.
   shipToCountries: string[];
+  // ADR-0083: only an Active, Public store may be indexed. A store reached with an access token (its password, or an
+  // operator's preview link) renders noindex and stays out of the sitemap and robots.txt.
+  indexable: boolean;
 };
+
+/**
+ * Who may see the storefront a host/slug names (ADR-0083): `open` with its config; `password` — a password-protected
+ * store this shopper has not unlocked (only its id + name, for the password page); `hidden` — unknown, private,
+ * invite-only, a preview without its link, or not live: all answered alike, so a hidden store's existence never shows.
+ */
+export type StorefrontGate =
+  | { status: "open"; config: StorefrontConfig }
+  | { status: "password"; storefrontId: string; name: string }
+  | { status: "hidden" };
 
 // Enum ordinals from Catalog StorefrontTaxRegime (System.Text.Json serializes enums as numbers).
 const STOREFRONT_TAX_REGIME: Record<number, StorefrontTaxRegime> = {
@@ -160,17 +178,30 @@ const STOREFRONT_TAX_REGIME: Record<number, StorefrontTaxRegime> = {
 };
 
 // Resolve the active storefront's shopper-facing config (currency + tax) by canonical host
-// (production) or PublicUrl path slug (local /{slug} demo). Returns null when no live storefront matches.
+// (production) or PublicUrl path slug (local /{slug} demo). Returns null when no store THIS shopper may see matches
+// (see getStorefrontGate for the password-protected case).
 export async function getStorefrontConfig(params: { slug?: string; host?: string; currency?: string }): Promise<StorefrontConfig | null> {
+  const gate = await getStorefrontGate(params);
+  return gate.status === "open" ? gate.config : null;
+}
+
+// The storefront a host/slug/currency names, and whether this shopper may see it (ADR-0083).
+export async function getStorefrontGate(params: { slug?: string; host?: string; currency?: string }): Promise<StorefrontGate> {
   const query = new URLSearchParams();
   if (params.host) query.set("host", params.host);
   if (params.slug) query.set("slug", params.slug);
   if (params.currency) query.set("currency", params.currency);
-  if ([...query.keys()].length === 0) return null;
+  if ([...query.keys()].length === 0) return { status: "hidden" };
 
   const response = await gatewayFetch(`/api/catalog/storefronts/public?${query.toString()}`, { cache: "no-store" });
-  if (!response.ok) return null;
-  const raw = (await response.json()) as Omit<StorefrontConfig, "taxRegime" | "defaultLanguage" | "theme" | "shipToCountries" | "discountBps"> & {
+  if (response.status === 403) {
+    const problem = await readProblem(response);
+    const storefrontId = typeof problem?.storefrontId === "string" ? problem.storefrontId : "";
+    const name = typeof problem?.name === "string" ? problem.name : "";
+    return storefrontId ? { status: "password", storefrontId, name } : { status: "hidden" };
+  }
+  if (!response.ok) return { status: "hidden" };
+  const raw = (await response.json()) as Omit<StorefrontConfig, "taxRegime" | "defaultLanguage" | "theme" | "shipToCountries" | "discountBps" | "indexable"> & {
     taxRegime: StorefrontTaxRegime | number;
     defaultLanguage?: string;
     theme?: Partial<ThemeTokens> | null;
@@ -178,18 +209,24 @@ export async function getStorefrontConfig(params: { slug?: string; host?: string
     // Catalog serializes the field as `discountBasisPoints` (like `taxRateBasisPoints`); we expose it
     // as the shorter `discountBps` on StorefrontConfig.
     discountBasisPoints?: number;
+    indexable?: boolean;
   };
   return {
-    ...raw,
-    taxRegime: typeof raw.taxRegime === "number" ? (STOREFRONT_TAX_REGIME[raw.taxRegime] ?? "Other") : raw.taxRegime,
-    // Pre-i18n_0 storefronts (or an older Catalog) simply have no language configured → English.
-    defaultLanguage: raw.defaultLanguage ?? "en",
-    // Pre-mt5_6 storefronts (or an unthemed store) have no theme → the default look.
-    theme: raw.theme ?? undefined,
-    // Older Catalog with no allowlist field → empty (ships worldwide).
-    shipToCountries: raw.shipToCountries ?? [],
-    // Older Catalog with no discount field → 0 (no discount).
-    discountBps: raw.discountBasisPoints ?? 0,
+    status: "open",
+    config: {
+      ...raw,
+      taxRegime: typeof raw.taxRegime === "number" ? (STOREFRONT_TAX_REGIME[raw.taxRegime] ?? "Other") : raw.taxRegime,
+      // Pre-i18n_0 storefronts (or an older Catalog) simply have no language configured → English.
+      defaultLanguage: raw.defaultLanguage ?? "en",
+      // Pre-mt5_6 storefronts (or an unthemed store) have no theme → the default look.
+      theme: raw.theme ?? undefined,
+      // Older Catalog with no allowlist field → empty (ships worldwide).
+      shipToCountries: raw.shipToCountries ?? [],
+      // Older Catalog with no discount field → 0 (no discount).
+      discountBps: raw.discountBasisPoints ?? 0,
+      // Older Catalog with no flag → not indexable (fail closed: noindex is harmless, indexing a private store is not).
+      indexable: raw.indexable === true,
+    },
   };
 }
 
@@ -467,6 +504,7 @@ export const CheckoutBlock = {
   ProductUnavailable: 28, // ADR-0079: a product is Inactive / deleted / unpublished here; `unavailableLines` lists them
   NotPricedInCurrency: 29, // ADR-0079 (audit F9): a line has no price in the cart's currency; `unpricedLines` lists them
   ShippingQuoteCartChanged: 30, // ADR-0080: the rate was quoted for other cart contents — get shipping rates again
+  StorefrontAccessRequired: 31, // ADR-0083: a password-protected store without its access token (403)
 } as const;
 export type CheckoutBlock = (typeof CheckoutBlock)[keyof typeof CheckoutBlock];
 
@@ -481,6 +519,7 @@ export const CartRefusal = {
   ProductInactive: 6, // ADR-0079: not for sale
   ProductNotPublished: 7, // ADR-0079: not sold on this storefront
   ProductDeleted: 8, // ADR-0079: no longer exists
+  StorefrontUnavailable: 9, // ADR-0083: a store this shopper may not see (private, preview or locked)
 } as const;
 export type CartRefusal = (typeof CartRefusal)[keyof typeof CartRefusal];
 

@@ -241,7 +241,7 @@ public class PromotionScopeAndCapTests(Phase3Fixture fixture)
         var storefrontId = Guid.CreateVersion7();
         await fixture.PublishAsync(new StorefrontConfigChanged(
             storefrontId, TenantId, $"Scope Store {currency}", currency, 0,
-            IsLive: true, TaxInclusive: false, DiscountBps: discountBps));
+            IsLive: true, TaxInclusive: false, DiscountBps: discountBps, Visibility: 4));
         await WaitAsync(async () =>
         {
             using var scope = fixture.Ordering.Services.CreateScope();

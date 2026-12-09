@@ -4,4 +4,8 @@
     <ProjectReference Include="../../../BuildingBlocks/Contracts/3commerce.BuildingBlocks.Contracts.csproj" />
     <ProjectReference Include="../../../BuildingBlocks/Infrastructure/3commerce.BuildingBlocks.Infrastructure.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- Storefront access passwords (ADR-0083): Argon2id, the same vetted library Identity uses (ADR-0012). -->
+    <PackageReference Include="Konscious.Security.Cryptography.Argon2" />
+  </ItemGroup>
 </Project>

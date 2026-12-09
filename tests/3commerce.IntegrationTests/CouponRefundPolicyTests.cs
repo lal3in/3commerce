@@ -216,7 +216,7 @@ public class CouponRefundPolicyTests(Phase3Fixture fixture)
         var storefrontId = Guid.CreateVersion7();
         await fixture.PublishAsync(new StorefrontConfigChanged(
             storefrontId, TenantId, $"Refund Policy Store {currency}", currency, 0,
-            IsLive: true, TaxInclusive: false, DiscountBps: 0));
+            IsLive: true, TaxInclusive: false, DiscountBps: 0, Visibility: 4));
         await WaitAsync(async () =>
         {
             using var scope = fixture.Ordering.Services.CreateScope();
