@@ -160,6 +160,18 @@ test.describe("Storefront observability (Faro RUM + error pages)", () => {
       await route.fulfill({ status: 200, contentType: route.request().url().includes("/v1/") ? "application/json" : "text/html", body: route.request().url().includes("/v1/") ? "{}" : html });
     });
 
+    // The storefront refuses to be framed (frame-ancestors 'none' + X-Frame-Options DENY, ADR-0082 — pinned by
+    // security-headers.spec.ts). Faro's own frame guard is the second line, so to exercise it the framed copy is served
+    // here WITHOUT those two headers, as if someone framed a copy that lost them.
+    await page.route(/\/privacy$/, async (route) => {
+      if (route.request().frame() === page.mainFrame()) return route.fallback();
+      const response = await route.fetch();
+      const headers = { ...response.headers() };
+      delete headers["content-security-policy"];
+      delete headers["x-frame-options"];
+      await route.fulfill({ response, headers });
+    });
+
     await page.goto("/");
     await waitForFaro(page);
     await page.evaluate(async () => {

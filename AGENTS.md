@@ -226,7 +226,7 @@ compose-smoke failure was a NuGet **cache-mount race**, not a code bug. Match th
 │   ├── BuildingBlocks/
 │   │   ├── Contracts/             # message contracts ONLY (versioned additively)
 │   │   ├── Infrastructure/        # AddServiceBus (outbox/inbox), AddServiceTelemetry, ProblemDetails, health
-│   │   └── Observability/         # LIGHT OTel block (no MassTransit/EF): ReleaseIdentity, AddTelemetryCore, ErrorTracking (GlitchTip, ADR-0067), Profiling (Pyroscope span profiles, ADR-0068), Blazor telemetry (Admin/SupplierPortal), ClientIp/ (signed client IP + trusted X-Forwarded-For, ADR-0081)
+│   │   └── Observability/         # LIGHT OTel block (no MassTransit/EF): ReleaseIdentity, AddTelemetryCore, ErrorTracking (GlitchTip, ADR-0067), Profiling (Pyroscope span profiles, ADR-0068), Blazor telemetry (Admin/SupplierPortal), ClientIp/ (signed client IP + trusted X-Forwarded-For, ADR-0081), WebSecurity/ (browser security headers + Secure cookie policy, ADR-0082)
 │   ├── Gateway/                   # YARP (port 8080); Dockerfile per runnable project; RateLimiting/ (client IP + per-account windows, ADR-0081); tests/ = 3commerce.Gateway.Tests
 │   ├── Services/
 │   │   ├── Identity/  ├── Catalog/  ├── Ordering/  ├── Payments/  ├── Fulfillment/  ├── Support/  ├── Entity/

@@ -50,7 +50,7 @@ public static class CartEndpoints
         {
             HttpOnly = true,
             SameSite = SameSiteMode.Lax,
-            Secure = http.Request.IsHttps,
+            // Secure: the host cookie policy (CookieSecurity, ADR-0082) — always outside Development, never IsHttps.
             MaxAge = TimeSpan.FromDays(30),
             Path = "/",
         });

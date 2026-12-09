@@ -4,6 +4,7 @@ using Microsoft.Extensions.Options;
 using ThreeCommerce.BuildingBlocks.Infrastructure.Observability;
 using ThreeCommerce.BuildingBlocks.Infrastructure.Redis;
 using ThreeCommerce.BuildingBlocks.Observability.ClientIp;
+using ThreeCommerce.BuildingBlocks.Observability.WebSecurity;
 using ThreeCommerce.Gateway.Auth;
 using ThreeCommerce.Gateway.RateLimiting;
 using ThreeCommerce.Gateway.Tenancy;
@@ -64,6 +65,9 @@ if (clientIpKey is null)
         clientIpKeyStatus);
 }
 
+// Baseline browser headers on every gateway response, short-circuits (404s, 429s, health) included: nothing here is a
+// page, so the CSP allows nothing and nothing may frame it (ADR-0082).
+app.UseSecurityHeaders(SecurityHeaderProfile.Api);
 app.UseTrustedForwardedHeaders();
 app.UseMiddleware<ClientIpMiddleware>();
 

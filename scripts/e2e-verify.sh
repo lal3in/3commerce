@@ -493,6 +493,13 @@
 #       doubled slashes can't dodge it); a per-account window on the normalised email (last case-insensitive key) or the
 #       MFA session; IPv6 by /64; through the whole pipeline: 31 bad logins from shopper A don't block shopper B, a
 #       browser's own X-Forwarded-For or a forged signature doesn't buy a new window, one account from 11 addresses is refused
+#   A3zz9 Unit · browser security headers + cookie policy (ADR-0082, audit B3 F-G; src/Gateway/tests SecurityHeadersTests):
+#       every gateway response (health + refused internal paths too) carries nosniff, Referrer-Policy, X-Frame-Options
+#       DENY, Permissions-Policy and an allow-nothing CSP; HSTS only outside Development and only over https (direct or the
+#       first X-Forwarded-Proto hop); the Blazor CSP allows its own wss:// circuit and no inline/eval script; an endpoint's
+#       own header wins; the Admin's inline onerror fallback hash matches every inline handler in the .razor files;
+#       cookies are Secure everywhere but Development (Cookies:Secure overrides) and a production host behind TLS
+#       termination still marks a Secure=false cookie Secure, SameSite floored at Lax
 #   A4  Integration · spine: outbox atomicity, durable redelivery, inbox idempotency
 #       (every fixture's teardown also fails the run if a test left a service host running —
 #       TestHostTracker; the check below treats an xUnit 'Cleanup Failure' as a failure)
@@ -703,6 +710,7 @@
 #   A5  Integration · Identity auth: register no-enumeration, logout revocation,
 #       /me requires claims, wrong password rejected, reset revokes sessions;
 #       master-admin user mgmt (list / reset temp password / change email) (AdminUserManagementTests);
+#       the 3c_session login cookie takes Secure from the host cookie policy, never the plain-http hop (ADR-0082);
 #       role deletion refuses built-in + in-use roles (RoleDeletionTests)
 #   A5b Integration · Tenant RLS: transaction-scoped SET LOCAL isolates rows, fails closed,
 #       no cross-scope leak, MasterGlobal bypass; Users + Entities FORCE-RLS proven as a
@@ -1056,6 +1064,16 @@
 #       fetch carries traceparent; a Stripe stand-in iframe sends nothing, a framed storefront page starts no Faro,
 #       Stripe requests carry no traceparent; the /rum relay answers 202 (fails soft without the faro receiver),
 #       413 over the cap, 400 for malformed JSON, 403 cross-site; a production chunk's .map is 404
+#       (the framed copy is served without CSP/XFO there — the real storefront refuses to be framed);
+#       browser security policy (ADR-0082, audit B3 F-G; e2e/security-headers.spec.ts + e2e-admin/security-headers.spec.ts):
+#       storefront pages carry nosniff / Referrer-Policy / X-Frame-Options DENY / Permissions-Policy and a per-response
+#       nonce CSP (frame-ancestors 'none', 'strict-dynamic', no 'unsafe-inline' script) whose nonce is on every executable
+#       <script>; API routes carry the baseline; HSTS + upgrade-insecure-requests only from a production build reached over
+#       https; another origin cannot frame it; home → product → cart → guest checkout (rates, payment step, mock payment)
+#       → register → login → account raise NO securitypolicyviolation / CSP console error, and 3c_session (HttpOnly, Lax),
+#       3c_storefront and 3c_cart are Secure in the production build; the admin's sign-in page carries the baseline + a
+#       no-inline-script CSP with its circuit websocket, and signing in + catalog/orders/ledger/mission-control raise no
+#       CSP violation;
 #       dev-infra portals (e2e/infra-portals.spec.ts; each skips when its portal is down, i.e. on the core set): RabbitMQ
 #       queues after a real checkout, Kafka UI online + a produced message, pgAdmin reveals ordering_db, and GlitchTip
 #       (ADR-0067) signs in and lists the ErrorProbeException issue a catalog /health/error-probe 500 just created;
@@ -1444,6 +1462,11 @@ run_automated() {
   if dotnet test "$ROOT/3commerce.sln" --no-build \
       --filter 'Category!=Integration&(FullyQualifiedName~ClientIpSignatureTests|FullyQualifiedName~RateLimitPolicyTests|FullyQualifiedName~GatewayAuthRateLimitTests|FullyQualifiedName~TrustedForwardedHeadersTests)' 2>&1 \
       | grep -q 'Failed: *0'; then pass "A3zz8 rate limits key on the real client"; else fail "A3zz8 rate limits key on the real client"; fi
+
+  stage "A3zz9 Browser security headers + cookie policy (ADR-0082) — gateway/Blazor headers, HSTS rule, Secure cookies"
+  if dotnet test "$ROOT/3commerce.sln" --no-build \
+      --filter 'Category!=Integration&FullyQualifiedName~SecurityHeadersTests' 2>&1 \
+      | grep -q 'Failed: *0'; then pass "A3zz9 browser security headers + cookie policy"; else fail "A3zz9 browser security headers + cookie policy"; fi
 
   stage "A4–A6  Integration tests (Testcontainers — Docker required)"
   local out; out="$(dotnet test "$ROOT/tests/3commerce.IntegrationTests" --no-build --filter 'Category=Integration' 2>&1)"

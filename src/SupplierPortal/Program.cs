@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Localization;
 using Microsoft.Extensions.Options;
 using ThreeCommerce.BuildingBlocks.Observability.Blazor;
 using ThreeCommerce.BuildingBlocks.Observability.ClientIp;
+using ThreeCommerce.BuildingBlocks.Observability.WebSecurity;
 using ThreeCommerce.SupplierPortal.Components;
 using ThreeCommerce.SupplierPortal.Services;
 
@@ -46,8 +47,14 @@ builder.Services.AddHttpContextAccessor();
 // gateway login/MFA calls carry it as a signed pair — otherwise everyone signing in shares this server's auth window.
 builder.AddClientIpSigning();
 
+// Every cookie (sign-in ticket, antiforgery, culture) Secure outside Development, SameSite ≥ Lax (ADR-0082).
+builder.Services.AddCookieSecurity(builder.Configuration, builder.Environment);
+
 var app = builder.Build();
+// Baseline browser headers + the Blazor Server CSP on every response, health probe included (ADR-0082).
+app.UseSecurityHeaders(SecurityHeaderProfile.BlazorServer);
 app.UseTrustedForwardedHeaders();
+app.UseCookieSecurity();
 
 if (!app.Environment.IsDevelopment())
 {

@@ -155,6 +155,12 @@ The storefront reads `GATEWAY_URL` (default `http://localhost:8080`) — see
 | `SENTRY_DSN` | unset (off) | The GlitchTip `storefront` project DSN (server-only): `/rum` forwards each Faro exception there and SSR errors are sent from `onRequestError` (ADR-0067). `dev-up.sh`/`e2e-verify.sh` set the dev one (`STOREFRONT_SENTRY_DSN=` opts out). |
 | `CLIENT_IP_SIGNING_KEY` | unset (unsigned) | The key the storefront signs each shopper's address with for the gateway's rate limiter (ADR-0081); must equal the gateway's `ClientIp:SigningKey`. `dev-up.sh`/`e2e-verify.sh`/`launch.sh` set the dev one (`scripts/lib/client-ip.sh`). Unset = every shopper shares the storefront server's auth window. |
 | `TRUSTED_PROXY_HOPS` | `0` | Reverse proxies in front of the storefront that append `X-Forwarded-For`; the shopper is the entry this many from the right. `0` (dev, directly exposed) believes a client-sent header — production sets the real count. |
+| `COOKIE_SECURE` | unset (= Secure in a production build) | Every storefront cookie is `Secure` under `next start`/standalone and not under `next dev` (ADR-0082). Browsers accept Secure cookies on `http://localhost`, so local production builds work. `false` only for a deliberately plain-http deployment on a non-local host (the .NET twin is `Cookies:Secure`). |
+
+**Browser security policy (ADR-0082).** The storefront sends a per-request nonce CSP plus nosniff, `Referrer-Policy`,
+`X-Frame-Options: DENY`, `Permissions-Policy` and — from a production build reached over https — HSTS
+(`lib/security-headers.ts`). Adding a third-party script, frame, font host or browser API call means adding its
+origin there (and to ADR-0082), or the browser refuses it and `e2e/security-headers.spec.ts` goes red.
 
 Browser telemetry is anonymous by design (owner decision 2026-11-15): no session or user ids, no IP, no replay,
 query strings and tokens scrubbed in the browser **and** in `/rum`. Error pages show a **support reference** (the
