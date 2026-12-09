@@ -20,7 +20,7 @@ public enum SecurityHeaderProfile
 /// <c>lib/security-headers.ts</c>. Every response gets nosniff, Referrer-Policy, X-Frame-Options DENY + CSP
 /// <c>frame-ancestors 'none'</c>, a minimal Permissions-Policy, and — outside Development, when the request reached
 /// our edge over https (directly or per X-Forwarded-Proto from the TLS terminator) — HSTS (a year, subdomains, no
-/// preload). A header an endpoint already set is left alone.
+/// preload). A header an endpoint already set is left alone — except X-Frame-Options, which is always DENY.
 /// </summary>
 public static class SecurityHeaders
 {
@@ -96,7 +96,9 @@ public static class SecurityHeaders
 
         headers.TryAdd("X-Content-Type-Options", "nosniff");
         headers.TryAdd("Referrer-Policy", ReferrerPolicy);
-        headers.TryAdd("X-Frame-Options", "DENY");
+        // Always DENY, overwriting: ASP.NET antiforgery writes its own X-Frame-Options: SAMEORIGIN whenever it issues a
+        // token (every Blazor form page), which would contradict frame-ancestors 'none' below.
+        headers.XFrameOptions = "DENY";
         headers.TryAdd("Permissions-Policy", PermissionsPolicy);
         headers.TryAdd("Content-Security-Policy", ContentSecurityPolicy(profile, websocketOrigin));
         if (!development && https)

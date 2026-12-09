@@ -125,6 +125,8 @@ app.UseAntiforgery();
 app.MapLoginEndpoints();
 app.MapCultureEndpoints();
 app.MapSupportAttachmentProxy();
-app.MapRazorComponents<App>().AddInteractiveServerRenderMode();
+// Blazor's own `frame-ancestors 'self'` CSP header is switched off: SecurityHeaders owns the WHOLE policy (incl.
+// frame-ancestors 'none'), and a CSP already on the response would otherwise keep ours off it (ADR-0082).
+app.MapRazorComponents<App>().AddInteractiveServerRenderMode(o => o.ContentSecurityFrameAncestorsPolicy = null);
 
 app.Run();

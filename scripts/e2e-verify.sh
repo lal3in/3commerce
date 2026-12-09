@@ -497,7 +497,7 @@
 #       every gateway response (health + refused internal paths too) carries nosniff, Referrer-Policy, X-Frame-Options
 #       DENY, Permissions-Policy and an allow-nothing CSP; HSTS only outside Development and only over https (direct or the
 #       first X-Forwarded-Proto hop); the Blazor CSP allows its own wss:// circuit and no inline/eval script; an endpoint's
-#       own header wins; the Admin's inline onerror fallback hash matches every inline handler in the .razor files;
+#       own header wins (X-Frame-Options excepted: antiforgery's SAMEORIGIN becomes DENY); the Admin's inline onerror fallback hash matches every inline handler in the .razor files;
 #       cookies are Secure everywhere but Development (Cookies:Secure overrides) and a production host behind TLS
 #       termination still marks a Secure=false cookie Secure, SameSite floored at Lax
 #   A4  Integration · spine: outbox atomicity, durable redelivery, inbox idempotency

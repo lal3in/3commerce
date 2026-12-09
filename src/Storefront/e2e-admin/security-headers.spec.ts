@@ -39,7 +39,11 @@ test.describe("Admin security headers", () => {
       ["/ledger", /ledger/i],
       ["/mission-control", /mission control/i],
     ] as const) {
-      await page.goto(href);
+      const response = await page.goto(href);
+      // The FULL policy on the interactive pages too — not Blazor's own `frame-ancestors 'self'`-only header.
+      const csp = response?.headers()["content-security-policy"] ?? "";
+      expect(csp, href).toContain("script-src 'self'");
+      expect(csp, href).toContain("frame-ancestors 'none'");
       await expect(page.getByRole("heading", { name: heading }).first()).toBeVisible();
     }
     // An interactive round-trip over the circuit (enhanced navigation through the nav links).

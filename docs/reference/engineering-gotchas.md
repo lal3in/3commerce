@@ -638,7 +638,9 @@ Ledger postings (Payments):
   (ADR-0082): storefront `lib/cookie-options.ts`, .NET `CookieSecurity` (`UseCookieSecurity()` early in the pipeline).
   Likewise a new third-party browser dependency must be added to the CSP (`lib/security-headers.ts` /
   `SecurityHeaders.cs`) — `security-headers.spec.ts` fails on any `securitypolicyviolation`. An inline `on*=` handler
-  in a `.razor` file runs only if its hash is in the Blazor CSP (`SecurityHeadersTests` recomputes it).
+  in a `.razor` file runs only if its hash is in the Blazor CSP (`SecurityHeadersTests` recomputes it). Two framework
+  headers pre-empt ours: Blazor Server's own `frame-ancestors 'self'` CSP on interactive pages (switched off with
+  `ContentSecurityFrameAncestorsPolicy = null`) and antiforgery's `X-Frame-Options: SAMEORIGIN` (overwritten to DENY).
 
 ## Local dev stack
 

@@ -104,6 +104,10 @@ style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' d
 connect-src 'self' ws(s)://<own host>; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
 ```
 
+- Blazor Server (.NET 9+) writes its own `Content-Security-Policy: frame-ancestors 'self'` on interactive pages. It
+  is switched off (`AddInteractiveServerRenderMode(o => o.ContentSecurityFrameAncestorsPolicy = null)`): with it on,
+  the header was already present and our full policy never reached those pages. The admin spec asserts the full
+  policy on each interactive page.
 - Blazor Server needs neither eval nor inline script. The SignalR circuit's websocket goes back to the page's own host
   (named explicitly, because `'self'` misses ws/wss in older engines).
 - The Admin's plain-HTML image fallback (`onerror="this.onerror=null;this.src='/img/image-placeholder.svg'"`,
@@ -111,7 +115,7 @@ connect-src 'self' ws(s)://<own host>; object-src 'none'; base-uri 'self'; form-
   the hash from every inline handler in the `.razor` files, so editing the attribute without the hash fails the unit
   lane.
 - The middleware runs first and writes in `OnStarting` with `TryAdd`, so short-circuits (health, 404, 429) carry the
-  headers and a header an endpoint set itself wins.
+  headers, and a header an endpoint set itself wins — except `X-Frame-Options`, always `DENY` (ASP.NET antiforgery writes `SAMEORIGIN` with every token, which would contradict `frame-ancestors 'none'`).
 
 ### 3. Changing the policy
 

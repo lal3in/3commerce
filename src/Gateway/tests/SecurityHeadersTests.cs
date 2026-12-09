@@ -103,6 +103,18 @@ public class SecurityHeadersTests
         Assert.Equal("no-referrer", context.Response.Headers["Referrer-Policy"].ToString());
     }
 
+    [Fact]
+    public void Antiforgerys_SAMEORIGIN_never_weakens_the_frame_policy()
+    {
+        // ASP.NET antiforgery writes X-Frame-Options: SAMEORIGIN with every token it issues (each Blazor form page).
+        var context = new DefaultHttpContext();
+        context.Response.Headers.XFrameOptions = "SAMEORIGIN";
+
+        SecurityHeaders.Apply(context, SecurityHeaderProfile.BlazorServer, development: true);
+
+        Assert.Equal("DENY", context.Response.Headers.XFrameOptions.ToString());
+    }
+
     /// <summary>
     /// The Admin's inline image fallback is allowed BY HASH: if someone edits the attribute text in a .razor file, the
     /// hash in SecurityHeaders must change with it, or the browser silently stops running the fallback.
