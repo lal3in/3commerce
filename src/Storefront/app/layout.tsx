@@ -11,6 +11,7 @@ import { mergeTheme } from "@/lib/theme";
 import { resolveStorefront } from "@/lib/storefront-context";
 import { FaroInit } from "@/components/telemetry/FaroInit";
 import { resolveEnvironment } from "@/lib/telemetry/release";
+import { safeJsonLd } from "@/lib/json-ld";
 
 /** Browser RUM (lib/telemetry/faro.ts) is on unless FARO_ENABLED=false; runtime config, read per render. */
 function rumConfig(): { enabled: boolean; traceOrigins: string[] } {
@@ -59,12 +60,12 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <script
           type="application/ld+json"
           // Site-wide Organization JSON-LD (mt5_8). Emit one object per script for validators/extensions.
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(organizationJsonLd()) }}
+          dangerouslySetInnerHTML={{ __html: safeJsonLd(organizationJsonLd()) }}
         />
         <script
           type="application/ld+json"
           // Site-wide WebSite + SearchAction JSON-LD (mt5_8).
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(webSiteJsonLd()) }}
+          dangerouslySetInnerHTML={{ __html: safeJsonLd(webSiteJsonLd()) }}
         />
         <NextIntlClientProvider locale={locale} messages={messages}>
           <header className="border-b border-neutral-200">

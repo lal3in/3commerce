@@ -9,6 +9,7 @@ import { AddToCartButton } from "@/components/cart/AddToCartButton";
 import { SafeImage } from "@/components/SafeImage";
 import { breadcrumbJsonLd, productJsonLd, siteUrl } from "@/lib/seo";
 import { productTypeClasses, productTypeInfo } from "@/lib/product-type";
+import { safeJsonLd } from "@/lib/json-ld";
 
 // ISR product page (gateway uses revalidate: 300) for SEO at catalog scale (components.md §1).
 export async function generateMetadata({
@@ -83,7 +84,7 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
       <script
         type="application/ld+json"
         // schema.org JSON-LD for the product + breadcrumb (mt5_8).
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+        dangerouslySetInnerHTML={{ __html: safeJsonLd(jsonLd) }}
       />
       <div className="aspect-square bg-neutral-100 relative rounded-lg overflow-hidden">
         {product.imageUrls[0] && (

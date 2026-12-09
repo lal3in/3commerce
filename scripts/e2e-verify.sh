@@ -941,6 +941,9 @@
 #   A7e Client-IP forwarding unit spec (e2e/client-ip-forwarding.spec.ts "pure", no stack; ADR-0081): the TS signer
 #       matches the .NET test vector, X-Forwarded-For resolves to the entry TRUSTED_PROXY_HOPS from the right, entries are
 #       normalised (port, brackets, ::ffff:), no key or no address = no headers
+#   A7f JSON-LD escaping unit spec (e2e/jsonld-xss.spec.ts "safeJsonLd", no stack; audit F-K): a hostile title stays data
+#       (no </script>, no < > & U+2028/2029) and parses back to the same object; the lint rule bans raw JSON.stringify
+#       inside dangerouslySetInnerHTML; the live half (hostile product page, window.__xss undefined) runs in browser-e2e
 #   A8  No vulnerable NuGet packages
 #   A8b No high/critical vulnerabilities in the storefront production deps (pnpm audit --prod --audit-level high, ADR-0070)
 #
@@ -1488,6 +1491,8 @@ run_automated() {
     # Client-IP signer + X-Forwarded-For resolution (pure half of the spec; the live half runs in L20).
     ( cd "$ROOT/src/Storefront" && pnpm exec playwright test e2e/client-ip-forwarding.spec.ts --project=storefront --grep "pure" --reporter=line >/tmp/3c-client-ip-unit.log 2>&1 ) \
       && pass "A7e client-IP forwarding unit spec" || { fail "A7e client-IP forwarding unit spec"; tail -20 /tmp/3c-client-ip-unit.log; }
+    ( cd "$ROOT/src/Storefront" && pnpm exec playwright test e2e/jsonld-xss.spec.ts --project=storefront --grep "safeJsonLd" --reporter=line >/tmp/3c-jsonld-unit.log 2>&1 ) \
+      && pass "A7f JSON-LD escaping unit spec" || { fail "A7f JSON-LD escaping unit spec"; tail -20 /tmp/3c-jsonld-unit.log; }
   else
     fail "A7 storefront deps could not be installed (run: cd src/Storefront && pnpm install --frozen-lockfile)"
   fi
