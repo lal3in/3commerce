@@ -227,14 +227,24 @@ public class CheckoutOfferGateParityTests(Phase3Fixture fixture) : IAsyncLifetim
         {
             tenantId = TenantId,
             name = $"Parity-{Guid.NewGuid():N}"[..20],
-            visibility = 1,
+            visibility = 4, // Public: the storefront-scoped listing shows only a store the caller may see (ADR-0083)
             currency,
         });
         response.EnsureSuccessStatusCode();
         var id = (await response.Content.ReadFromJsonAsync<StorefrontDto>())!.Id;
 
+        // …and only an Active one: stands in for activation (go-live readiness is not what this suite is about).
+        using (var scope = fixture.Catalog.Services.CreateScope())
+        {
+            var catalog = scope.ServiceProvider.GetRequiredService<CatalogDbContext>();
+            await catalog.Database.ExecuteSqlInterpolatedAsync(
+                $"""UPDATE catalog."Storefronts" SET "State" = {(int)StorefrontState.Active} WHERE "Id" = {id}""");
+        }
+
         await WaitAsync(async db => await db.StorefrontTaxCopies.AsNoTracking().AnyAsync(c => c.StorefrontId == id), $"Storefront {id} (draft)");
-        await fixture.PublishAsync(new StorefrontConfigChanged(id, TenantId, "Parity", currency, 0, IsLive: true, TaxInclusive: false, DiscountBps: 0, Visibility: 4));
+        // Dated ahead (ADR-0083 AsOf) so a republish-facts elsewhere can't overwrite it with Catalog's row.
+        await fixture.PublishAsync(new StorefrontConfigChanged(id, TenantId, "Parity", currency, 0, IsLive: true, TaxInclusive: false, DiscountBps: 0,
+            Visibility: 4, AsOf: DateTimeOffset.UtcNow.AddYears(1)));
         await WaitAsync(async db => await db.StorefrontTaxCopies.AsNoTracking().AnyAsync(c => c.StorefrontId == id && c.IsLive), $"Storefront {id} (live)");
         return id;
     }
