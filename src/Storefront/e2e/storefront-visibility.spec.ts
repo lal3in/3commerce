@@ -36,7 +36,7 @@ test.describe("Storefront visibility (ADR-0083)", () => {
 
       await page.getByLabel("Store password").fill("not-the-password");
       await page.getByRole("button", { name: "Enter store" }).click();
-      await expect(page.getByRole("alert")).toContainText("That password is not right");
+      await expect(gate.getByRole("alert")).toContainText("That password is not right"); // not Next's route announcer
 
       await page.getByLabel("Store password").fill(PASSWORD);
       await page.getByRole("button", { name: "Enter store" }).click();

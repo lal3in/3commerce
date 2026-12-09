@@ -34,22 +34,26 @@ test.describe("Commerce ops storefront lifecycle", () => {
 
     // Draft: Preview/Pause/Archive are offered, Activate is not (Draft cannot activate).
     await expect(stateCell).toHaveText("Draft");
-    await expect(row.getByRole("button", { name: "Preview" })).toBeVisible();
+    await expect(row.getByRole("button", { name: "Preview", exact: true })).toBeVisible();
     await expect(row.getByRole("button", { name: "Activate" })).toHaveCount(0);
     await expect(row.getByRole("button", { name: "Pause" })).toBeVisible();
 
     // Draft → Preview. The previewing row must no longer offer Preview (the old 400).
-    await row.getByRole("button", { name: "Preview" }).click();
+    await row.getByRole("button", { name: "Preview", exact: true }).click();
     await expect(stateCell).toHaveText("Preview");
-    await expect(row.getByRole("button", { name: "Preview" })).toHaveCount(0);
+    await expect(row.getByRole("button", { name: "Preview", exact: true })).toHaveCount(0);
     await expect(row.getByRole("button", { name: "Activate" })).toBeVisible();
     await expect(page.getByText(/cannot perform this transition/i)).toHaveCount(0);
+
+    // ADR-0083: a Preview store is hidden from shoppers; the operator opens it with a preview link (Draft rows have none).
+    await row.getByRole("button", { name: "Preview link" }).click();
+    await expect(page.getByTestId("preview-link").getByRole("link")).toHaveAttribute("href", /\/preview\/storefront\?token=sfa1\./);
 
     // Preview → Paused, and Paused may re-enter Preview.
     await row.getByRole("button", { name: "Pause" }).click();
     await expect(stateCell).toHaveText("Paused");
     await expect(row.getByRole("button", { name: "Pause" })).toHaveCount(0);
-    await row.getByRole("button", { name: "Preview" }).click();
+    await row.getByRole("button", { name: "Preview", exact: true }).click();
     await expect(stateCell).toHaveText("Preview");
 
     // Archive is terminal — the admin list excludes Archived storefronts, so the row disappears.

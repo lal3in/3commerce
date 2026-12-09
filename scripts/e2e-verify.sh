@@ -1105,7 +1105,8 @@
 #       storefront visibility (ADR-0083, audit B4; e2e/storefront-visibility.spec.ts, own stores taken live through the
 #       admin API): a Password store shows only its password page, a wrong password is refused, the right one sets an
 #       HttpOnly 3c_sfa_<id> cookie, opens the store and renders it noindex; a Private store and an unknown slug are 404;
-#       a Preview store is 404 until the operator's preview link opens it (noindex)
+#       a Preview store is 404 until the operator's preview link opens it (noindex); the admin's Commerce ops offers a
+#       Preview link on a Preview row and shows the /preview/storefront link (e2e-admin/storefront-lifecycle.spec.ts)
 #   L20b Telemetry reaches the LGTM stack (observability audit P0-3/P1-1/P1-4): after the live journeys, Loki holds
 #       gateway logs (OTLP logs pipeline, service_name=gateway) and Tempo holds Npgsql DB spans
 #       (span.db.system.name=postgresql) and Admin traces (resource.service.name=admin, from L20's admin flows);
