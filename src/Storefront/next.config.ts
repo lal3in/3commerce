@@ -4,6 +4,7 @@ import path from "node:path";
 import type { NextConfig } from "next";
 import createNextIntlPlugin from "next-intl/plugin";
 import { ALLOWED_IMAGE_HOSTS } from "./lib/image-hosts";
+import { STATIC_SECURITY_HEADERS } from "./lib/security-headers";
 
 /**
  * Release identity stamped into the bundle (ADR-0064; read back by lib/telemetry/release.ts). Same sources and
@@ -63,6 +64,13 @@ const nextConfig: NextConfig = {
     NEXT_PUBLIC_SERVICE_VERSION: release.serviceVersion,
     NEXT_PUBLIC_VCS_REVISION: release.revision,
   },
+  // Baseline security headers on EVERY response — pages, API routes, static files (ADR-0082). The per-page nonce CSP
+  // and HSTS come from middleware.ts; lib/security-headers.ts is the one place the policy is written down.
+  async headers() {
+    return [{ source: "/:path*", headers: [...STATIC_SECURITY_HEADERS] }];
+  },
+  // Don't advertise the framework/version.
+  poweredByHeader: false,
   experimental: {
     // Server-rendered pages carry <meta name="traceparent"> for the SSR trace, so an error page rendered in
     // the browser can show the trace id as its support reference (app/error.tsx).

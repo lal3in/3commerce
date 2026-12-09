@@ -62,7 +62,8 @@ public static class AuthEndpoints
         httpContext.Response.Cookies.Append(SessionCookieName, result.RawSessionToken, new CookieOptions
         {
             HttpOnly = true,
-            Secure = httpContext.Request.IsHttps,
+            // Secure comes from the host cookie policy (CookieSecurity, ADR-0082): ALWAYS outside Development — TLS
+            // ends upstream, so Request.IsHttps is false here in production and must not decide it (audit F-G).
             SameSite = SameSiteMode.Lax,
             Expires = result.ExpiresAt,
             Path = "/",

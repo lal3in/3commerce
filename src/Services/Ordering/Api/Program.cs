@@ -9,6 +9,7 @@ using ThreeCommerce.BuildingBlocks.Infrastructure.Messaging;
 using ThreeCommerce.BuildingBlocks.Infrastructure.Observability;
 using ThreeCommerce.BuildingBlocks.Infrastructure.Scheduling;
 using ThreeCommerce.BuildingBlocks.Infrastructure.Web;
+using ThreeCommerce.BuildingBlocks.Observability.WebSecurity;
 using ThreeCommerce.Ordering.Api;
 using ThreeCommerce.Ordering.Api.Endpoints;
 using ThreeCommerce.Ordering.Infrastructure;
@@ -90,9 +91,13 @@ builder.Services.ConfigureOpenTelemetryMeterProvider(metrics => metrics.AddMeter
 
 ThreeCommerce.Ordering.Api.Endpoints.CartEndpoints.StoreCurrency = builder.Configuration["Store:Currency"] ?? "EUR";
 
+// The cookie this service sets reaches the browser through the gateway: Secure outside Development (ADR-0082).
+builder.Services.AddCookieSecurity(builder.Configuration, builder.Environment);
+
 var app = builder.Build();
 
 app.UseApiProblemDetails();
+app.UseCookieSecurity();
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();

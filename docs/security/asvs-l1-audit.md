@@ -45,7 +45,7 @@ OWASP ASVS Level 1. Scope: ADR-0012 conditions, PRD §9. Status legend: ✅ pass
 | 3.2.3 | Token stored hashed at rest | ✅ | only SHA-256 of the token in `Sessions.TokenHash` |
 | 3.3.1 | Logout invalidates the session | ✅ | revoke row; gateway cache ≤ 60s bound (NFR-8) |
 | 3.3.2 | Re-auth / revocation on credential change | ✅ | password reset revokes all sessions |
-| 3.4.1 | Cookies `Secure` (when HTTPS) | ✅ | `Secure = IsHttps`, `HttpOnly`, `SameSite=Lax` |
+| 3.4.1 | Cookies `Secure` | ✅ | **Finding fixed 2026-12 (audit F-G):** `Secure = IsHttps` was false behind TLS termination and the storefront's re-set `3c_session` had no flag at all. Now one policy per surface (ADR-0082): storefront `lib/cookie-options.ts` (Secure in a production build), .NET `CookieSecurity` (`CookiePolicyOptions.Secure = Always` outside Development) on Identity, Ordering, Admin, Supplier Portal; `HttpOnly`, `SameSite=Lax` (`SecurityHeadersTests`, `IdentityAuthTests`, `security-headers.spec.ts`) |
 | 3.4.2 | Cookies `HttpOnly` | ✅ | always set |
 | 3.5.2 | No static API secrets in the browser | ✅ | opaque cookie only; no JWT/keys client-side |
 
@@ -75,6 +75,7 @@ OWASP ASVS Level 1. Scope: ADR-0012 conditions, PRD §9. Status legend: ✅ pass
 |---|-------------|--------|----------|
 | 14.2.1 | Dependencies scanned for vulnerabilities | ✅ | NuGet: `dotnet list package --vulnerable --include-transitive` fails CI `build-test` and `e2e-verify.sh` A8 on any finding, and restore audits with warnings-as-errors. Storefront (pnpm, ADR-0070): `pnpm audit --prod --audit-level high` fails CI `browser-e2e` (step "pnpm vulnerable package scan (production deps)") and `e2e-verify.sh` A8b on any high/critical production finding |
 | 14.3.2 | No debug/dev features in production | ✅ | `/dev/simulate-payment`, OpenAPI, dev admin seed all gated on Development; `PaymentModeGuard` refuses to boot outside Development with `Payments:Mode=LocalMock` or `AllowMockEmail=true` (ADR-0039); `DevSecretGuard` refuses the committed dev ES256 key outside Development (BL-11) |
+| 14.4.3–14.4.7 | Browser security headers (CSP, nosniff, Referrer-Policy, frame-ancestors / X-Frame-Options, HSTS) | ✅ | **Finding fixed 2026-12 (audit F-G):** none were sent. Storefront: per-request nonce CSP + `'strict-dynamic'` (`middleware.ts`), static headers in `next.config.ts`; Admin / Supplier Portal: Blazor CSP; gateway: allow-nothing API CSP; HSTS (1 y, subdomains, no preload) from production over https (ADR-0082; Playwright `security-headers.spec.ts` fails on any CSP violation) |
 | 14.4.1 | Secrets out of source where it matters | ⚠️ | dev-only ES256 keypair + dev DB passwords are committed for local dev (documented); **generate fresh secrets per deployed environment** |
 
 ## Open follow-ups (before live traffic)

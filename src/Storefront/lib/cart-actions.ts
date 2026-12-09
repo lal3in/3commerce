@@ -4,6 +4,7 @@ import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { CheckoutBlock, clientIpHeaders, GATEWAY_URL, getCartShippingQuotes, getCartSummary, readProblem, type CartSummaryDto } from "./gateway";
+import { privateCookie } from "./cookie-options";
 import { resolveStorefront } from "./storefront-context";
 import { isCompleteDestination, rememberShipDestination } from "./shipping-basis";
 
@@ -23,7 +24,7 @@ async function relayCartCookie(response: Response): Promise<void> {
   const match = response.headers.get("set-cookie")?.match(/3c_cart=([^;]+)/);
   if (match) {
     const store = await cookies();
-    store.set("3c_cart", match[1], { httpOnly: true, sameSite: "lax", path: "/" });
+    store.set("3c_cart", match[1], privateCookie());
   }
 }
 
@@ -240,10 +241,10 @@ export async function submitCheckout(prev: CheckoutState, formData: FormData): P
     cookieStore.delete("3c_guest_email");
     cookieStore.delete("3c_guest_details");
   } else {
-    cookieStore.set("3c_guest_email", body.email, { httpOnly: true, sameSite: "lax", path: "/", maxAge: 3600 });
+    cookieStore.set("3c_guest_email", body.email, { ...privateCookie(), maxAge: 3600 });
     // Stash what the guest just typed so the post-checkout account offer isn't an empty form (mem_1).
     const details = JSON.stringify({ name: body.shippingAddress.name, phone: String(formData.get("phone") ?? "") });
-    cookieStore.set("3c_guest_details", details, { httpOnly: true, sameSite: "lax", path: "/", maxAge: 3600 });
+    cookieStore.set("3c_guest_details", details, { ...privateCookie(), maxAge: 3600 });
   }
   redirect(`/checkout/confirmation?order=${result.orderId}`);
 }

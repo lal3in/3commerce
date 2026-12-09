@@ -29,6 +29,31 @@ public class IdentityAuthTests(Phase2Fixture fixture)
         Assert.Equal(await first.Content.ReadAsStringAsync(), await second.Content.ReadAsStringAsync());
     }
 
+    /// <summary>
+    /// Audit F-G (ADR-0082): behind TLS termination Identity sees plain http, so the session cookie's Secure flag must come
+    /// from the host cookie policy (always outside Development; <c>Cookies:Secure</c> forces it here), never IsHttps.
+    /// </summary>
+    [Theory]
+    [InlineData("true", true)]
+    [InlineData(null, false)] // Development over plain http (the bare-run default): usable without TLS
+    public async Task Login_cookie_takes_its_Secure_flag_from_the_host_policy_not_the_hop(string? secureSetting, bool expectSecure)
+    {
+        using var identity = fixture.CreateIdentityFactory(
+            secureSetting is null ? null : new Dictionary<string, string?> { ["Cookies:Secure"] = secureSetting });
+        using var client = identity.CreateClient(new() { HandleCookies = false });
+        var email = $"secure-cookie-{Guid.NewGuid():N}@example.com";
+        await client.PostAsJsonAsync("/register", new { email, password = "a-strong-password" });
+
+        var login = await client.PostAsJsonAsync("/login", new { email, password = "a-strong-password" });
+        login.EnsureSuccessStatusCode();
+
+        var setCookie = login.Headers.GetValues("Set-Cookie")
+            .First(c => c.StartsWith(AuthEndpoints.SessionCookieName, StringComparison.Ordinal));
+        Assert.Equal(expectSecure, setCookie.Contains("secure", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains("httponly", setCookie, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("samesite=lax", setCookie, StringComparison.OrdinalIgnoreCase);
+    }
+
     [Fact]
     public async Task Session_is_revoked_immediately_on_logout()
     {

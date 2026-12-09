@@ -1,5 +1,6 @@
 import { cookies } from "next/headers";
 import { getAddresses, getCartShippingQuotes, type AddressDto, type CartDto } from "@/lib/gateway";
+import { privateCookie } from "@/lib/cookie-options";
 
 /**
  * The shipping basis the cart preview scores promotions against (ADR-0051).
@@ -59,12 +60,7 @@ export function isCompleteDestination(destination: Partial<ShipDestination> | nu
  */
 export async function rememberShipDestination(destination: ShipDestination): Promise<void> {
   const jar = await cookies();
-  jar.set(SHIP_TO_COOKIE, JSON.stringify(destination), {
-    httpOnly: true,
-    sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
-    path: "/",
-  });
+  jar.set(SHIP_TO_COOKIE, JSON.stringify(destination), privateCookie());
 }
 
 /** The destination a guest already entered at checkout, if any. Malformed cookies are simply ignored. */

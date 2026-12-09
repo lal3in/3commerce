@@ -632,6 +632,16 @@ Ledger postings (Payments):
   and backfill the old rows (`order-confirmed-backfill support-order-owner`). A consumer that skips an existing row
   must learn to FILL the new field, or a re-sent event can never repair it. Pinned by `SupportOrderOwnershipTests`.
 
+- **Never decide a cookie's `Secure` flag from the request (`Secure = Request.IsHttps`).** TLS ends at the ingress, so
+  every hop behind it is plain http and the flag silently never got set — on Identity's session cookie, Ordering's
+  cart cookie and the storefront's re-set `3c_session` (audit F-G). Cookies come from ONE policy per surface
+  (ADR-0082): storefront `lib/cookie-options.ts`, .NET `CookieSecurity` (`UseCookieSecurity()` early in the pipeline).
+  Likewise a new third-party browser dependency must be added to the CSP (`lib/security-headers.ts` /
+  `SecurityHeaders.cs`) — `security-headers.spec.ts` fails on any `securitypolicyviolation`. An inline `on*=` handler
+  in a `.razor` file runs only if its hash is in the Blazor CSP (`SecurityHeadersTests` recomputes it). Two framework
+  headers pre-empt ours: Blazor Server's own `frame-ancestors 'self'` CSP on interactive pages (switched off with
+  `ContentSecurityFrameAncestorsPolicy = null`) and antiforgery's `X-Frame-Options: SAMEORIGIN` (overwritten to DENY).
+
 ## Local dev stack
 
 - **`53300 too many connections` from the shared dev Postgres.** Every service pool defaults to Npgsql `Maximum Pool Size=100`; 14 databases + 13 services + the worker, with a heavy Playwright run, held ordering_svc 38 and audit_svc 30 connections and hit the default `max_connections=100` (2026-12-01). Local Postgres (`docker-compose.infra.yml`, `docker-compose.db.yml`, Helm chart) now runs `max_connections=300` (~10 MB per backend). Check with `docker exec 3commerce-postgres psql -U postgres -c 'show max_connections'`; an existing container needs `infra_down`/`infra_up` to recreate (volumes are kept).

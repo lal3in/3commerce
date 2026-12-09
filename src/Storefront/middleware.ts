@@ -1,4 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { preferenceCookie } from "./lib/cookie-options";
+import { arrivedOverHttps, buildCsp, HSTS_VALUE, publicGatewayOrigins } from "./lib/security-headers";
 
 // Entering a local storefront landing page (/{slug}) pins that storefront for the rest of the
 // shopping session via a cookie — the main routes (home/search/PDP/cart/checkout) resolve their
@@ -28,12 +30,27 @@ export function middleware(request: NextRequest) {
       : NextResponse.next();
   }
 
+  // Content-Security-Policy with a fresh nonce per page (ADR-0082). The SAME header goes on the request, where Next.js
+  // reads the nonce back and stamps it on its own scripts, and on the response, where the browser enforces it.
+  const production = process.env.NODE_ENV === "production";
+  const https = arrivedOverHttps(request.headers.get("x-forwarded-proto"), request.nextUrl.protocol);
+  const nonce = btoa(crypto.randomUUID());
+  const csp = buildCsp({ nonce, dev: !production, https, connectOrigins: publicGatewayOrigins() });
+  const requestHeaders = new Headers(request.headers);
+  requestHeaders.set("x-nonce", nonce);
+  requestHeaders.set("Content-Security-Policy", csp);
+
   const segments = pathname.split("/").filter(Boolean);
-  const response = NextResponse.next();
+  const response = NextResponse.next({ request: { headers: requestHeaders } });
+  response.headers.set("Content-Security-Policy", csp);
+  // HSTS only from a production build reached over https (TLS terminated upstream) — never on plain-http dev, where
+  // a cached policy for localhost would break every other local port.
+  if (production && https) response.headers.set("Strict-Transport-Security", HSTS_VALUE);
+
   if (segments.length === 1) {
     const slug = segments[0].toLowerCase();
     if (!RESERVED.has(slug) && !slug.includes(".")) {
-      response.cookies.set(STOREFRONT_COOKIE, slug, { path: "/", sameSite: "lax" });
+      response.cookies.set(STOREFRONT_COOKIE, slug, preferenceCookie());
     }
   }
 

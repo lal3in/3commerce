@@ -2,6 +2,7 @@
 
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { privateCookie } from "./cookie-options";
 import { clientIpHeaders, GATEWAY_URL } from "./gateway";
 
 export type AuthState = { error?: string; mfaRequired?: boolean };
@@ -109,10 +110,7 @@ async function forwardSessionCookie(response: Response): Promise<void> {
   const match = setCookie?.match(/3c_session=([^;]+)/);
   if (match) {
     const cookieStore = await cookies();
-    cookieStore.set("3c_session", match[1], {
-      httpOnly: true,
-      sameSite: "lax",
-      path: "/",
-    });
+    // The cookie the browser actually holds (login is a server action): Secure in production (audit F-G, ADR-0082).
+    cookieStore.set("3c_session", match[1], privateCookie());
   }
 }
