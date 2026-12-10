@@ -8,6 +8,10 @@
     {
         <p style="color:#b91c1c;">@L["Login.Error.Mfa"]</p>
     }
+    else if (Nav.Uri.Contains("error=4"))
+    {
+        <p style="color:#b91c1c;">@L["Login.Error.Expired"]</p>
+    }
     else if (Nav.Uri.Contains("error"))
     {
         <p style="color:#b91c1c;">@L["Login.Error.Invalid"]</p>

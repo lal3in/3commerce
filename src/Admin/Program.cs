@@ -37,12 +37,10 @@ builder.Services.Configure<RequestLocalizationOptions>(options =>
 });
 
 // Local cookie auth for the admin app itself; the gateway session token is stored as a claim
-// and forwarded to the gateway by GatewayClient (ADR-0019).
+// and forwarded to the gateway by GatewayClient (ADR-0019). The cookie never outlives the Identity session: re-checked
+// against Identity per request (cached ≤ 60 s), 12-hour sliding idle timeout, revoked at sign-out (ADR-0084).
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
-    .AddCookie(options =>
-    {
-        options.LoginPath = "/login";
-    });
+    .AddPortalSessionCookie();
 builder.Services.AddAuthorization(options =>
     options.AddPolicy("admin", p => p.RequireRole("admin")));
 builder.Services.AddCascadingAuthenticationState();
@@ -86,7 +84,11 @@ builder.AddClientIpSigning();
 // Every cookie (sign-in ticket, antiforgery, culture) Secure outside Development, SameSite ≥ Lax (ADR-0082).
 builder.Services.AddCookieSecurity(builder.Configuration, builder.Environment);
 
+// Admin:AllowedIPs fails closed outside Development; '*' opens it deliberately (ADR-0084).
+var allowlist = AdminIpAllowlist.Register(builder);
+
 var app = builder.Build();
+allowlist.LogPolicy(app.Logger);
 // Baseline browser headers + the Blazor Server CSP on every response, health probe included (ADR-0082).
 app.UseSecurityHeaders(SecurityHeaderProfile.BlazorServer);
 app.UseTrustedForwardedHeaders();

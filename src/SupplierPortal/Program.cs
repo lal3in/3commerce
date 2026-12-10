@@ -34,8 +34,10 @@ builder.Services.Configure<RequestLocalizationOptions>(options =>
 builder.AddBlazorServerTelemetry("supplier-portal");
 
 builder.Services.AddRazorComponents().AddInteractiveServerComponents();
+// The cookie carries the Identity session token and never outlives it: re-checked against Identity per request
+// (cached ≤ 60 s), 12-hour sliding idle timeout, revoked at sign-out (ADR-0084).
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
-    .AddCookie(options => options.LoginPath = "/login");
+    .AddPortalSessionCookie();
 builder.Services.AddAuthorization();
 builder.Services.AddCascadingAuthenticationState();
 builder.Services.AddHttpClient("gateway", c =>
@@ -78,9 +80,10 @@ app.Use(async (context, next) =>
 app.UseRequestLocalization(app.Services.GetRequiredService<IOptions<RequestLocalizationOptions>>().Value);
 
 app.UseStaticFiles();
-app.UseAntiforgery();
 app.UseAuthentication();
 app.UseAuthorization();
+// After authentication: a token issued to a signed-in supplier (the sign-out form) validates against that user.
+app.UseAntiforgery();
 
 app.MapCultureEndpoints();
 app.MapLoginEndpoints();

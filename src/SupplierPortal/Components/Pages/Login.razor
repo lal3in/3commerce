@@ -10,7 +10,11 @@
         <CultureSelector />
     </div>
     <h1>@L["Login_Title"]</h1>
-    @if (Nav.Uri.Contains("error"))
+    @if (Nav.Uri.Contains("error=4"))
+    {
+        <p style="color:#b91c1c;">@L["Login_Error_Expired"]</p>
+    }
+    else if (Nav.Uri.Contains("error"))
     {
         <p style="color:#b91c1c;">@L["Login_Error"]</p>
     }
