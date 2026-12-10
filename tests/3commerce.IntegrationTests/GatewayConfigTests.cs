@@ -46,7 +46,7 @@ public sealed class GatewayConfigTests
         var route = Assert.Single(routes);
         Assert.Equal("catalog-import", route.Value.GetProperty("ClusterId").GetString());
         Assert.Equal("/api/catalog/admin/import-runs", route.Value.GetProperty("Match").GetProperty("Path").GetString());
-        Assert.Equal(["POST"], route.Value.GetProperty("Match").GetProperty("Methods").EnumerateArray().Select(m => m.GetString()).ToArray());
+        Assert.Equal(new[] { "POST" }, route.Value.GetProperty("Match").GetProperty("Methods").EnumerateArray().Select(m => m.GetString() ?? "").ToArray());
 
         var clusters = proxy.GetProperty("Clusters");
         Assert.Equal(
