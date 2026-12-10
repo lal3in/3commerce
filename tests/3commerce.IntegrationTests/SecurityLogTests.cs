@@ -27,6 +27,7 @@ public sealed class SecurityLogTests
     [Theory]
     [InlineData(typeof(AuthService))]
     [InlineData(typeof(PermissionGate))]
+    [InlineData(typeof(StepUpGate))]
     [InlineData(typeof(SessionAuthMiddleware))]
     public void The_security_loggers_categories_are_labelled_security_by_the_collector(Type loggerCategory) =>
         Assert.Matches(SecurityCategory(), loggerCategory.FullName!);

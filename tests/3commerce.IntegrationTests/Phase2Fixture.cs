@@ -72,7 +72,7 @@ public sealed class Phase2Fixture : IAsyncLifetime
         CreateFactory<ThreeCommerce.Entity.Api.IApiMarker, ThreeCommerce.Entity.Infrastructure.EntityDbContext>("entity_db");
 
     /// <summary>Mints the ES256 internal-claims JWT a service expects in X-Internal-Claims.</summary>
-    public string MintInternalClaims(Guid userId, string role, string? email = null, string? tenantId = null, bool emailVerified = false)
+    public string MintInternalClaims(Guid userId, string role, string? email = null, string? tenantId = null, bool emailVerified = false, StepUpClaims? stepUp = null)
     {
         var now = DateTime.UtcNow;
         var claims = new Dictionary<string, object>
@@ -83,6 +83,8 @@ public sealed class Phase2Fixture : IAsyncLifetime
             ["tenant"] = tenantId ?? "00000000-0000-0000-0000-000000000001",
             ["email_verified"] = emailVerified ? "true" : "false",
         };
+        // A freshly stepped-up operator unless the test says otherwise (ADR-0085).
+        (stepUp ?? StepUpClaims.Fresh).AddTo(claims);
         if (!string.IsNullOrWhiteSpace(email))
         {
             claims["email"] = email;

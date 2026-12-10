@@ -32,6 +32,20 @@ public class TotpTests
         Assert.False(Totp.Verify(secret, Totp.Compute(secret, now.AddSeconds(2 * Totp.StepSeconds)), now));
     }
 
+    [Fact]
+    public void VerifyStep_names_the_time_step_a_code_belongs_to_so_callers_can_refuse_its_replay()
+    {
+        var secret = Totp.GenerateSecret();
+        var now = DateTimeOffset.FromUnixTimeSeconds(1_700_000_010);
+        var step = Totp.StepOf(now);
+
+        Assert.Equal(step, Totp.VerifyStep(secret, Totp.Compute(secret, now), now));
+        Assert.Equal(step - 1, Totp.VerifyStep(secret, Totp.Compute(secret, now.AddSeconds(-Totp.StepSeconds)), now));
+        Assert.Equal(step + 1, Totp.VerifyStep(secret, Totp.Compute(secret, now.AddSeconds(Totp.StepSeconds)), now));
+        Assert.Null(Totp.VerifyStep(secret, Totp.Compute(secret, now.AddSeconds(2 * Totp.StepSeconds)), now));
+        Assert.Null(Totp.VerifyStep(secret, "12345", now));
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData("12345")]

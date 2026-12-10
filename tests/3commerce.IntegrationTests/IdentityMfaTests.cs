@@ -39,8 +39,10 @@ public class IdentityMfaTests(Phase2Fixture fixture)
         // Enroll: begin -> confirm with a code computed from the returned secret.
         var begin = await PostJsonAsync(client, "/mfa/enroll/begin", null, token);
         var start = (await begin.Content.ReadFromJsonAsync<EnrollStart>())!;
+        // The previous step's code (inside the ±1 window): every later code is then of a NEWER step — a TOTP code works
+        // once, so reusing the confirm code at the challenge would be refused as a replay (audit B6).
         var confirm = await PostJsonAsync(client, "/mfa/enroll/confirm",
-            new { code = Totp.Compute(start.SecretBase32, DateTimeOffset.UtcNow) }, token);
+            new { code = Totp.Compute(start.SecretBase32, DateTimeOffset.UtcNow.AddSeconds(-Totp.StepSeconds)) }, token);
         var recovery = (await confirm.Content.ReadFromJsonAsync<RecoveryCodesBody>())!;
         Assert.Equal(8, recovery.RecoveryCodes.Count);
 
@@ -77,8 +79,10 @@ public class IdentityMfaTests(Phase2Fixture fixture)
         var token = ExtractSessionCookie(login);
         var begin = await PostJsonAsync(client, "/mfa/enroll/begin", null, token);
         var start = (await begin.Content.ReadFromJsonAsync<EnrollStart>())!;
+        // The previous step's code (inside the ±1 window): every later code is then of a NEWER step — a TOTP code works
+        // once, so reusing the confirm code at the challenge would be refused as a replay (audit B6).
         var confirm = await PostJsonAsync(client, "/mfa/enroll/confirm",
-            new { code = Totp.Compute(start.SecretBase32, DateTimeOffset.UtcNow) }, token);
+            new { code = Totp.Compute(start.SecretBase32, DateTimeOffset.UtcNow.AddSeconds(-Totp.StepSeconds)) }, token);
         var recovery = (await confirm.Content.ReadFromJsonAsync<RecoveryCodesBody>())!;
 
         // Burn a recovery code on a pending login.
