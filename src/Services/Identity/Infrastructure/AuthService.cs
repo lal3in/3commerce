@@ -167,7 +167,12 @@ public sealed class AuthService(
         await scope.CommitAsync(ct);
 
         logger.LoginSucceeded(user.Id, user.TenantId, mfaPending);
-        return new LoginResult(rawToken, user.Id, user.Role, session.ExpiresAt, mfaPending);
+        if (user.MustChangePassword)
+        {
+            logger.LoginPasswordChangeRequired(user.Id, user.TenantId);
+        }
+
+        return new LoginResult(rawToken, user.Id, user.Role, session.ExpiresAt, mfaPending, user.MustChangePassword);
     }
 
     public async Task LogoutAsync(string rawSessionToken, CancellationToken ct)
@@ -279,7 +284,8 @@ public sealed class AuthService(
             .Join(db.Users, s => s.UserId, u => u.Id, (s, u) => new { Session = s, User = u })
             .Join(db.Principals, x => x.User.PrincipalId, p => p.Id, (x, p) => new { x.Session, x.User, Principal = p })
             .Where(x => x.Session.ClaimsVersion == x.Principal.ClaimsVersion && x.Principal.Status == PrincipalStatus.Active)
-            .Where(x => x.User.TenantId != null)
+            // An operator-reset password must be replaced first (audit F-O): until then the session holds no claims.
+            .Where(x => x.User.TenantId != null && !x.User.MustChangePassword)
             .Select(x => new SessionInfo(
                 x.Session.Id, x.User.Id, x.User.TenantId!.Value, x.User.Role, x.User.Email, x.Session.ExpiresAt,
                 x.Session.StrongAuthAt, x.Session.StrongAuthAt != null ? "pwd otp" : "pwd", x.User.EmailVerified, x.User.SupplierEntityId))
@@ -297,7 +303,7 @@ public sealed class AuthService(
     public async Task<MfaStatus?> GetMfaStatusAsync(string rawSessionToken, CancellationToken ct)
     {
         await using var scope = await db.BeginTenantScopeAsync(TenantContext.Platform(), ct);
-        var resolved = await ResolveSessionAsync(rawSessionToken, includePending: true, ct);
+        var resolved = await ResolveSessionAsync(rawSessionToken, includePending: true, ct, includePasswordChange: true);
         if (resolved is null)
         {
             return null;
@@ -387,7 +393,7 @@ public sealed class AuthService(
     public async Task<bool> CompleteMfaChallengeAsync(string rawSessionToken, string code, CancellationToken ct)
     {
         await using var scope = await db.BeginTenantScopeAsync(TenantContext.Platform(), ct);
-        var resolved = await ResolveSessionAsync(rawSessionToken, includePending: true, ct);
+        var resolved = await ResolveSessionAsync(rawSessionToken, includePending: true, ct, includePasswordChange: true);
         var now = time.GetUtcNow();
         if (resolved is null || !resolved.Value.Session.MfaPending)
         {
@@ -470,8 +476,78 @@ public sealed class AuthService(
         return true;
     }
 
-    /// <summary>Live session + user by raw token; <paramref name="includePending"/> admits MFA-pending sessions.</summary>
-    private async Task<(Session Session, User User)?> ResolveSessionAsync(string rawSessionToken, bool includePending, CancellationToken ct)
+    public async Task<PasswordChangeResult> ChangePasswordAsync(
+        string rawSessionToken, string currentPassword, string newPassword, CancellationToken ct)
+    {
+        // Token-keyed like Logout / the MFA challenge: platform scope resolves the session's user across tenants.
+        await using var scope = await db.BeginTenantScopeAsync(TenantContext.Platform(), ct);
+        var resolved = await ResolveSessionAsync(rawSessionToken, includePending: false, ct, includePasswordChange: true);
+        if (resolved is null)
+        {
+            return PasswordChangeResult.NoSession;
+        }
+
+        var (session, user) = resolved.Value;
+        var now = time.GetUtcNow();
+        if (user.LockoutUntil is { } until && until > now)
+        {
+            logger.PasswordChangeFailed(user.Id, user.TenantId, user.FailedLoginCount);
+            return PasswordChangeResult.WrongPassword;
+        }
+
+        // The current password is re-proven, and a wrong one feeds the login lockout: a stolen session is not a
+        // password oracle.
+        if (!passwordHasher.Verify(currentPassword, user.PasswordHash))
+        {
+            user.FailedLoginCount++;
+            if (user.FailedLoginCount >= LockoutThreshold)
+            {
+                var minutes = Math.Min(Math.Pow(2, user.FailedLoginCount - LockoutThreshold), MaxLockout.TotalMinutes);
+                user.LockoutUntil = now.AddMinutes(minutes);
+                logger.AccountLockedOut(user.Id, user.TenantId, user.FailedLoginCount, user.LockoutUntil.Value, "password-change");
+            }
+            else
+            {
+                logger.PasswordChangeFailed(user.Id, user.TenantId, user.FailedLoginCount);
+            }
+
+            await db.SaveChangesAsync(ct);
+            await scope.CommitAsync(ct);
+            return PasswordChangeResult.WrongPassword;
+        }
+
+        if (string.Equals(currentPassword, newPassword, StringComparison.Ordinal))
+        {
+            return PasswordChangeResult.SamePassword;
+        }
+
+        user.PasswordHash = passwordHasher.Hash(newPassword);
+        user.MustChangePassword = false;
+        user.FailedLoginCount = 0;
+        user.LockoutUntil = null;
+
+        // A credential change ends every OTHER session (NFR-8, like the emailed reset); this one carries on.
+        await foreach (var other in db.Sessions
+            .Where(s => s.UserId == user.Id && s.RevokedAt == null && s.Id != session.Id)
+            .AsAsyncEnumerable().WithCancellation(ct))
+        {
+            other.RevokedAt = now;
+        }
+
+        await db.SaveChangesAsync(ct);
+        await scope.CommitAsync(ct);
+        await sessionCache.InvalidateUserAsync(user.Id, ct);
+        logger.PasswordChanged(user.Id, user.TenantId);
+        return PasswordChangeResult.Changed;
+    }
+
+    /// <summary>
+    /// Live session + user by raw token; <paramref name="includePending"/> admits MFA-pending sessions,
+    /// <paramref name="includePasswordChange"/> sessions of a user who must change an operator-reset password first
+    /// (audit F-O) — only the MFA status/challenge and the password change itself admit those.
+    /// </summary>
+    private async Task<(Session Session, User User)?> ResolveSessionAsync(
+        string rawSessionToken, bool includePending, CancellationToken ct, bool includePasswordChange = false)
     {
         var hash = OpaqueToken.HashOf(rawSessionToken);
         var now = time.GetUtcNow();
@@ -483,7 +559,7 @@ public sealed class AuthService(
         }
 
         var user = await db.Users.SingleOrDefaultAsync(u => u.Id == session.UserId, ct);
-        return user is null ? null : (session, user);
+        return user is null || (user.MustChangePassword && !includePasswordChange) ? null : (session, user);
     }
 
     private string CreateEmailToken(Guid userId, EmailTokenPurpose purpose, TimeSpan lifetime, DateTimeOffset now)

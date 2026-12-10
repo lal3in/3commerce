@@ -64,6 +64,9 @@ public enum AuthRoute
 
     /// <summary>A storefront's access password (ADR-0083): <c>POST /api/catalog/storefronts/{id}/access</c>.</summary>
     StorefrontUnlock,
+
+    /// <summary>The signed-in user's password change (<c>PUT /api/identity/password</c>) — it re-proves the current password.</summary>
+    PasswordChange,
 }
 
 /// <summary>
@@ -113,6 +116,7 @@ public static class RateLimitPolicy
             _ when Is(first, "password-reset") => AuthRoute.PasswordResetRequest,
             _ when Is(first, "mfa") && Is(second, "challenge") => AuthRoute.MfaChallenge,
             _ when Is(first, "mfa") && Is(second, "step-up") => AuthRoute.MfaStepUp,
+            _ when Is(first, "password") => AuthRoute.PasswordChange,
             _ => AuthRoute.None,
         };
     }
@@ -121,7 +125,7 @@ public static class RateLimitPolicy
     public static AccountSource AccountSourceFor(AuthRoute route) => route switch
     {
         AuthRoute.Login or AuthRoute.Register or AuthRoute.ConvertGuest or AuthRoute.PasswordResetRequest => AccountSource.Email,
-        AuthRoute.MfaChallenge or AuthRoute.MfaStepUp => AccountSource.Session,
+        AuthRoute.MfaChallenge or AuthRoute.MfaStepUp or AuthRoute.PasswordChange => AccountSource.Session,
         _ => AccountSource.None,
     };
 

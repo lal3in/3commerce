@@ -16,7 +16,7 @@ public static class AdminUsersEndpoints
             .RequireAuthorization(InternalClaimsAuth.AdminPolicy);
 
         group.MapGet("/", List).WithSummary("List users in a tenant.");
-        group.MapPost("/{id:guid}/reset-password", ResetPassword).WithSummary("Issue a one-time temporary password.");
+        group.MapPost("/{id:guid}/reset-password", ResetPassword).WithSummary("Issue a one-time temporary password: clears the lockout, revokes every session of the user and forces a password change at the next sign-in (audit F-O).");
         group.MapPost("/{id:guid}/verify-email", VerifyEmail).WithSummary("Manually mark a user's email verified (operator fallback; attaches prior guest orders).");
         group.MapPost("/{id:guid}/make-supplier", MakeSupplier).WithSummary("Turn a user into a supplier-portal login bound to a supplier entity.");
         group.MapPut("/{id:guid}/email", ChangeEmail).WithSummary("Change a user's email (re-verification required).");

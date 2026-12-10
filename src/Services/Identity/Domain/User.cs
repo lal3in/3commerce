@@ -72,6 +72,12 @@ public class User
     public Guid? SupplierEntityId { get; set; }
     public int FailedLoginCount { get; set; }
     public DateTimeOffset? LockoutUntil { get; set; }
+
+    /// <summary>
+    /// Set when an operator resets the password (audit F-O): the temporary password signs in, but the session holds no
+    /// claims anywhere (like an MFA-pending one) until the user picks a new password via <c>PUT /password</c>.
+    /// </summary>
+    public bool MustChangePassword { get; set; }
     public DateTimeOffset CreatedAt { get; init; }
     public List<Address> Addresses { get; init; } = [];
 }
