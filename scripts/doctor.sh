@@ -36,16 +36,19 @@ for nf in storefront:3000 admin:5200 supplier-portal:5300; do
 done
 
 echo "── observability (ADR-0065, ADR-0067, ADR-0068) ──"
-# collector health_check · Faro receiver (browser RUM; GET answers 405 when listening) · Grafana-provisioned alert rules ·
-# the GlitchTip error inbox (health + its unresolved issue count per project) · Pyroscope (profiling; which services send).
-for x in otel-collector:13133:/ faro-receiver:8027:/ grafana:3001:/api/health glitchtip:8000:/_health/ pyroscope:4040:/ready; do
+# collector health_check · Faro receiver (browser RUM; GET answers 405 when listening) · Grafana-provisioned alert rules (ADR-0089) ·
+# the GlitchTip error inbox (health + its unresolved issue count per project) · Pyroscope (profiling; which services send) ·
+# postgres-exporter (the Postgres alerts' source, ADR-0089).
+for x in otel-collector:13133:/ faro-receiver:8027:/ grafana:3001:/api/health glitchtip:8000:/_health/ pyroscope:4040:/ready pg-exporter:9187:/metrics; do
   n="${x%%:*}"; rest="${x#*:}"; p="${rest%%:*}"; pa="${rest#*:}"
   c=$(curl -s -o /dev/null -w '%{http_code}' -m 3 "http://localhost:$p$pa" 2>/dev/null); [[ "$c" == 000 || -z "$c" ]] && c=down
   printf '    %-15s :%-5s %s\n' "$n" "$p" "$c"
 done
 rules=$(curl -fs -m 3 -u "admin:${GRAFANA_ADMIN_PASSWORD:-admin}" http://localhost:3001/api/v1/provisioning/alert-rules 2>/dev/null)
-[[ -n "$rules" ]] && printf '    %-15s %s provisioned (expected 8 — 0 means a provisioning error, see: docker logs 3commerce-grafana)\n' \
-  alert-rules "$(grep -o '"uid":"tc-[a-z0-9-]*"' <<<"$rules" | wc -l | tr -d ' ')"
+# Expected = the rules in the provisioning file (25 since ADR-0089); scripts/check-alert-rules.sh also evaluates each one.
+rules_want=$(grep -cE '^      - uid: tc-' deploy/observability/grafana/provisioning/alerting/rules.yml 2>/dev/null)
+[[ -n "$rules" ]] && printf '    %-15s %s provisioned (expected %s — fewer means a provisioning error, see: docker logs 3commerce-grafana; scripts/check-alert-rules.sh evaluates them)\n' \
+  alert-rules "$(grep -o '"uid":"tc-[a-z0-9-]*"' <<<"$rules" | wc -l | tr -d ' ')" "${rules_want:-?}"
 profiled=$(curl -fs -m 3 -X POST -H 'content-type: application/json' -d '{"name":"service_name"}' \
   http://localhost:4040/querier.v1.QuerierService/LabelValues 2>/dev/null | grep -o '"names":\[[^]]*\]' | sed 's/"names"://; s/[]["]//g')
 [[ -n "$profiled" ]] && printf '    %-15s %s (bare-run .NET on macOS is never profiled — the profiler is Linux-only)\n' profiles "$profiled"

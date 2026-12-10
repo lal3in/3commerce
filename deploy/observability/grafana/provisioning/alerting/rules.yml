@@ -8,8 +8,13 @@
 # Templates use plain `$labels` / `$values`: Grafana expands $VARS only in contact-point settings (that is how
 # contact-points.yml gets $ALERT_EMAIL_TO), not in rule annotations — a `$$labels` there stays literally `$$labels`
 # (verified on Grafana 11.2 via /api/v1/provisioning/alert-rules).
-# noDataState is chosen per rule: a metric that only exists when something is wrong (or that another branch
-# provides, like the RabbitMQ queue metrics) is OK on no data; a heartbeat (the collector's own uptime) alerts.
+# noDataState is chosen per rule: a metric that only exists when something is wrong is OK on no data; a source that
+# MUST exist (the RabbitMQ scrape, postgres-exporter) alerts on no data, so a missing scrape can never make the rules
+# that depend on it silently inert again (audit C3 / ops 13, ADR-0089). execErrState is Error everywhere: a query that
+# fails (Mimir down or restarting) raises Grafana's own DatasourceError alert instead of a misleading rule firing.
+# "Any increase" rules use `m - (m offset W or m * 0)`, not increase(): an OTel counter series is born at 1 (each
+# restart is a new series — service_instance_id), and increase() never sees that first event.
+# tests: scripts/check-alert-rules.sh evaluates every rule's query against the live Mimir/Loki (e2e-verify L22).
 apiVersion: 1
 groups:
   - orgId: 1
@@ -112,9 +117,11 @@ groups:
     folder: 3commerce alerts
     interval: 1m
     rules:
-      # A message in a MassTransit `_error` queue is a fault nobody retries (ADR-0060). The RabbitMQ per-queue metrics
-      # come from the rabbitmq_prometheus plugin (audit P1-5, another branch): per-object `rabbitmq_queue_messages`
-      # or the detailed endpoint's `rabbitmq_detailed_queue_messages` — either name matches. No data = OK until then.
+      # A message in a MassTransit `_error` queue is a fault nobody retries (ADR-0060). The per-queue metrics come from
+      # the rabbitmq_prometheus plugin, scraped by the collector (job rabbitmq-queues; dev AND Helm since ADR-0089):
+      # per-object `rabbitmq_queue_messages` or the detailed endpoint's `rabbitmq_detailed_queue_messages` — either
+      # name matches. MassTransit creates an _error queue only on the first fault, so no data = no faults = OK; the
+      # scrape itself being gone is "RabbitMQ down" (noData = Alerting there).
       - uid: tc-error-queue-depth
         title: Messages in an _error queue
         condition: C
@@ -141,6 +148,37 @@ groups:
         annotations:
           summary: "{{ $labels.queue }} holds {{ $values.A.Value }} faulted message(s)"
           runbook_url: docs/runbooks/observability.md#messages-in-an-_error-queue
+
+      # Every write that publishes goes through the EF outbox; a message waiting > 5 min means the broker is down, the
+      # delivery service is stuck or a message cannot be sent (each service samples its outbox every 30 s, ADR-0089). Age, not
+      # count: a catalog import queues thousands that drain in seconds.
+      - uid: tc-outbox-backlog
+        title: Outbox backlog
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: mimir
+            model:
+              refId: A
+              instant: true
+              expr: >-
+                max by (service_name) (messaging_outbox_oldest_age_seconds)
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: gt, params: [300] }
+        for: 5m
+        noDataState: OK
+        execErrState: Error
+        labels: { severity: page }
+        annotations:
+          summary: "{{ $labels.service_name }}: the oldest outbox message has waited {{ humanizeDuration $values.A.Value }} for the broker"
+          runbook_url: docs/runbooks/observability.md#outbox-backlog
 
   - orgId: 1
     name: logs
@@ -236,8 +274,12 @@ groups:
           summary: "{{ $labels.service_name }} cannot reach Valkey ({{ $labels.concern }})"
           runbook_url: docs/runbooks/observability.md#valkey-down
       # Heartbeat: the collector pushes its own otelcol_* metrics through itself into Mimir every 30 s
-      # (service.telemetry in the collector config). No uptime series for 5 min = the telemetry door is shut.
-      # absent_over_time returns 1 only when the series is gone, so here "no data" is the healthy state.
+      # (service.telemetry in the collector config). No uptime series STORED for 5 min = the telemetry door is shut —
+      # the collector is down OR Mimir refuses its samples (the 2026-12-10 "flap": Mimir's per-tenant series limit was
+      # full and every NEW series, the restarted collector's included, was discarded for ~50 min — ADR-0089).
+      # absent_over_time returns 1 only when the series is gone, so here "no data" is the healthy state. A failing
+      # query is Grafana's DatasourceError (execErrState Error), never "collector down": that was the other false
+      # positive, while Mimir was still starting.
       - uid: tc-collector-down
         title: OTel collector down
         condition: C
@@ -257,10 +299,496 @@ groups:
               expression: A
               conditions:
                 - evaluator: { type: gt, params: [0] }
-        for: 2m
+        for: 3m
         noDataState: OK
-        execErrState: Alerting
+        execErrState: Error
         labels: { severity: page }
         annotations:
-          summary: "No collector heartbeat for 5 min — no traces, logs or metrics are being stored"
+          summary: "No collector heartbeat stored for 5 min — the collector is down or Mimir is refusing samples; telemetry is being lost"
           runbook_url: docs/runbooks/observability.md#otel-collector-down
+      # Every .NET process publishes service_health_ready every 30 s (ADR-0089): a service seen in the last day that has
+      # sent nothing for 3 min is down. Gated on a collector up for 10+ min (after a fresh bring-up the services are still
+      # starting; a dead collector is its own alert). A service retired on purpose clears after a day — or silence it.
+      - uid: tc-service-down
+        title: Service down
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: mimir
+            model:
+              refId: A
+              instant: true
+              expr: >-
+                group by (service_name, deployment_environment_name) (max_over_time(service_health_ready[1d]))
+                unless group by (service_name, deployment_environment_name) (max_over_time(service_health_ready[3m]))
+                and on() (max(max_over_time({__name__=~"otelcol_process_uptime.*"}[5m])) > 600)
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: gt, params: [0] }
+        for: 2m
+        noDataState: OK
+        execErrState: Error
+        labels: { severity: page }
+        annotations:
+          summary: "{{ $labels.service_name }} has stopped reporting (no readiness heartbeat for 3 min) — crashed, stopped or unreachable"
+          runbook_url: docs/runbooks/observability.md#service-down
+
+      # The same checks /health/ready runs (the service's database, the MassTransit bus), per check.
+      - uid: tc-service-not-ready
+        title: Service not ready
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: mimir
+            model:
+              refId: A
+              instant: true
+              expr: >-
+                min by (service_name, check) (service_health_check_ready)
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: lt, params: [1] }
+        for: 3m
+        noDataState: OK
+        execErrState: Error
+        labels: { severity: page }
+        annotations:
+          summary: "{{ $labels.service_name }}: readiness check '{{ $labels.check }}' is failing — /health/ready answers 503"
+          runbook_url: docs/runbooks/observability.md#service-not-ready
+
+      # postgres-exporter's own view (dev infra `portals` set; Helm observability.postgresExporter). No data ALERTS: the
+      # exporter must exist, or this rule and the connection rule below would be silently inert.
+      - uid: tc-postgres-down
+        title: Postgres down
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: mimir
+            model:
+              refId: A
+              instant: true
+              expr: >-
+                min(pg_up)
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: lt, params: [1] }
+        for: 2m
+        noDataState: Alerting
+        execErrState: Error
+        labels: { severity: page }
+        annotations:
+          summary: "postgres-exporter cannot reach Postgres (pg_up 0) — or the exporter itself is not being scraped"
+          runbook_url: docs/runbooks/observability.md#postgres-down
+
+      # Budget (ADR-0087): 14 DBs x Maximum Pool Size 16 = 224 of max_connections 300 (75 %), the rest for GlitchTip,
+      # pgAdmin, migrations and psql. Above 80 % the pools are past their budget or something leaks connections.
+      - uid: tc-postgres-connections
+        title: Postgres connections above 80 %
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: mimir
+            model:
+              refId: A
+              instant: true
+              expr: >-
+                max(sum by (instance) (pg_stat_database_numbackends) / on (instance) max by (instance) (pg_settings_max_connections))
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: gt, params: [0.8] }
+        for: 5m
+        noDataState: OK
+        execErrState: Error
+        labels: { severity: page }
+        annotations:
+          summary: "Postgres uses {{ humanizePercentage $values.A.Value }} of max_connections — new connections fail at 100 % (53300)"
+          runbook_url: docs/runbooks/observability.md#postgres-connections-above-80-percent
+
+      # The collector's scrape of rabbitmq_prometheus (in-process in the broker): up 0 = the broker is gone. No data
+      # ALERTS — without this scrape the _error queue rule is inert (audit ops 13).
+      - uid: tc-rabbitmq-down
+        title: RabbitMQ down
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: mimir
+            model:
+              refId: A
+              instant: true
+              expr: >-
+                min(up{job=~"rabbitmq|rabbitmq-queues"})
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: lt, params: [1] }
+        for: 2m
+        noDataState: Alerting
+        execErrState: Error
+        labels: { severity: page }
+        annotations:
+          summary: "RabbitMQ's metrics endpoint (:15692) does not answer — the broker is down or unreachable"
+          runbook_url: docs/runbooks/observability.md#rabbitmq-down
+
+      # RabbitMQ blocks all publishing connections while its free-disk or memory watermark alarm is set: outboxes back up.
+      - uid: tc-rabbitmq-resource-alarm
+        title: RabbitMQ resource alarm
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: mimir
+            model:
+              refId: A
+              instant: true
+              expr: >-
+                max(max by (instance) (rabbitmq_alarms_free_disk_space_watermark) + max by (instance) (rabbitmq_alarms_memory_used_watermark))
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: gt, params: [0] }
+        for: 1m
+        noDataState: OK
+        execErrState: Error
+        labels: { severity: page }
+        annotations:
+          summary: "RabbitMQ raised a disk or memory alarm — it is BLOCKING every publisher"
+          runbook_url: docs/runbooks/observability.md#rabbitmq-resource-alarm
+
+      # The collector's root filesystem = the Docker data disk in dev (every named volume lives there), the node's
+      # container disk in Kubernetes (hostmetrics, ADR-0089). Postgres/RabbitMQ PVCs: the cloud provider's volume metrics.
+      - uid: tc-disk-almost-full
+        title: Disk almost full
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 900, to: 0 }
+            datasourceUid: mimir
+            model:
+              refId: A
+              instant: true
+              expr: >-
+                max by (mountpoint) (system_filesystem_utilization)
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: gt, params: [0.85] }
+        for: 10m
+        noDataState: OK
+        execErrState: Error
+        labels: { severity: ticket }
+        annotations:
+          summary: "{{ humanizePercentage $values.A.Value }} of the container disk is used ({{ $labels.mountpoint }})"
+          runbook_url: docs/runbooks/observability.md#disk-almost-full
+
+
+  - orgId: 1
+    name: money
+    folder: 3commerce alerts
+    interval: 1m
+    rules:
+      # ADR-0073: AwaitingPayment sagas whose expiry was sent 10+ min ago without effect (counted by the expiry sweep).
+      - uid: tc-checkout-stuck-sagas
+        title: Checkout sagas stuck
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: mimir
+            model:
+              refId: A
+              instant: true
+              expr: >-
+                max(ordering_checkout_stuck_sagas)
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: gt, params: [0] }
+        for: 5m
+        noDataState: OK
+        execErrState: Error
+        labels: { severity: page }
+        annotations:
+          summary: "{{ $values.A.Value }} checkout saga(s) ignored their expiry for 10+ min — the shopper's stock and payment stay held"
+          runbook_url: docs/runbooks/observability.md#checkout-sagas-stuck
+
+      # ADR-0073: never auto-cancelled (it could be a paid order whose CheckoutCompleted sits in an _error queue).
+      - uid: tc-checkout-orphan-attempts
+        title: Checkout attempts without a saga
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: mimir
+            model:
+              refId: A
+              instant: true
+              expr: >-
+                max(ordering_checkout_orphan_attempts)
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: gt, params: [0] }
+        for: 15m
+        noDataState: OK
+        execErrState: Error
+        labels: { severity: ticket }
+        annotations:
+          summary: "{{ $values.A.Value }} checkout attempt(s) are AwaitingPayment past their window with no saga — possibly a paid order whose completion is parked"
+          runbook_url: docs/runbooks/observability.md#checkout-attempts-without-a-saga
+
+      # ADR-0075: accepted (the 24 h retry window ran out) or expired (the provider stopped redelivering) — page on any.
+      - uid: tc-webhook-unmatched-lost
+        title: Payment webhook never matched
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 1200, to: 0 }
+            datasourceUid: mimir
+            model:
+              refId: A
+              instant: true
+              expr: >-
+                sum by (outcome) (payments_webhook_unmatched_total{outcome=~"accepted|expired"} - (payments_webhook_unmatched_total{outcome=~"accepted|expired"} offset 15m or payments_webhook_unmatched_total{outcome=~"accepted|expired"} * 0))
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: gt, params: [0] }
+        for: 0s
+        noDataState: OK
+        execErrState: Error
+        labels: { severity: page }
+        annotations:
+          summary: "{{ $values.A.Value }} payment webhook(s) {{ $labels.outcome }} without ever finding their payment — possibly money captured for nothing we recorded"
+          runbook_url: docs/runbooks/observability.md#payment-webhook-never-matched
+
+      # ADR-0075: an early webhook normally resolves within seconds; one parked for an hour is heading for 'accepted'.
+      - uid: tc-webhook-unmatched-backlog
+        title: Payment webhooks waiting for their payment
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: mimir
+            model:
+              refId: A
+              instant: true
+              expr: >-
+                max(payments_webhook_unmatched_backlog)
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: gt, params: [0] }
+        for: 1h
+        noDataState: OK
+        execErrState: Error
+        labels: { severity: ticket }
+        annotations:
+          summary: "{{ $values.A.Value }} payment webhook(s) have waited over an hour for their payment intent"
+          runbook_url: docs/runbooks/observability.md#payment-webhooks-waiting-for-their-payment
+
+      # ADR-0076 (D1): booked then refunded automatically — a customer was charged for an order that does not exist.
+      - uid: tc-orphan-payment-refunded
+        title: Payment for a cancelled order refunded
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 1200, to: 0 }
+            datasourceUid: mimir
+            model:
+              refId: A
+              instant: true
+              expr: >-
+                sum by (trigger) (payments_orphan_payment_refunded_total - (payments_orphan_payment_refunded_total offset 15m or payments_orphan_payment_refunded_total * 0))
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: gt, params: [0] }
+        for: 0s
+        noDataState: OK
+        execErrState: Error
+        labels: { severity: ticket }
+        annotations:
+          summary: "{{ $values.A.Value }} payment(s) succeeded for a cancelled order and were refunded automatically ({{ $labels.trigger }})"
+          runbook_url: docs/runbooks/observability.md#payment-for-a-cancelled-order-refunded
+
+      # ADR-0078 (D3): the order is held, never shipped short — an operator restocks or refunds.
+      - uid: tc-stock-shortfall
+        title: Order on hold for a stock shortfall
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 1200, to: 0 }
+            datasourceUid: mimir
+            model:
+              refId: A
+              instant: true
+              expr: >-
+                sum (fulfillment_stock_shortfall_total - (fulfillment_stock_shortfall_total offset 15m or fulfillment_stock_shortfall_total * 0))
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: gt, params: [0] }
+        for: 0s
+        noDataState: OK
+        execErrState: Error
+        labels: { severity: ticket }
+        annotations:
+          summary: "{{ $values.A.Value }} confirmed order(s) could not be allocated in full and are on hold"
+          runbook_url: docs/runbooks/observability.md#order-on-hold-for-a-stock-shortfall
+
+  - orgId: 1
+    name: payments
+    folder: 3commerce alerts
+    interval: 1m
+    rules:
+      # Card declines are normal; most payments failing (min. 5 in 30 min) points at the provider account, keys or a
+      # broken checkout (ADR-0089: payments_payment_outcome_total from the webhook processor).
+      - uid: tc-payment-failure-rate
+        title: Payment failure rate above 50 %
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 2400, to: 0 }
+            datasourceUid: mimir
+            model:
+              refId: A
+              instant: true
+              expr: >-
+                (sum (payments_payment_outcome_total{outcome="failed"} - (payments_payment_outcome_total{outcome="failed"} offset 30m or payments_payment_outcome_total{outcome="failed"} * 0)) / sum (payments_payment_outcome_total{outcome=~"succeeded|failed"} - (payments_payment_outcome_total{outcome=~"succeeded|failed"} offset 30m or payments_payment_outcome_total{outcome=~"succeeded|failed"} * 0)))
+                and on () (sum (payments_payment_outcome_total{outcome=~"succeeded|failed"} - (payments_payment_outcome_total{outcome=~"succeeded|failed"} offset 30m or payments_payment_outcome_total{outcome=~"succeeded|failed"} * 0)) >= 5)
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: gt, params: [0.5] }
+        for: 5m
+        noDataState: OK
+        execErrState: Error
+        labels: { severity: ticket }
+        annotations:
+          summary: "{{ humanizePercentage $values.A.Value }} of order payments failed in the last 30 min"
+          runbook_url: docs/runbooks/observability.md#payment-failure-rate-above-50-percent
+
+      # A failed refund ends the refund saga as Failed: the customer still waits for their money.
+      - uid: tc-refund-failed
+        title: Refund failed
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 2400, to: 0 }
+            datasourceUid: mimir
+            model:
+              refId: A
+              instant: true
+              expr: >-
+                sum by (reason) (payments_refund_outcome_total{outcome="failed"} - (payments_refund_outcome_total{outcome="failed"} offset 30m or payments_refund_outcome_total{outcome="failed"} * 0))
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: gt, params: [0] }
+        for: 0s
+        noDataState: OK
+        execErrState: Error
+        labels: { severity: ticket }
+        annotations:
+          summary: "{{ $values.A.Value }} refund(s) failed ({{ $labels.reason }}) — the customer has not got their money back"
+          runbook_url: docs/runbooks/observability.md#refund-failed
+
+      # NFR-1: Σ debits = Σ credits. Each entry is held balanced by a deferred trigger; the 5-minute trial balance
+      # (job ledger-trial-balance, ADR-0089) catches the ledger as a whole drifting — a trigger dropped, a hand-written line,
+      # a partial restore.
+      - uid: tc-ledger-imbalance
+        title: Ledger out of balance
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: mimir
+            model:
+              refId: A
+              instant: true
+              expr: >-
+                max by (currency) (abs(payments_ledger_imbalance_minor))
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: gt, params: [0] }
+        for: 0s
+        noDataState: OK
+        execErrState: Error
+        labels: { severity: page }
+        annotations:
+          summary: "The {{ $labels.currency }} ledger is out of balance by {{ $values.A.Value }} minor units"
+          runbook_url: docs/runbooks/observability.md#ledger-out-of-balance
