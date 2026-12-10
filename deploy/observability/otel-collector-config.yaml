@@ -58,6 +58,29 @@ receivers:
           static_configs:
             - targets: ['rabbitmq:15692']
 
+  # Postgres server metrics via postgres-exporter (audit C3, ADR-0089; infra compose `portals` profile, :9187): pg_up and
+  # connection saturation (numbackends / max_connections) for the Postgres alerts. Best-effort like the other scrapes.
+  prometheus/postgres:
+    config:
+      scrape_configs:
+        - job_name: postgres-exporter
+          scrape_interval: 15s
+          static_configs:
+            - targets: ['postgres-exporter:9187']
+  # Disk (audit C3, ADR-0089): the collector's own root filesystem. In a container that is the overlay on the Docker
+  # data disk — in dev the Colima VM disk that every named volume (Postgres, RabbitMQ, Loki, Mimir, …) lives on; in
+  # Kubernetes the node's container disk. Feeds the "Disk almost full" alert (system_filesystem_utilization).
+  hostmetrics:
+    collection_interval: 60s
+    scrapers:
+      filesystem:
+        include_mount_points:
+          mount_points: ["/"]
+          match_type: strict
+        metrics:
+          system.filesystem.utilization:
+            enabled: true
+
 processors:
   # First in every pipeline: refuse data (the client retries) instead of being OOM-killed under a burst.
   memory_limiter:
@@ -179,7 +202,7 @@ service:
                 endpoint: http://127.0.0.1:4318/v1/metrics
   pipelines:
     metrics:
-      receivers: [otlp, prometheus/redis, prometheus/rabbitmq]
+      receivers: [otlp, prometheus/redis, prometheus/rabbitmq, prometheus/postgres, hostmetrics]
       processors: [memory_limiter, batch]
       exporters: [prometheus, prometheus_remote_write]
     traces/faro:

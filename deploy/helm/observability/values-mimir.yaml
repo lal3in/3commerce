@@ -28,6 +28,9 @@ mimir:
     limits:
       compactor_blocks_retention_period: 395d   # Q2: ~13 months
       max_global_exemplars_per_user: 100000     # Tempo's exemplars → metric→trace links (as in dev mimir.yaml)
+      # Default 150k: every rollout mints new service.instance.id series; at the ceiling Mimir refuses ALL new series
+      # (cortex_discarded_samples_total{reason="per_user_series_limit"}) — seen in dev (audit C3, ADR-0089).
+      max_global_series_per_user: 300000
 
 global:
   extraEnvFrom:
