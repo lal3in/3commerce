@@ -62,6 +62,9 @@ if [ "$ENV" = prod ]; then
   export INTERNAL_AUTH_ADMIN_PASSWORD="$(openssl rand -base64 24 | tr '+/' '-_' | tr -d '=')"
   export CLIENT_IP_SIGNING_KEY="$(openssl rand -base64 32 | tr '+/' '-_' | tr -d '=')"
   export STOREFRONT_ACCESS_SIGNING_KEY="$(openssl rand -base64 32 | tr '+/' '-_' | tr -d '=')" # ADR-0083 (Catalog + Ordering)
+  # The admin console's allowlist fails closed outside Development (ADR-0084). Default: this machine + private networks
+  # (Docker publishes :5200 from its bridge). On a real host set ADMIN_ALLOWED_IPS to the operators' IPs/CIDRs.
+  export ADMIN_ALLOWED_IPS="${ADMIN_ALLOWED_IPS:-127.0.0.1,::1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}"
   printf 'ASPNETCORE_ENVIRONMENT=Production\nOTEL_RESOURCE_ATTRIBUTES=deployment.environment.name=prod\n' > deploy/.env.prod
   COMPOSE+=(-f docker-compose.prod.yml)
 fi

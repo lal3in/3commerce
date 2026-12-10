@@ -5,6 +5,10 @@ environment: Production
 deploymentEnvironment: prod   # a release-candidate (test) install: --set deploymentEnvironment=test
 secret:
   name: 3commerce-secrets
+# Admin allowlist fails closed outside Development (ADR-0084): port-forward only (loopback). Replace with the
+# operators' IPs/CIDRs when an ingress fronts the admin (docs/ops/secrets.md).
+admin:
+  allowedIPs: "127.0.0.1,::1"
 kafka:
   enabled: false
   deploy: false

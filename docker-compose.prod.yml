@@ -30,6 +30,10 @@ services:
   admin:
     environment:
       ClientIp__SigningKey: ${CLIENT_IP_SIGNING_KEY:?run scripts/launch.sh --env prod}
+      # The admin allowlist fails closed outside Development (ADR-0084): launch.sh defaults it to loopback + the private
+      # ranges (the published :5200 reaches the container from the Docker bridge); a real host sets ADMIN_ALLOWED_IPS to
+      # the operators' addresses (docs/ops/secrets.md).
+      Admin__AllowedIPs: ${ADMIN_ALLOWED_IPS:?run scripts/launch.sh --env prod}
   supplier-portal:
     environment:
       ClientIp__SigningKey: ${CLIENT_IP_SIGNING_KEY:?run scripts/launch.sh --env prod}
