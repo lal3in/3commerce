@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Localization;
 using ThreeCommerce.Admin;
 using ThreeCommerce.Admin.Components;
 using ThreeCommerce.Admin.Services;
+using ThreeCommerce.BuildingBlocks.Observability;
 using ThreeCommerce.BuildingBlocks.Observability.Blazor;
 using ThreeCommerce.BuildingBlocks.Observability.ClientIp;
 using ThreeCommerce.BuildingBlocks.Observability.WebSecurity;
@@ -15,6 +16,8 @@ if (string.Equals(Environment.GetEnvironmentVariable("USE_CONTAINER_CONFIG"), "t
 // Traces/metrics/logs with the ADR-0064 release identity (audit P1-4) + circuit lifecycle logs with tenant/user ids.
 // Light helper: no MassTransit/EF. Operator actions become one trace admin → gateway → services.
 builder.AddBlazorServerTelemetry("admin");
+// Heartbeat gauge service_health_ready (no checks here: always 1 while the process runs) — the "Service down" alert (ADR-0089).
+builder.Services.AddHealthMetrics();
 
 builder.Services.AddRazorComponents().AddInteractiveServerComponents();
 

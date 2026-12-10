@@ -160,6 +160,7 @@ public sealed class PaymentEventProcessor(
             return WebhookOutcome.Processed;
         }
 
+        string? outcome = null; // payments_payment_outcome_total, recorded once the change is committed (ADR-0089)
         switch (ev.Kind)
         {
             // Only an open payment can succeed: Pending, Failed (a shopper may retry a declined card on the same intent) or
@@ -168,6 +169,7 @@ public sealed class PaymentEventProcessor(
             case PaymentWebhookKind.PaymentSucceeded when payment.Status is PaymentStatus.Pending or PaymentStatus.Failed or PaymentStatus.Voided:
                 var orphan = payment.Status == PaymentStatus.Voided || await cancelledOrders.IsCancelledAsync(payment.OrderId, ct);
                 payment.Status = PaymentStatus.Succeeded;
+                outcome = "succeeded";
                 // Route revenue/tax to the storefront's own accounts when we know the storefront and
                 // have its projected codes (phase 2); otherwise the shared revenue.sales / tax accounts.
                 var accounts = payment.StorefrontId is { } sid
@@ -200,6 +202,7 @@ public sealed class PaymentEventProcessor(
 
             case PaymentWebhookKind.PaymentFailed when payment.Status == PaymentStatus.Pending:
                 payment.Status = PaymentStatus.Failed;
+                outcome = "failed";
                 await PublishFailedUnlessCancelledAsync(payment, ev.FailureReason ?? "failed", ct);
                 break;
 
@@ -207,6 +210,7 @@ public sealed class PaymentEventProcessor(
             // payment can be voided; a captured one goes through the dispute/refund paths instead.
             case PaymentWebhookKind.PaymentVoided when payment.Status == PaymentStatus.Pending:
                 payment.Status = PaymentStatus.Voided;
+                outcome = "voided";
                 await PublishFailedUnlessCancelledAsync(payment, ev.FailureReason ?? "voided", ct);
                 break;
 
@@ -243,6 +247,11 @@ public sealed class PaymentEventProcessor(
         }
 
         await CommitAsync(dedupeKey, parked, ct);
+        if (outcome is not null)
+        {
+            PaymentOutcomeMetrics.RecordPayment(outcome);
+        }
+
         return WebhookOutcome.Processed;
     }
 

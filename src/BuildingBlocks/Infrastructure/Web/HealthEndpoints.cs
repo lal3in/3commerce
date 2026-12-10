@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using ThreeCommerce.BuildingBlocks.Observability;
 
 namespace ThreeCommerce.BuildingBlocks.Infrastructure.Web;
 
@@ -13,11 +14,16 @@ public static class HealthEndpoints
     /// <summary>The internal error probe (see <see cref="MapServiceHealth"/>).</summary>
     public const string ErrorProbePath = "/health/error-probe";
 
-    /// <summary>Readiness includes the service's own database; MassTransit adds its bus check itself.</summary>
+    /// <summary>
+    /// Readiness includes the service's own database; MassTransit adds its bus check itself. The same checks are
+    /// published as the <c>service_health_ready</c> gauge every 30 s (<see cref="HealthMetrics"/>, ADR-0089) — the
+    /// "Service down" / "Service not ready" alerts.
+    /// </summary>
     public static IServiceCollection AddServiceHealth<TDbContext>(this IServiceCollection services)
         where TDbContext : DbContext
     {
         services.AddHealthChecks().AddDbContextCheck<TDbContext>("database");
+        services.AddHealthMetrics();
         return services;
     }
 

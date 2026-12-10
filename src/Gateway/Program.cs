@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using ThreeCommerce.BuildingBlocks.Infrastructure.Observability;
 using ThreeCommerce.BuildingBlocks.Infrastructure.Redis;
+using ThreeCommerce.BuildingBlocks.Observability;
 using ThreeCommerce.BuildingBlocks.Observability.ClientIp;
 using ThreeCommerce.BuildingBlocks.Observability.WebSecurity;
 using ThreeCommerce.Gateway.Auth;
@@ -18,6 +19,8 @@ if (string.Equals(Environment.GetEnvironmentVariable("USE_CONTAINER_CONFIG"), "t
 // recorded, RED + runtime + Redis fast-path metrics (rate-limit decisions, fallbacks — the redis-overview dashboard,
 // ADR-0044), and OTLP LOGS, so YARP proxy errors, introspection failures and rate-limit decisions reach Loki.
 builder.AddServiceTelemetry("gateway");
+// Heartbeat gauge service_health_ready (no checks here: always 1 while the process runs) — the "Service down" alert (ADR-0089).
+builder.Services.AddHealthMetrics();
 
 // Gateway rate limiting (ADR-0044). Backend=Redis makes limits correct across replicas (the legacy
 // in-process limiter gave each replica its own window). Auth endpoints get a tight per-IP window against
