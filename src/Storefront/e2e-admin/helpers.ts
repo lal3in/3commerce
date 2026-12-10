@@ -1,3 +1,4 @@
+import { createHmac } from "node:crypto";
 import { type Page, type APIRequestContext, expect } from "@playwright/test";
 
 const GATEWAY = process.env.GATEWAY_URL ?? "http://localhost:8080";
@@ -157,4 +158,31 @@ export async function unusedCurrencyCode(page: Page, secondLetters: string): Pro
 export async function rmaState(request: APIRequestContext, orderId: string): Promise<string | undefined> {
   const rmas = await (await request.get(`${GATEWAY}/api/support/admin/rmas`)).json();
   return rmas.find((r: { orderId: string }) => r.orderId === orderId)?.state;
+}
+
+/**
+ * RFC 6238 TOTP (HMAC-SHA1, 30 s, 6 digits) — what an authenticator app shows for a Base32 secret at `at` (ms).
+ * The step-up E2E (ADR-0085) enrols a throwaway admin and answers its prompts with these codes. Identity accepts the
+ * current step ±1 and each step only once, so callers pick a step newer than the last one used.
+ */
+export function totp(secretBase32: string, at: number = Date.now()): string {
+  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+  let bits = 0;
+  let value = 0;
+  const bytes: number[] = [];
+  for (const c of secretBase32.replace(/=+$/, "").toUpperCase()) {
+    value = (value << 5) | alphabet.indexOf(c);
+    bits += 5;
+    if (bits >= 8) {
+      bits -= 8;
+      bytes.push((value >>> bits) & 0xff);
+    }
+  }
+  const counter = Buffer.alloc(8);
+  counter.writeBigUInt64BE(BigInt(Math.floor(at / 1000 / 30)));
+  const hash = createHmac("sha1", Buffer.from(bytes)).update(counter).digest();
+  const offset = hash[19] & 0x0f;
+  const binary =
+    ((hash[offset] & 0x7f) << 24) | (hash[offset + 1] << 16) | (hash[offset + 2] << 8) | hash[offset + 3];
+  return (binary % 1_000_000).toString().padStart(6, "0");
 }

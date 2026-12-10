@@ -57,4 +57,16 @@ public static partial class AuthSecurityLog
     [LoggerMessage(EventId = 4122, EventName = "PasswordChangeFailed", Level = LogLevel.Warning,
         Message = "Security: password change refused — wrong current password or locked out (user {UserId}, tenant {TenantId}, failed attempts {FailedAttempts})")]
     public static partial void PasswordChangeFailed(this ILogger logger, Guid userId, Guid? tenantId, int failedAttempts);
+
+    [LoggerMessage(EventId = 4123, EventName = "MfaStepUpRefusedLockedOut", Level = LogLevel.Warning,
+        Message = "Security: MFA step-up refused — account locked out until {LockedUntil:o} (user {UserId}, tenant {TenantId})")]
+    public static partial void MfaStepUpRefusedLockedOut(this ILogger logger, Guid userId, Guid? tenantId, DateTimeOffset lockedUntil);
+
+    [LoggerMessage(EventId = 4124, EventName = "MfaCodeReplayed", Level = LogLevel.Warning,
+        Message = "Security: TOTP code refused — its time step was already used (replay) (user {UserId}, tenant {TenantId})")]
+    public static partial void MfaCodeReplayed(this ILogger logger, Guid userId, Guid? tenantId);
+
+    [LoggerMessage(EventId = 4125, EventName = "MfaSecretsSealed", Level = LogLevel.Information,
+        Message = "Security: {Count} stored TOTP secret(s) re-sealed with the current Mfa:SecretKey (plaintext or a previous key)")]
+    public static partial void MfaSecretsSealed(this ILogger logger, int count);
 }

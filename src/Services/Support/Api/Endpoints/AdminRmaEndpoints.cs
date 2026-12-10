@@ -20,11 +20,11 @@ public static class AdminRmaEndpoints
         var group = app.MapGroup("/admin/rmas").WithTags("RMA").RequireAuthorization(InternalClaimsAuth.AdminPolicy);
         group.MapGet("/", ListRmas);
         group.MapPost("/", CreateAdminRefund)
-            .WithSummary("Admin-opened RMA for a whole order: auto-approved instant refund (default), or a Requested RMA the operator walks through the lifecycle when AutoApprove=false. The instant refund requires the payment.refund permission (403 without it).")
+            .WithSummary("Admin-opened RMA for a whole order: auto-approved instant refund (default), or a Requested RMA the operator walks through the lifecycle when AutoApprove=false. The instant refund requires the payment.refund permission (403 without it) and a fresh MFA step-up (403 step_up_required, ADR-0085).")
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
         group.MapPost("/{id:guid}/approve", Approve)
-            .WithSummary("Approve a Requested RMA (optionally requiring the goods back first) — it ends in a refund, so it requires the payment.refund permission (403 without it).")
+            .WithSummary("Approve a Requested RMA (optionally requiring the goods back first) — it ends in a refund, so it requires the payment.refund permission (403 without it) and a fresh MFA step-up (403 step_up_required, ADR-0085).")
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
         group.MapPost("/{id:guid}/deny", Deny);
@@ -66,13 +66,19 @@ public static class AdminRmaEndpoints
     // instant refund here and Approve below. A return REQUEST (AutoApprove=false), deny, receipt and disposition move
     // no money on their own — the refund they lead to was authorised when the RMA was approved.
     private static async Task<Results<Accepted<RmaDto>, NotFound, BadRequest<string>, ProblemHttpResult>> CreateAdminRefund(
-        AdminRefundRequest request, SupportDbContext db, IPublishEndpoint publisher, PermissionGate permissions,
+        AdminRefundRequest request, SupportDbContext db, IPublishEndpoint publisher, PermissionGate permissions, StepUpGate stepUp,
         IAuditRecorder audit, ClaimsPrincipal user, IConfiguration config, CancellationToken ct)
     {
         if (request.AutoApprove && await permissions.DenyUnlessAllowedAsync(
                 user, RefundPermission, "Order", request.OrderId.ToString(), "support.rma.admin_refund", db, ct) is { } denied)
         {
             return denied;
+        }
+
+        // The instant refund moves money: a fresh MFA step-up too (ADR-0085). A return REQUEST moves none.
+        if (request.AutoApprove && stepUp.DenyUnlessFresh(user, "support.rma.admin_refund") is { } stale)
+        {
+            return stale;
         }
 
         var snapshot = await db.OrderSnapshots.AsNoTracking().Include(o => o.Lines)
@@ -153,7 +159,7 @@ public static class AdminRmaEndpoints
 
     /// <summary>Idempotent: approving an already-approved RMA is a no-op (FR-10).</summary>
     private static async Task<Results<Accepted, Conflict<string>, NotFound, ProblemHttpResult>> Approve(
-        Guid id, ApproveRequest? request, SupportDbContext db, IPublishEndpoint publisher, PermissionGate permissions,
+        Guid id, ApproveRequest? request, SupportDbContext db, IPublishEndpoint publisher, PermissionGate permissions, StepUpGate stepUp,
         IAuditRecorder audit, ClaimsPrincipal user, IConfiguration config, CancellationToken ct)
     {
         var rma = await db.Rmas.AsNoTracking().SingleOrDefaultAsync(r => r.CorrelationId == id, ct);
@@ -166,6 +172,11 @@ public static class AdminRmaEndpoints
                 user, RefundPermission, "Rma", id.ToString(), "support.rma.approve", db, ct) is { } denied)
         {
             return denied;
+        }
+
+        if (stepUp.DenyUnlessFresh(user, "support.rma.approve") is { } stale)
+        {
+            return stale;
         }
 
         if (rma.CurrentState != "Requested")

@@ -4,9 +4,11 @@ using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
 using ThreeCommerce.BuildingBlocks.Infrastructure.Audit;
 using ThreeCommerce.BuildingBlocks.Infrastructure.Auth;
+using ThreeCommerce.BuildingBlocks.Infrastructure.Authz;
 using ThreeCommerce.Identity.Domain;
 using ThreeCommerce.Identity.Domain.Authz;
 using ThreeCommerce.Identity.Infrastructure;
+using PermissionRiskLevel = ThreeCommerce.Identity.Domain.Authz.PermissionRiskLevel;
 
 namespace ThreeCommerce.Identity.Api.Endpoints;
 
@@ -20,11 +22,12 @@ public static class AdminRbacEndpoints
 
         group.MapGet("/permissions", ListPermissions);
         group.MapGet("/roles", ListRoles);
-        group.MapPost("/roles", CreateRole);
-        group.MapPut("/roles/{id:guid}/permissions", SetRolePermissions);
-        group.MapDelete("/roles/{id:guid}", DeleteRole);
-        group.MapPost("/memberships/{membershipId:guid}/roles/{roleId:guid}", AssignRole);
-        group.MapDelete("/memberships/{membershipId:guid}/roles/{roleId:guid}", RemoveRole);
+        // RBAC changes need a fresh MFA step-up (ADR-0085, D7): 403 step_up_required otherwise.
+        group.MapPost("/roles", CreateRole).RequireStepUp("identity.rbac.role.create");
+        group.MapPut("/roles/{id:guid}/permissions", SetRolePermissions).RequireStepUp("identity.rbac.role.permissions");
+        group.MapDelete("/roles/{id:guid}", DeleteRole).RequireStepUp("identity.rbac.role.delete");
+        group.MapPost("/memberships/{membershipId:guid}/roles/{roleId:guid}", AssignRole).RequireStepUp("identity.rbac.membership.assign");
+        group.MapDelete("/memberships/{membershipId:guid}/roles/{roleId:guid}", RemoveRole).RequireStepUp("identity.rbac.membership.remove");
         group.MapGet("/principals/{principalId:guid}/effective-permissions", EffectivePermissions);
 
         return app;

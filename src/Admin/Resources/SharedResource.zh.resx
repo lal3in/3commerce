@@ -1886,4 +1886,15 @@
   <data name="Ops.PreviewLink.Tip" xml:space="preserve"><value>创建一个链接（24 小时有效），无论可见性如何都能打开此店面——用于在顾客看到之前检查预览或私密店面。</value></data>
   <data name="Ops.PreviewLink.Ready" xml:space="preserve"><value>预览链接，有效期至 {0}：</value></data>
   <data name="Ops.Status.PreviewLink" xml:space="preserve"><value>已创建预览链接。</value></data>
+  <data name="StepUp.Title" xml:space="preserve"><value>确认是您本人</value></data>
+  <data name="StepUp.Intro" xml:space="preserve"><value>此操作需要重新进行双重验证。请输入验证器应用中的 6 位数字代码，随后将执行该操作。</value></data>
+  <data name="StepUp.Code" xml:space="preserve"><value>验证码</value></data>
+  <data name="StepUp.Code.Tip" xml:space="preserve"><value>验证器应用当前显示的 6 位数字代码。每个代码只能使用一次。</value></data>
+  <data name="StepUp.Verify" xml:space="preserve"><value>验证并继续</value></data>
+  <data name="StepUp.Verify.Tip" xml:space="preserve"><value>检查代码，然后执行您请求的操作。</value></data>
+  <data name="StepUp.Verifying" xml:space="preserve"><value>正在验证…</value></data>
+  <data name="StepUp.Cancel.Tip" xml:space="preserve"><value>不执行此操作。</value></data>
+  <data name="StepUp.Wrong" xml:space="preserve"><value>验证码无效——请等待下一个代码后重试。错误的代码会计入账户锁定次数。</value></data>
+  <data name="StepUp.TooMany" xml:space="preserve"><value>尝试次数过多——请等待一分钟后重试。</value></data>
+  <data name="StepUp.Again" xml:space="preserve"><value>已验证，但操作仍需检查——请输入下一个代码。</value></data>
 </root>

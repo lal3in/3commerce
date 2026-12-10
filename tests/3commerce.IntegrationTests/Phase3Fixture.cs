@@ -40,7 +40,7 @@ public sealed class Phase3Fixture : IAsyncLifetime
     private string PublicKeyPem => _ecdsa.ExportSubjectPublicKeyInfoPem();
 
     /// <summary>Mints an internal-claims JWT (as the gateway would) so tests can call admin endpoints.</summary>
-    public string MintInternalClaims(Guid userId, string role, string? email = null, bool emailVerified = false, Guid? supplierEntity = null)
+    public string MintInternalClaims(Guid userId, string role, string? email = null, bool emailVerified = false, Guid? supplierEntity = null, StepUpClaims? stepUp = null)
     {
         var claims = new Dictionary<string, object>
         {
@@ -50,6 +50,8 @@ public sealed class Phase3Fixture : IAsyncLifetime
             ["tenant"] = "00000000-0000-0000-0000-000000000001",
             ["email_verified"] = emailVerified ? "true" : "false",
         };
+        // A freshly stepped-up operator unless the test says otherwise (ADR-0085).
+        (stepUp ?? StepUpClaims.Fresh).AddTo(claims);
         if (!string.IsNullOrWhiteSpace(email))
         {
             claims["email"] = email;

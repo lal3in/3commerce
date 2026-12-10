@@ -32,17 +32,50 @@ public sealed partial class SessionAuthMiddleware(
             {
                 context.Request.Headers[ClaimsHeader] = minter.Mint(
                     session.UserId, session.Role, session.SessionId, session.TenantId, session.Email,
-                    session.Amr, session.StrongAuthAt, session.EmailVerified, session.SupplierEntityId);
+                    session.Amr, session.StrongAuthAt, session.EmailVerified, session.SupplierEntityId, session.MfaPosture);
             }
+
+            await next(context);
+
+            // A second factor was just verified on this session (step-up, login challenge, enrolment confirm): its
+            // auth_time / MFA posture changed, so the cached introspection is stale. Drop it, or the retried sensitive
+            // action would carry the OLD auth_time for up to a minute and be refused again (ADR-0085). Other gateway
+            // replicas keep their entry until its ≤60 s TTL — at worst one more step-up prompt.
+            if (IsSecondFactorVerification(context))
+            {
+                cache.Remove(CacheKey(rawToken));
+            }
+
+            return;
         }
 
         await next(context);
     }
 
+    private static bool IsSecondFactorVerification(HttpContext context)
+    {
+        if (!HttpMethods.IsPost(context.Request.Method) || context.Response.StatusCode is < 200 or > 299)
+        {
+            return false;
+        }
+
+        var segments = (context.Request.Path.Value ?? string.Empty).Split('/', StringSplitOptions.RemoveEmptyEntries);
+        return segments.Length >= 4
+            && Is(segments[0], "api") && Is(segments[1], "identity") && Is(segments[2], "mfa")
+            && (segments.Length == 4
+                ? Is(segments[3], "step-up") || Is(segments[3], "challenge")
+                : segments.Length == 5 && Is(segments[3], "enroll") && Is(segments[4], "confirm"));
+
+        static bool Is(string segment, string expected) => string.Equals(segment, expected, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static string CacheKey(string rawToken) =>
+        "sess:" + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(rawToken)));
+
     private async Task<IntrospectedSession?> ResolveSessionAsync(string rawToken, PathString path, CancellationToken ct)
     {
-        var tokenHash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(rawToken)));
-        var cacheKey = "sess:" + tokenHash;
+        var cacheKey = CacheKey(rawToken);
+        var tokenHash = cacheKey["sess:".Length..];
         if (cache.TryGetValue<IntrospectedSession>(cacheKey, out var cached))
         {
             return cached;
@@ -103,5 +136,6 @@ public sealed partial class SessionAuthMiddleware(
 
     private sealed record IntrospectedSession(
         Guid SessionId, Guid UserId, Guid TenantId, string Role, string Email, DateTimeOffset ExpiresAt,
-        DateTimeOffset? StrongAuthAt = null, string? Amr = null, bool EmailVerified = false, Guid? SupplierEntityId = null);
+        DateTimeOffset? StrongAuthAt = null, string? Amr = null, bool EmailVerified = false, Guid? SupplierEntityId = null,
+        string? MfaPosture = null);
 }

@@ -22,6 +22,7 @@ public sealed class AuthService(
     IdentityBootstrapper bootstrapper,
     MfaPlatformPolicy platformMfa,
     ISessionCache sessionCache,
+    TotpSecretProtector totpSecrets,
     ILogger<AuthService> logger) : IAuthService
 {
     private static string? Trim(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
@@ -277,7 +278,7 @@ public sealed class AuthService(
         // calls this before any tenant scope of its own), so introspection reads under platform
         // scope and the Users RLS policy permits the join (ADR-0024).
         await using var scope = await db.BeginTenantScopeAsync(TenantContext.Platform(), ct);
-        var result = await db.Sessions
+        var row = await db.Sessions
             // MFA-pending sessions hold no claims anywhere on the platform (mt6_10) — the challenge
             // endpoint resolves the raw cookie itself, exactly like Logout.
             .Where(s => s.TokenHash == hash && s.RevokedAt == null && s.ExpiresAt > now && !s.MfaPending)
@@ -286,12 +287,25 @@ public sealed class AuthService(
             .Where(x => x.Session.ClaimsVersion == x.Principal.ClaimsVersion && x.Principal.Status == PrincipalStatus.Active)
             // An operator-reset password must be replaced first (audit F-O): until then the session holds no claims.
             .Where(x => x.User.TenantId != null && !x.User.MustChangePassword)
-            .Select(x => new SessionInfo(
-                x.Session.Id, x.User.Id, x.User.TenantId!.Value, x.User.Role, x.User.Email, x.Session.ExpiresAt,
-                x.Session.StrongAuthAt, x.Session.StrongAuthAt != null ? "pwd otp" : "pwd", x.User.EmailVerified, x.User.SupplierEntityId))
+            .Select(x => new
+            {
+                x.Session,
+                x.User,
+                // The step-up posture (ADR-0085): a confirmed factor, else whether the effective MFA policy demands one.
+                Enrolled = db.MfaEnrollments.Any(e => e.UserId == x.User.Id && e.ConfirmedAt != null),
+                TenantPolicy = db.Tenants.Where(t => t.Id == x.User.TenantId).Select(t => (MfaRequirement?)t.MfaPolicy).FirstOrDefault(),
+            })
             .SingleOrDefaultAsync(ct);
 
         await scope.CommitAsync(ct);
+        var result = row is null
+            ? null
+            : new SessionInfo(
+                row.Session.Id, row.User.Id, row.User.TenantId!.Value, row.User.Role, row.User.Email, row.Session.ExpiresAt,
+                row.Session.StrongAuthAt, row.Session.StrongAuthAt != null ? "pwd otp" : "pwd", row.User.EmailVerified,
+                row.User.SupplierEntityId,
+                MfaPostures.Of(row.Enrolled, new MfaPolicy(platformMfa.Minimum, row.TenantPolicy ?? MfaRequirement.Disabled)
+                    .RequiresMfa(row.User.Role == Roles.Admin)));
         if (result is not null)
         {
             await sessionCache.SetAsync(hash, result, ct);
@@ -346,13 +360,14 @@ public sealed class AuthService(
             {
                 Id = Guid.CreateVersion7(),
                 UserId = user.Id,
-                SecretBase32 = secret,
+                ProtectedSecret = totpSecrets.Protect(secret, user.Id), // encrypted at rest (ADR-0085)
                 CreatedAt = time.GetUtcNow(),
             });
         }
         else
         {
-            enrollment.SecretBase32 = secret;
+            enrollment.ProtectedSecret = totpSecrets.Protect(secret, user.Id);
+            enrollment.LastUsedTimeStep = null;
         }
 
         await db.SaveChangesAsync(ct);
@@ -373,7 +388,7 @@ public sealed class AuthService(
         var (session, user) = resolved.Value;
 
         var enrollment = await db.MfaEnrollments.SingleOrDefaultAsync(e => e.UserId == user.Id && e.ConfirmedAt == null, ct);
-        if (enrollment is null || !Totp.Verify(enrollment.SecretBase32, code, now))
+        if (enrollment is null || await CheckTotpAsync(enrollment, user, code, now, ct) != TotpCheck.Accepted)
         {
             logger.MfaEnrollmentConfirmFailed(user.Id, user.TenantId);
             return null;
@@ -387,6 +402,8 @@ public sealed class AuthService(
         session.StrongAuthAt = now; // possession just proven
         await db.SaveChangesAsync(ct);
         await scope.CommitAsync(ct);
+        // Every session of this user changes MFA posture (none/required → enrolled): drop the cached introspections.
+        await sessionCache.InvalidateUserAsync(user.Id, ct);
         return recoveryCodes;
     }
 
@@ -418,16 +435,9 @@ public sealed class AuthService(
 
         var codeHash = OpaqueToken.HashOf(code);
         var isRecovery = enrollment.RecoveryCodeHashes.Contains(codeHash);
-        if (!isRecovery && !Totp.Verify(enrollment.SecretBase32, code, now))
+        if (!isRecovery && await CheckTotpAsync(enrollment, user, code, now, ct) != TotpCheck.Accepted)
         {
-            user.FailedLoginCount++;
-            if (user.FailedLoginCount >= LockoutThreshold)
-            {
-                var minutes = Math.Min(Math.Pow(2, user.FailedLoginCount - LockoutThreshold), MaxLockout.TotalMinutes);
-                user.LockoutUntil = now.AddMinutes(minutes);
-                logger.AccountLockedOut(user.Id, user.TenantId, user.FailedLoginCount, user.LockoutUntil.Value, "mfa");
-            }
-            else
+            if (CountFailedFactor(user, now, "mfa"))
             {
                 logger.MfaChallengeFailed(user.Id, user.TenantId, user.FailedLoginCount);
             }
@@ -463,17 +473,93 @@ public sealed class AuthService(
 
         var (session, user) = resolved.Value;
 
+        // Wrong step-up codes feed the same counter/lockout as the login challenge (audit B6): a stolen session is not
+        // an unthrottled TOTP oracle. Recovery codes are a sign-in fallback only — never a step-up.
+        if (user.LockoutUntil is { } until && until > now)
+        {
+            logger.MfaStepUpRefusedLockedOut(user.Id, user.TenantId, until);
+            return false;
+        }
+
         var enrollment = await db.MfaEnrollments.SingleOrDefaultAsync(e => e.UserId == user.Id && e.ConfirmedAt != null, ct);
-        if (enrollment is null || !Totp.Verify(enrollment.SecretBase32, code, now))
+        if (enrollment is null)
         {
             logger.MfaStepUpFailed(user.Id, user.TenantId);
             return false;
         }
 
+        if (await CheckTotpAsync(enrollment, user, code, now, ct) != TotpCheck.Accepted)
+        {
+            if (CountFailedFactor(user, now, "step-up"))
+            {
+                logger.MfaStepUpFailed(user.Id, user.TenantId);
+            }
+
+            await db.SaveChangesAsync(ct);
+            await scope.CommitAsync(ct);
+            return false;
+        }
+
+        user.FailedLoginCount = 0;
+        user.LockoutUntil = null;
         session.StrongAuthAt = now;
         await db.SaveChangesAsync(ct);
         await scope.CommitAsync(ct);
+        // The cached introspection carries the OLD auth_time: drop it so the retried action sees the fresh one.
+        await sessionCache.InvalidateTokenAsync(session.TokenHash, user.Id, ct);
         return true;
+    }
+
+    private enum TotpCheck
+    {
+        Accepted = 0,
+        Wrong = 1,
+        Replayed = 2,
+    }
+
+    /// <summary>
+    /// Verifies a TOTP code against the (decrypted) factor and consumes its time step: a code of the last accepted step
+    /// or an earlier one is <see cref="TotpCheck.Replayed"/> (audit B6). The step is claimed with ONE conditional UPDATE,
+    /// so two concurrent requests with the same code can't both pass. A legacy plaintext / old-key secret is re-sealed.
+    /// </summary>
+    private async Task<TotpCheck> CheckTotpAsync(MfaEnrollment enrollment, User user, string code, DateTimeOffset now, CancellationToken ct)
+    {
+        if (totpSecrets.Unprotect(enrollment.ProtectedSecret, enrollment.UserId) is not { } secret
+            || Totp.VerifyStep(secret, code, now) is not { } step)
+        {
+            return TotpCheck.Wrong;
+        }
+
+        var claimed = await db.MfaEnrollments
+            .Where(e => e.Id == enrollment.Id && (e.LastUsedTimeStep == null || e.LastUsedTimeStep < step))
+            .ExecuteUpdateAsync(set => set.SetProperty(e => e.LastUsedTimeStep, step), ct);
+        if (claimed == 0)
+        {
+            logger.MfaCodeReplayed(user.Id, user.TenantId);
+            return TotpCheck.Replayed;
+        }
+
+        if (totpSecrets.NeedsReseal(enrollment.ProtectedSecret))
+        {
+            enrollment.ProtectedSecret = totpSecrets.Protect(secret, enrollment.UserId);
+        }
+
+        return TotpCheck.Accepted;
+    }
+
+    /// <summary>Counts a failed second factor toward the login lockout; false when it just locked the account (logged).</summary>
+    private bool CountFailedFactor(User user, DateTimeOffset now, string factor)
+    {
+        user.FailedLoginCount++;
+        if (user.FailedLoginCount < LockoutThreshold)
+        {
+            return true;
+        }
+
+        var minutes = Math.Min(Math.Pow(2, user.FailedLoginCount - LockoutThreshold), MaxLockout.TotalMinutes);
+        user.LockoutUntil = now.AddMinutes(minutes);
+        logger.AccountLockedOut(user.Id, user.TenantId, user.FailedLoginCount, user.LockoutUntil.Value, factor);
+        return false;
     }
 
     public async Task<PasswordChangeResult> ChangePasswordAsync(

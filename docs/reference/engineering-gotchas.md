@@ -307,6 +307,14 @@ you are touching before you push.
 
 ## Browser E2E (Playwright)
 
+- **An MFA E2E can't get a stale step-up by waiting, and a TOTP code works once (ADR-0085).** Signing in with MFA counts as
+  a fresh step-up for 10 minutes, so `e2e-admin/step-up.spec.ts` makes a throwaway admin (`POST /api/identity/dev/admins`,
+  Development only), signs it in with its password, and only THEN enrols it from a second API session — the browser's
+  session belongs to an enrolled user with no strong verification. The gateway caches that session's introspection (with
+  the old `mfa: none` posture) for 60 s, so the spec waits that out before the sensitive action. Never enrol the shared seed
+  admin: every other admin suite signs in with a password only. Codes: Identity accepts the current step ±1 but each step
+  once, so confirm with the PREVIOUS step's code and answer later prompts with the current/next one (`totp(secret, at)`).
+
 - **A dashboard-panel failure naming a random panel ("Received: -1", "Test timeout of 60000ms exceeded") is a backend that died, not that
   panel.** `observability-portals.spec.ts` "every provisioned dashboard panel returns data" failed on `3commerce-slo / Availability,
   30 days` (2026-11-30, and once locally on 11-27) — but that query runs in 0.2 s. The failing panel is just whichever one the poll was
@@ -623,6 +631,18 @@ Ledger postings (Payments):
   (`ProfilingTests`) and the image must never set `CORECLR_ENABLE_PROFILING` itself.
 
 ## Gateway (the public origin)
+
+- **A `.RequireStepUp(...)` endpoint answers 400 before 403 for a malformed body (ADR-0085).** Minimal-API request
+  validation (`AddValidation`, `[Required]` …) runs before the step-up endpoint filter, so a test of the step-up refusal
+  must send a VALID body or it sees the 400. Harmless in production (nothing changes, nothing secret leaks), but it is why
+  `StepUpEnforcementTests` builds real bodies. An in-handler `StepUpGate.DenyUnlessFresh` runs wherever you put it — refunds
+  call it after the permission gate and BEFORE the idempotency guard, so a refused attempt never stores a response under
+  the key the Admin re-sends after the step-up.
+- **A successful MFA verification must drop the cached session, or the retry is refused again.** The gateway caches an
+  introspection for ≤ 60 s and Identity may cache it in Valkey: after `POST /mfa/step-up` both still carry the OLD
+  `auth_time`. `StepUpAsync` invalidates Identity's entry and `SessionAuthMiddleware` removes its own after any 2xx
+  step-up / challenge / enrol-confirm. Another gateway replica keeps its entry until the TTL — the Admin re-prompts once
+  (`StepUp.Again`) rather than failing.
 
 - **A route's catch-all proxies EVERY path under it — including a service's `/internal/*`.** Each YARP route is
   `/api/{service}/{**catch-all}` with the prefix stripped, so `/api/identity/internal/introspection` and

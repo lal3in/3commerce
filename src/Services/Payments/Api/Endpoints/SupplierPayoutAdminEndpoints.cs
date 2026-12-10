@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
 using ThreeCommerce.BuildingBlocks.Infrastructure.Audit;
 using ThreeCommerce.BuildingBlocks.Infrastructure.Auth;
+using ThreeCommerce.BuildingBlocks.Infrastructure.Authz;
 using ThreeCommerce.Payments.Domain;
 using ThreeCommerce.Payments.Infrastructure;
 
@@ -24,7 +25,8 @@ public static class SupplierPayoutAdminEndpoints
         group.MapGet("/bank-accounts", ListBankAccounts);
         group.MapPost("/bank-accounts", CreateBankAccount);
         group.MapPut("/bank-accounts/{id:guid}", UpdateBankAccount);
-        group.MapPost("/bank-accounts/{id:guid}/approve", ApproveBankAccount);
+        // Approving a payout bank account routes supplier money: a fresh MFA step-up (ADR-0085).
+        group.MapPost("/bank-accounts/{id:guid}/approve", ApproveBankAccount).RequireStepUp("payments.supplier_bank_account.approve");
         group.MapPost("/bank-accounts/{id:guid}/reject", RejectBankAccount);
         group.MapPost("/bank-accounts/{id:guid}/archive", ArchiveBankAccount);
 

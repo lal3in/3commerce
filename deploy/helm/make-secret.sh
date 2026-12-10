@@ -15,6 +15,7 @@ PUB="$(printf '%s' "$PRIV" | openssl ec -pubout 2>/dev/null)"
 ADMIN="$(openssl rand -base64 24 | tr '+/' '-_' | tr -d '=')"
 CLIENT_IP="$(openssl rand -base64 32 | tr '+/' '-_' | tr -d '=')"   # ADR-0081: storefront/portals ↔ gateway client-IP HMAC
 SF_ACCESS="$(openssl rand -base64 32 | tr '+/' '-_' | tr -d '=')"   # ADR-0083: Catalog ↔ Ordering storefront access tokens
+MFA_KEY="$(openssl rand -base64 32 | tr '+/' '-_' | tr -d '=')"     # ADR-0085: Identity seals TOTP secrets at rest
 b64() { printf '%s' "$1" | base64 | tr -d '\n'; }
 
 cat <<EOF
@@ -29,6 +30,7 @@ data:
   Identity__SeedAdmin__Password: $(b64 "$ADMIN")
   ClientIp__SigningKey: $(b64 "$CLIENT_IP")
   StorefrontAccess__SigningKey: $(b64 "$SF_ACCESS")
+  Mfa__SecretKey: $(b64 "$MFA_KEY")
 EOF
 
 echo "# admin password (store it): ${ADMIN}" >&2

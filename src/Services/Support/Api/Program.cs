@@ -39,6 +39,7 @@ builder.Services.AddInternalClaimsAuth(builder.Configuration, builder.Environmen
 builder.Services.AddAuditRecorder("support");
 // Service-side PEP (ADR-0025): refund-issuing endpoints ask the Identity PDP for payment.refund.
 builder.Services.AddPermissionGate(builder.Configuration);
+builder.Services.AddStepUpGate(); // refunds need a fresh MFA step-up (ADR-0085)
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<ThreeCommerce.BuildingBlocks.Infrastructure.Storage.IObjectStore>(_ =>
     new ThreeCommerce.BuildingBlocks.Infrastructure.Storage.LocalFileObjectStore(

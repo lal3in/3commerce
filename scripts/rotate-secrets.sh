@@ -30,6 +30,9 @@ CLIENT_IP_KEY="$(openssl rand -base64 32 | tr '+/' '-_' | tr -d '=')"
 # The storefront access-token key (ADR-0083): Catalog mints and verifies, Ordering verifies.
 SF_ACCESS_KEY="$(openssl rand -base64 32 | tr '+/' '-_' | tr -d '=')"
 
+# The TOTP-secret key (ADR-0085): Identity seals every enrolled authenticator secret with it (AES-256-GCM).
+MFA_KEY="$(openssl rand -base64 32 | tr '+/' '-_' | tr -d '=')"
+
 # Collapse PEMs to single-line \n form for env vars / JSON.
 to_oneline() { awk 'BEGIN{ORS="\\n"} {print}' <<<"$1" | sed 's/\\n$//'; }
 
@@ -58,6 +61,11 @@ CLIENT_IP_SIGNING_KEY="${CLIENT_IP_KEY}"
 # Catalog AND Ordering — one shared key (ADR-0083). Without it password-protected and preview-only storefronts stay
 # closed; rotating it signs every shopper out of every password store and voids open preview links.
 StorefrontAccess__SigningKey="${SF_ACCESS_KEY}"
+
+# Identity only (ADR-0085). ROTATING: keep the OLD value in Mfa__PreviousSecretKeys (comma-separated) until Identity has
+# restarted once — its startup pass re-seals every stored TOTP secret with the new key; drop the old one after that.
+# Losing the key without that step locks every enrolled user out of MFA (they would have to re-enrol).
+Mfa__SecretKey="${MFA_KEY}"
 
 # Reminder: also rotate the Postgres / RabbitMQ credentials in your ConnectionStrings.
 EOF

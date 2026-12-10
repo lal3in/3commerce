@@ -71,9 +71,26 @@ public sealed record RegisterResult(bool IsNewUser);
 public sealed record LoginResult(
     string RawSessionToken, Guid UserId, string Role, DateTimeOffset ExpiresAt, bool MfaPending = false, bool PasswordChangeRequired = false);
 
+/// <summary>
+/// <paramref name="MfaPosture"/> (ADR-0085, appended): <c>enrolled</c> | <c>none</c> (no factor, the MFA policy doesn't
+/// require one) | <c>required</c> (no factor, the policy requires one) — minted as the <c>mfa</c> claim the services'
+/// step-up gate reads beside <c>auth_time</c> (= <paramref name="StrongAuthAt"/>). Null only from an older Identity, which
+/// the gate treats as "step up first".
+/// </summary>
 public sealed record SessionInfo(
     Guid SessionId, Guid UserId, Guid TenantId, string Role, string Email, DateTimeOffset ExpiresAt,
-    DateTimeOffset? StrongAuthAt = null, string Amr = "pwd", bool EmailVerified = false, Guid? SupplierEntityId = null);
+    DateTimeOffset? StrongAuthAt = null, string Amr = "pwd", bool EmailVerified = false, Guid? SupplierEntityId = null,
+    string? MfaPosture = null);
+
+/// <summary>The <see cref="SessionInfo.MfaPosture"/> values (the services' step-up gate compares the same strings).</summary>
+public static class MfaPostures
+{
+    public const string Enrolled = "enrolled";
+    public const string None = "none";
+    public const string Required = "required";
+
+    public static string Of(bool enrolled, bool policyRequires) => enrolled ? Enrolled : policyRequires ? Required : None;
+}
 
 /// <summary><paramref name="Required"/>: the effective MfaPolicy demands a factor for this user (nag/enroll signal).</summary>
 public sealed record MfaStatus(bool Enrolled, bool Pending, bool Required);
