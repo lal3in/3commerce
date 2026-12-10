@@ -234,11 +234,19 @@ jobs:
           helm template 3commerce deploy/helm/3commerce -f deploy/helm/3commerce/values-dev.yaml | kubeconform -strict -summary
           # The observability objects (collector Deployment/Service/ConfigMap, Faro port, k8s_attributes RBAC — ADR-0065)
           # render only with observability.enabled, which values-dev leaves off: schema-check them too (owner, 2026-11-18).
-          helm lint deploy/helm/3commerce -f deploy/helm/3commerce/values-prod.yaml
-          helm template 3commerce deploy/helm/3commerce -f deploy/helm/3commerce/values-prod.yaml | kubeconform -strict -summary
+          # Prod (audit C2): the release tag and an external Postgres are REQUIRED — render with a fake SHA tag + host, and
+          # prove the guards fail closed (no tag / `local` tag / no Postgres host must NOT render).
+          PROD="-f deploy/helm/3commerce/values-prod.yaml --set image.tag=0123456789abcdef --set postgres.externalHost=pg.example.internal"
+          helm lint deploy/helm/3commerce $PROD
+          helm template 3commerce deploy/helm/3commerce $PROD | kubeconform -strict -summary
+          if helm template 3commerce deploy/helm/3commerce -f deploy/helm/3commerce/values-prod.yaml --set postgres.externalHost=pg.example.internal >/dev/null 2>&1; then echo "::error::values-prod rendered without image.tag"; exit 1; fi
+          if helm template 3commerce deploy/helm/3commerce -f deploy/helm/3commerce/values-prod.yaml --set image.tag=local --set postgres.externalHost=pg.example.internal >/dev/null 2>&1; then echo "::error::values-prod rendered with image.tag=local"; exit 1; fi
+          if helm template 3commerce deploy/helm/3commerce -f deploy/helm/3commerce/values-prod.yaml --set image.tag=0123456789abcdef >/dev/null 2>&1; then echo "::error::values-prod rendered without postgres.externalHost"; exit 1; fi
+          # A registry prefix + pull secret + in-cluster Postgres/RabbitMQ/Kafka/object-store PVCs render and validate too.
+          helm template 3commerce deploy/helm/3commerce -f deploy/helm/3commerce/values-prod.yaml --set image.tag=0123456789abcdef --set image.registry=registry.example/3c --set 'image.pullSecrets[0]=regcred' --set postgres.deploy=true --set postgres.persistence.enabled=true --set kafka.deploy=true --set kafka.persistence.enabled=true | kubeconform -strict -summary
           helm template 3commerce deploy/helm/3commerce -f deploy/helm/3commerce/values-dev.yaml --set observability.enabled=true | kubeconform -strict -summary
           # Scheduled DB backups (audit C1) render only with backup.enabled: schema-check both targets (S3 on prod values, PVC on dev).
-          helm template 3commerce deploy/helm/3commerce -f deploy/helm/3commerce/values-prod.yaml --set backup.enabled=true --set backup.s3.bucket=ci | kubeconform -strict -summary
+          helm template 3commerce deploy/helm/3commerce $PROD --set backup.enabled=true --set backup.s3.bucket=ci | kubeconform -strict -summary
           helm template 3commerce deploy/helm/3commerce -f deploy/helm/3commerce/values-dev.yaml --set backup.enabled=true --set backup.target=pvc | kubeconform -strict -summary
       - uses: helm/kind-action@v1
         with:

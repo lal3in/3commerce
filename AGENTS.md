@@ -199,7 +199,7 @@ compose-smoke failure was a NuGet **cache-mount race**, not a code bug. Match th
 │   ├── help/                      # HTML wiki (index.html) + screenshots promoted by shots.cjs
 │   ├── reference/                 # working guidelines: components.md, api.md, engineering-gotchas.md; tax-invoicing-research.md (ADR-0063 jurisdiction research); eu-vat-adviser-brief.md (parked EU VAT questions for the tax adviser)
 │   ├── reviews/                   # point-in-time reviews: prd-vs-implementation.md, observability-capability-audit.md (owns the obs_* tracker rows)
-│   ├── ops/                       # secrets.md (BL-11 dev secrets, rotation, per-deploy provider credentials)
+│   ├── ops/                       # secrets.md (BL-11 dev secrets, rotation, per-deploy provider credentials) · helm-deploy.md (image tags, external Postgres, PVCs — ADR-0088)
 │   ├── security/                  # asvs-l1-audit.md
 │   └── runbooks/                  # mvp-walkthrough.md, messaging observability/security runbooks, observability.md (collector/LGTM/alerts, ADR-0065), order-confirmed-backfill.md (ADR-0060 operator tool), backup-restore.md (backup/restore/DR, RPO/RTO, restore drill — ADR-0086)
 ├── docker-compose.yml             # containerized full stack (ADR-0021, launch.sh): every app image + migrator + RabbitMQ + Kafka/Kafka UI + the observability services bare-run borrows

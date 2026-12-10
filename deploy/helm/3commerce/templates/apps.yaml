@@ -16,6 +16,7 @@ spec:
       labels:
         app: notifications
     spec:
+      {{- include "3commerce.pullSecrets" . | nindent 6 }}
       containers:
         - name: notifications
           image: {{ include "3commerce.image" (dict "root" . "name" "notifications") }}
@@ -54,6 +55,7 @@ spec:
       labels:
         app: admin
     spec:
+      {{- include "3commerce.pullSecrets" . | nindent 6 }}
       containers:
         - name: admin
           image: {{ include "3commerce.image" (dict "root" . "name" "admin") }}
@@ -116,6 +118,7 @@ spec:
       labels:
         app: supplier-portal
     spec:
+      {{- include "3commerce.pullSecrets" . | nindent 6 }}
       containers:
         - name: supplier-portal
           image: {{ include "3commerce.image" (dict "root" . "name" "supplier-portal") }}
@@ -173,6 +176,7 @@ spec:
       labels:
         app: storefront
     spec:
+      {{- include "3commerce.pullSecrets" . | nindent 6 }}
       containers:
         - name: storefront
           image: {{ include "3commerce.image" (dict "root" . "name" "storefront") }}
