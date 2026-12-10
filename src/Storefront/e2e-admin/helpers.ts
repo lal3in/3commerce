@@ -1,5 +1,6 @@
 import { createHmac } from "node:crypto";
 import { type Page, type APIRequestContext, expect } from "@playwright/test";
+import { cartLine, ensureSellableStock } from "../e2e-support/stock";
 
 const GATEWAY = process.env.GATEWAY_URL ?? "http://localhost:8080";
 const ADMIN_EMAIL = "admin@3commerce.local";
@@ -61,7 +62,10 @@ export async function seedPaidOrder(request: APIRequestContext): Promise<{ order
   const productId = products[0].id as string;
 
   // In the store's currency: checkout refuses a cart in any other currency (ADR-0059).
-  await request.post(`${GATEWAY}/api/ordering/cart/items`, { data: { productId, quantity: 1, currency } });
+  const added = await request.post(`${GATEWAY}/api/ordering/cart/items`, { data: { productId, quantity: 1, currency } });
+  expect(added.ok(), `add to cart → ${added.status()}: ${await added.text()}`).toBeTruthy();
+  // Checkout holds the warehouse stock it buys (ADR-0078): never depend on what earlier runs left (audit C6).
+  await ensureSellableStock([cartLine(await added.json(), productId)]);
   // An Idempotency-Key per checkout (ADR-0074): a retry with it can never charge twice.
   const checkout = await request.post(`${GATEWAY}/api/ordering/checkout`, {
     headers: { "Idempotency-Key": crypto.randomUUID() },

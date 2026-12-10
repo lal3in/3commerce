@@ -29,6 +29,8 @@ spec:
       containers:
         - name: postgres
           image: {{ .Values.postgres.image }}
+          # Pool budget (ADR-0087): Σ replicas x Maximum Pool Size (16 per service, appsettings.Container.json) must stay
+          # well under this — 14 DBs x 1 replica x 16 = 224.
           args: ["-c", "max_connections=300"]
           env:
             - name: POSTGRES_USER

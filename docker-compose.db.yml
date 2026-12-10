@@ -9,8 +9,10 @@ services:
   postgres:
     image: postgres:18
     container_name: 3commerce-postgres
-    # 14 DBs x 13 services each hold an Npgsql pool (max 100): the default max_connections=100 hit 53300 under a
-    # heavy Playwright run (2026-12-01). ~10 MB per backend, so 300 is cheap on a 10 GiB VM.
+    # The default max_connections=100 hit 53300 under a heavy Playwright run (2026-12-01); ~10 MB per backend, so 300
+    # is cheap on a 10 GiB VM. Pool budget (ADR-0087): every service connection string caps its Npgsql pool at
+    # Maximum Pool Size=16 -> 14 DBs x 16 = 224, leaving 76 for GlitchTip, pgAdmin, migrations, psql and the 3
+    # superuser-reserved slots. Raising a pool or adding a DB/replica: re-check the sum (ConnectionPoolBudgetTests).
     command: ["postgres", "-c", "max_connections=300"]
     environment:
       POSTGRES_USER: postgres

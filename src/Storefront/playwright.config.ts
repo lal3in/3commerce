@@ -18,6 +18,8 @@ process.env.SCREENSHOT_ARCHIVE ??= shotsLib.archiveRoot();
 process.env.SCREENSHOT_RUN_ID ??= shotsLib.newRunId();
 
 export default defineConfig({
+  // Tops up the seeded warehouse E2E products before any spec buys one (audit C6; e2e-support/stock.ts).
+  globalSetup: "./e2e-support/global-setup.ts",
   timeout: 60_000,
   expect: { timeout: 15_000 },
   fullyParallel: false,

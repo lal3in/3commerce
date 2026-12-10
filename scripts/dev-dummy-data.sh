@@ -438,10 +438,39 @@ print(json.dumps({"tenantId": tenant_id, "productId": product_id, "variantId": v
 PY
 }
 
+# variant_ids: every variant id of the product editor JSON on stdin, one per line.
+variant_ids() {
+  python3 -c '
+import json, sys
+try:
+    print("\n".join(v["id"] for v in json.load(sys.stdin).get("variants", []) if v.get("id")))
+except Exception:
+    pass'
+}
+
+# ensure_stock <label> <locationId> <productId> <variantId> <target>: make <target> units of the variant SELLABLE at
+# the location, on every run — not only when the item is first created (audit C6). A long-lived dev DB keeps paid
+# orders' holds (a paid order's hold never expires; it is consumed when the order ships, ADR-0078), so on-hand is set
+# to target + what is still held there: on-hand = target alone would leave less than target to sell. Echoes the
+# on-hand it set.
+ensure_stock() {
+  local label="$1" location="$2" product="$3" variant="$4" target="$5" body reserved on_hand
+  on_hand="$target"
+  body=$(api "$label" POST "/api/fulfillment/admin/inventory/stock" "$ADMIN_JAR" \
+    "{\"tenantId\":\"$TENANT_ID\",\"locationId\":\"$location\",\"productId\":\"$product\",\"variantId\":\"$variant\",\"onHand\":$target}" "allow_4xx")
+  reserved=$(printf '%s' "$body" | json_get reserved)
+  if (( target > 0 )) && [[ "$reserved" =~ ^[0-9]+$ ]] && (( reserved > 0 )); then
+    on_hand=$((target + reserved))
+    api "$label-over-holds" POST "/api/fulfillment/admin/inventory/stock" "$ADMIN_JAR" \
+      "{\"tenantId\":\"$TENANT_ID\",\"locationId\":\"$location\",\"productId\":\"$product\",\"variantId\":\"$variant\",\"onHand\":$on_hand}" "allow_4xx" >/dev/null
+  fi
+  echo "$on_hand"
+}
+
 seed_scenario_matrix() {
   local supplier_id="$1" location_id="$2"
   echo "== product/supply/billing scenario matrix =="
-  local categories category_id product_search product_id product_body product_json existing_editor variant_id offer_json offer_body offer_id stock_qty availability_status stock_body held_qty
+  local categories category_id product_search product_id product_body product_json existing_editor variant_id offer_json offer_body offer_id stock_qty availability_status
   categories=$(api "catalog-categories" GET "/api/catalog/categories" "$ADMIN_JAR" "" "expect_2xx")
   category_id=$(printf '%s' "$categories" | json_get '0.id')
   if [[ -z "$category_id" ]]; then
@@ -504,14 +533,16 @@ print(json.dumps(payload))
       *) stock_qty=999 ;;
     esac
     if [[ -n "$location_id" && -n "$variant_id" ]]; then
-      stock_body=$(api "scenario-$code-stock" POST "/api/fulfillment/admin/inventory/stock" "$ADMIN_JAR" "{\"tenantId\":\"$TENANT_ID\",\"locationId\":\"$location_id\",\"productId\":\"$product_id\",\"variantId\":\"$variant_id\",\"onHand\":$stock_qty}" "allow_4xx")
-      # A re-seed: earlier held out-of-stock-hold orders still hold their units, so give this run's checkout one
-      # sellable unit on top of them (else its checkout is refused 409 OutOfStock, ADR-0078).
-      held_qty=$(printf '%s' "$stock_body" | json_get reserved)
-      if [[ "$code" == "out-of-stock-hold" && -n "$held_qty" && "$held_qty" != 0 ]]; then
-        stock_qty=$((stock_qty + held_qty))
-        api "scenario-$code-stock-over-holds" POST "/api/fulfillment/admin/inventory/stock" "$ADMIN_JAR" "{\"tenantId\":\"$TENANT_ID\",\"locationId\":\"$location_id\",\"productId\":\"$product_id\",\"variantId\":\"$variant_id\",\"onHand\":$stock_qty}" "allow_4xx" >/dev/null
-      fi
+      # EVERY variant, on EVERY run (audit C6): a cart line without a variant buys the CHEAPEST one (Ordering
+      # SelectVariant), which is not variants.0 of the editor response (that is ordered by id) — stocking only
+      # variants.0 left physical-multi-variant-tiered's bought variant on its first-run 25 units, and a long-lived
+      # dev DB drained it (seed + Playwright checkouts 409 OutOfStock, release 690fe75b).
+      local vid vi=0
+      while IFS= read -r vid; do
+        [[ -n "$vid" ]] || continue
+        ensure_stock "scenario-$code-stock-$vi" "$location_id" "$product_id" "$vid" "$stock_qty" >/dev/null
+        vi=$((vi + 1))
+      done < <(printf '%s' "$product_body" | variant_ids)
       manifest_set "fulfillment.stock.$code.onHand" "$stock_qty"
     fi
     availability_status=1  # SupplierStockStatus.Available
@@ -979,10 +1010,30 @@ provision_test_logins() {
   fi
 }
 
+# The sample catalog import (idempotent upsert; a re-import that changes nothing writes and publishes nothing). The
+# gateway gives this one route 5 minutes (catalog-import cluster) — but a cold service can still refuse or drop it, so
+# retry with a back-off, and FAIL the seed loudly if it never lands (audit C6: a silent failure left an empty catalog).
+catalog_import() {
+  local attempt code
+  for attempt in 1 2 3; do
+    code=$(curl -sS -k -b "$ADMIN_JAR" -c "$ADMIN_JAR" -X POST "$GATEWAY/api/catalog/admin/import-runs" \
+      -o "$OUT_DIR/catalog-import.json" -w '%{http_code}' 2>/dev/null || echo 000)
+    printf '  %-40s %s %s -> %s (attempt %s)\n' "catalog-import" POST "/api/catalog/admin/import-runs" "$code" "$attempt" >&2
+    [[ "$code" =~ ^2 ]] && break
+    (( attempt < 3 )) && sleep $((attempt * 10))
+  done
+  record "catalog-import" POST "/api/catalog/admin/import-runs" "$code" "$OUT_DIR/catalog-import.json" "expect_2xx"
+  if [[ ! "$code" =~ ^2 ]]; then
+    echo "Required seed step failed: catalog-import ($code after 3 attempts)" >&2
+    cat "$OUT_DIR/catalog-import.json" >&2 || true
+    exit 1
+  fi
+}
+
 seed_smoke() {
   echo "== smoke demo data =="
   login_admin
-  api "catalog-import" POST "/api/catalog/admin/import-runs" "$ADMIN_JAR" "" "expect_2xx" >/dev/null
+  catalog_import
   # ADR-0079: Ordering sells only products whose status + publications it has heard of — re-publish them for data
   # that predates those facts (idempotent).
   api "catalog-republish-facts" POST "/api/catalog/admin/products/republish-facts" "$ADMIN_JAR" "" "allow_4xx" >/dev/null
@@ -1400,9 +1451,20 @@ except Exception:
   api "xero-mapping" POST "/api/payments/admin/xero/mappings" "$ADMIN_JAR" \
     "{\"tenantId\":\"$TENANT_ID\",\"ledgerAccountCode\":\"revenue.sales\",\"xeroAccountCode\":\"200\",\"scope\":\"TenantDefault\",\"storefrontId\":null,\"categoryId\":null,\"supplierId\":null,\"productId\":null}" "allow_4xx" >/dev/null
 
-  location_json=$(api "fulfillment-location" POST "/api/fulfillment/admin/inventory/locations" "$ADMIN_JAR" \
-    "{\"tenantId\":\"$TENANT_ID\",\"name\":\"Demo warehouse\",\"kind\":1,\"entityId\":\"$supplier_id\",\"addressId\":null}" "allow_4xx")
-  location_id=$(printf '%s' "$location_json" | json_get id)
+  # Reuse the demo warehouse a previous run created (audit C6): creating one per run piled up "Demo warehouse"
+  # locations on a long-lived DB, each holding a stray copy of the scenario stock.
+  location_id=$(api "fulfillment-locations" GET "/api/fulfillment/admin/inventory/locations?tenantId=$TENANT_ID" "$ADMIN_JAR" "" "allow_4xx" | python3 -c '
+import json, sys
+try:
+    rows = [l for l in json.load(sys.stdin) if l.get("name") == "Demo warehouse" and l.get("status") == "Active"]
+    print(min(rows, key=lambda l: l["id"])["id"] if rows else "")
+except Exception:
+    pass')
+  if [[ -z "$location_id" ]]; then
+    location_json=$(api "fulfillment-location" POST "/api/fulfillment/admin/inventory/locations" "$ADMIN_JAR" \
+      "{\"tenantId\":\"$TENANT_ID\",\"name\":\"Demo warehouse\",\"kind\":1,\"entityId\":\"$supplier_id\",\"addressId\":null}" "allow_4xx")
+    location_id=$(printf '%s' "$location_json" | json_get id)
+  fi
   if [[ -n "$location_id" ]]; then manifest_set "fulfillment.locations.demoWarehouse.id" "$(json_string "$location_id")"; fi
 
   # Carriers are per-storefront (ADR-0042): give each demo storefront its own active default carrier.

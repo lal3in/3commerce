@@ -120,6 +120,26 @@ public class CatalogSearchTests(Phase2Fixture fixture) : IAsyncLifetime
         Assert.Contains(run.SampleRejections, r => r.Contains("non-positive price"));
     }
 
+    // Audit C6: a re-import of the unchanged sample is a read-only pass — it rewrites and re-announces no product. It used
+    // to touch all 10k (10k ProductUpserted through the outbox), which pushed the request past the gateway's timeout on a
+    // long-lived dev DB. Imported twice: the first may legitimately repair a row another test class changed.
+    [Fact]
+    public async Task Reimporting_the_unchanged_sample_touches_no_product()
+    {
+        (await _admin.PostAsync("/admin/import-runs", content: null)).EnsureSuccessStatusCode();
+        await WaitForOutboxDrainedAsync();
+        var before = DateTimeOffset.UtcNow;
+
+        var again = await _admin.PostAsync("/admin/import-runs", content: null);
+
+        again.EnsureSuccessStatusCode();
+        using var scope = _catalog.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<CatalogDbContext>();
+        var touched = await db.Products.CountAsync(p => p.SupplierRef!.StartsWith("sample:") && p.UpdatedAt >= before);
+        Assert.Equal(0, touched);
+        Assert.Equal(0, await db.Set<OutboxMessage>().CountAsync());
+    }
+
     [Fact]
     public async Task Exact_search_returns_relevant_hits_with_total_count()
     {

@@ -186,7 +186,7 @@
             @if (_editVisibility == 2)
             {
                 @* ADR-0083: blank keeps the current password; a value replaces it (and signs every shopper out of the store). *@
-                <label>@L["Ops.Field.AccessPassword"]<br /><input id="sf-edit-access-password" type="password" autocomplete="new-password" @bind="_editAccessPassword" placeholder="@(_selectedStorefront?.HasAccessPassword == true ? L["Ops.Field.AccessPassword.Keep"] : string.Empty)" style="padding:.4rem;" title="@L["Ops.Field.AccessPassword.Tip"]" /></label>
+                <label>@L["Ops.Field.AccessPassword"]<br /><input id="sf-edit-access-password" type="password" autocomplete="new-password" @bind="_editAccessPassword" placeholder="@(_selectedStorefront.HasAccessPassword ? L["Ops.Field.AccessPassword.Keep"] : string.Empty)" style="padding:.4rem;" title="@L["Ops.Field.AccessPassword.Tip"]" /></label>
             }
             @* ADR-0063 P2: where this storefront's sales are taxed, and which seller establishment it sells from. *@
             <label>@L["Ops.Field.TaxJurisdiction"]<br /><input id="sf-tax-jurisdiction" @bind="_editTaxJurisdiction" placeholder="AU · DE · US-CA" style="padding:.4rem;" title="@L["Ops.Field.TaxJurisdiction.Tip"]" /></label>

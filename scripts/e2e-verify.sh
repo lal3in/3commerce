@@ -531,6 +531,13 @@
 #       verifies the code and re-sends the same body + Idempotency-Key, re-prompts on a wrong code, gives the 403 back on
 #       cancel or without a dialog, and leaves a permission 403 alone (StepUpGatewayClientTests); StepUpGate's category
 #       is a security log (SecurityLogTests)
+#   A3zz13 Unit · a long-lived dev stack stays usable (ADR-0087, audit C6 ops 18/19): the sample import is incremental —
+#       a stored product matching its row is not changed, a changed title/price/attribute or a missing currency price is
+#       applied and reported (SampleDataImporterTests); only POST /api/catalog/admin/import-runs uses the gateway's
+#       5-minute catalog-import cluster (same destination as catalog), every other cluster keeps 30 s (GatewayConfigTests);
+#       every service Database connection string (bare-run + Container) caps its pool, the caps add up to at most
+#       max_connections − 60 (compose infra/db and Helm agree), and the Helm migrator + PgBouncer overlay carry a cap too
+#       (ConnectionPoolBudgetTests)
 #   A4  Integration · spine: outbox atomicity, durable redelivery, inbox idempotency
 #       (every fixture's teardown also fails the run if a test left a service host running —
 #       TestHostTracker; the check below treats an xUnit 'Cleanup Failure' as a failure)
@@ -772,7 +779,8 @@
 #       no cross-scope leak, MasterGlobal bypass; Users + Entities FORCE-RLS proven as a
 #       non-superuser owner (tenant isolation / platform scope / fail-closed reads AND writes),
 #       via the per-request TenantScopeMiddleware (EntityRlsTests, IdentityUsersRlsTests) (ADR-0024)
-#   A6  Integration · Catalog: import ≥10k SKUs, exact search, typo fallback,
+#   A6  Integration · Catalog: import ≥10k SKUs, a re-import of the unchanged sample touches no product and leaves the
+#       outbox empty (ADR-0087, CatalogSearchTests), exact search, typo fallback,
 #       filters, search + product-detail p95 < 500ms (NFR-5), hostile-input safety;
 #       admin catalog editor CRUD — create/edit variants+stock+images+attrs, slug
 #       uniqueness, category-required, admin-only (FR-12/BL-2)
@@ -1047,7 +1055,8 @@
 #   L19 Admin refund → ledger reversal, trial balance stays zero
 #   L19b Refund permission live (refund_permission_enforcement): the dev admin's GET /api/identity/me/permissions
 #       lists payment.refund (the admin UI enables Refund / Approve from it; L19 refunded through gateway → PEP → PDP)
-#   L20 Storefront + Admin E2E in a real browser (Playwright): storefront browsing,
+#   L20 Storefront + Admin E2E in a real browser (Playwright; globalSetup + the order helpers top up the warehouse stock
+#       they buy first — e2e-support/stock.ts, ADR-0087): storefront browsing,
 #       fixture-manifest catalog scenario products (when seeded), cart + full guest checkout
 #       (test payment), a refused checkout showing the service's problem+json detail ("Cart is empty.")
 #       in the form instead of a generic failure (e2e/cart-checkout.spec.ts), account flows; admin login, broad operations page rendering
@@ -1547,6 +1556,11 @@ run_automated() {
   if dotnet test "$ROOT/3commerce.sln" --no-build \
       --filter 'Category!=Integration&(FullyQualifiedName~StepUpGateTests|FullyQualifiedName~StepUpClaimsTests|FullyQualifiedName~TotpTests|FullyQualifiedName~TotpSecretProtectorTests|FullyQualifiedName~StepUpGatewayClientTests|FullyQualifiedName~SecurityLogTests)' 2>&1 \
       | grep -q 'Failed: *0'; then pass "A3zz12 step-up MFA enforced"; else fail "A3zz12 step-up MFA enforced"; fi
+
+  stage "A3zz13 A long-lived dev stack stays usable (ADR-0087) — incremental import, catalog-import gateway route, connection pool budget"
+  if dotnet test "$ROOT/3commerce.sln" --no-build \
+      --filter 'Category!=Integration&(FullyQualifiedName~SampleDataImporterTests|FullyQualifiedName~GatewayConfigTests|FullyQualifiedName~ConnectionPoolBudgetTests)' 2>&1 \
+      | grep -q 'Failed: *0'; then pass "A3zz13 dev stack stays usable"; else fail "A3zz13 dev stack stays usable"; fi
 
   stage "A4–A6  Integration tests (Testcontainers — Docker required)"
   local out; out="$(dotnet test "$ROOT/tests/3commerce.IntegrationTests" --no-build --filter 'Category=Integration' 2>&1)"

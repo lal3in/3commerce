@@ -54,7 +54,9 @@ public static class AdminEndpoints
 
     /// <summary>
     /// Synchronous in v1 (seconds-to-minutes for 10k rows) — acceptable for an
-    /// admin-only endpoint; goes async behind the bus when real feeds arrive.
+    /// admin-only endpoint; goes async behind the bus when real feeds arrive. The gateway routes this one call
+    /// through its own `catalog-import` cluster with a 5-minute activity timeout (every other request: 30 s), and
+    /// the import is incremental, so a re-import that changes nothing writes nothing (ADR-0087).
     /// </summary>
     private static async Task<Created<ImportRunResponse>> TriggerImport(
         ISupplierImporter importer, CancellationToken cancellationToken)
