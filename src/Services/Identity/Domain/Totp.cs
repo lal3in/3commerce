@@ -25,25 +25,39 @@ public static class Totp
     /// Accepts the current step ± <paramref name="window"/> steps (clock skew tolerance).
     /// Fixed-time comparison; malformed input is simply false — never an exception.
     /// </summary>
-    public static bool Verify(string secretBase32, string code, DateTimeOffset now, int window = 1)
+    public static bool Verify(string secretBase32, string code, DateTimeOffset now, int window = 1) =>
+        VerifyStep(secretBase32, code, now, window) is not null;
+
+    /// <summary>
+    /// Like <see cref="Verify"/>, but returns the time step (unix seconds / 30) the code belongs to — the latest one when
+    /// several match — or null. Callers record it and refuse any later code at or before it, so one code works once
+    /// (RFC 6238 §5.2; audit B6).
+    /// </summary>
+    public static long? VerifyStep(string secretBase32, string code, DateTimeOffset now, int window = 1)
     {
         if (string.IsNullOrWhiteSpace(code) || code.Length != Digits || TryBase32Decode(secretBase32) is not { } key)
         {
-            return false;
+            return null;
         }
 
         var step = now.ToUnixTimeSeconds() / StepSeconds;
-        var match = false;
+        long? matched = null;
         for (var offset = -window; offset <= window; offset++)
         {
             // Evaluate every candidate (no early exit) to keep verification time input-independent.
             var candidate = Compute(key, step + offset, Digits);
-            match |= CryptographicOperations.FixedTimeEquals(
-                System.Text.Encoding.ASCII.GetBytes(candidate), System.Text.Encoding.ASCII.GetBytes(code));
+            if (CryptographicOperations.FixedTimeEquals(
+                    System.Text.Encoding.ASCII.GetBytes(candidate), System.Text.Encoding.ASCII.GetBytes(code)))
+            {
+                matched = step + offset;
+            }
         }
 
-        return match;
+        return matched;
     }
+
+    /// <summary>The time step a moment falls in.</summary>
+    public static long StepOf(DateTimeOffset at) => at.ToUnixTimeSeconds() / StepSeconds;
 
     /// <summary>Current code for a secret — used by enrollment confirm flows and tests.</summary>
     public static string Compute(string secretBase32, DateTimeOffset at, int digits = Digits) =>

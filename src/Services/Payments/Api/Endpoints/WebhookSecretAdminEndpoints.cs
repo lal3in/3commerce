@@ -1,6 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using Microsoft.AspNetCore.Http.HttpResults;
 using ThreeCommerce.BuildingBlocks.Infrastructure.Auth;
+using ThreeCommerce.BuildingBlocks.Infrastructure.Authz;
 using ThreeCommerce.Payments.Infrastructure;
 
 namespace ThreeCommerce.Payments.Api.Endpoints;
@@ -18,8 +19,10 @@ public static class WebhookSecretAdminEndpoints
             .RequireAuthorization(InternalClaimsAuth.AdminPolicy);
 
         group.MapGet("/", List).WithSummary("List registered signing secrets (masked).");
-        group.MapPost("/", Create).WithSummary("Register a provider signing secret (value is never returned).");
-        group.MapPost("/{id:guid}/deactivate", Deactivate).WithSummary("Deactivate a secret after rotation cut-over.");
+        group.MapPost("/", Create).WithSummary("Register a provider signing secret (value is never returned). Needs a fresh MFA step-up (ADR-0085).")
+            .RequireStepUp("payments.webhook_secret.register");
+        group.MapPost("/{id:guid}/deactivate", Deactivate).WithSummary("Deactivate a secret after rotation cut-over. Needs a fresh MFA step-up (ADR-0085).")
+            .RequireStepUp("payments.webhook_secret.deactivate");
         return app;
     }
 

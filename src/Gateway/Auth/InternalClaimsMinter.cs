@@ -40,7 +40,8 @@ public sealed class InternalClaimsMinter
     }
 
     public string Mint(Guid userId, string role, Guid sessionId, Guid tenantId, string? email = null,
-        string? amr = null, DateTimeOffset? authTime = null, bool emailVerified = false, Guid? supplierEntityId = null)
+        string? amr = null, DateTimeOffset? authTime = null, bool emailVerified = false, Guid? supplierEntityId = null,
+        string? mfaPosture = null)
     {
         var now = DateTime.UtcNow;
         var claims = new Dictionary<string, object>
@@ -75,6 +76,13 @@ public sealed class InternalClaimsMinter
         if (authTime is { } strongAuthAt)
         {
             claims["auth_time"] = strongAuthAt.ToUnixTimeSeconds();
+        }
+
+        // Step-up posture (ADR-0085): "enrolled" | "none" | "required" — with auth_time, what the services' StepUpGate
+        // reads before a sensitive admin action. Omitted (an older Identity) = the gate asks for a step-up.
+        if (!string.IsNullOrWhiteSpace(mfaPosture))
+        {
+            claims["mfa"] = mfaPosture;
         }
 
         return _handler.CreateToken(new SecurityTokenDescriptor

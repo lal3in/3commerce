@@ -43,35 +43,48 @@ public static class DevAdminSeeder
             }
 
             await bootstrapper.SeedPermissionRegistryAsync(tenant.Id, default);
-            var principal = new ThreeCommerce.Identity.Domain.Tenancy.Principal
-            {
-                Id = Guid.CreateVersion7(),
-                Type = ThreeCommerce.Identity.Domain.Tenancy.PrincipalType.Human,
-                DisplayName = email.ToLowerInvariant(),
-                IsPlatformAdmin = true,
-                CreatedAt = now,
-            };
-            db.Principals.Add(principal);
-            db.Users.Add(new User
-            {
-                Id = Guid.CreateVersion7(),
-                TenantId = tenant.Id,
-                PrincipalId = principal.Id,
-                Email = email.ToLowerInvariant(),
-                PasswordHash = hasher.Hash(password),
-                EmailVerified = true,
-                Role = Roles.Admin,
-                CreatedAt = now,
-            });
-            var membership = await bootstrapper.EnsureMembershipAsync(
-                tenant.Id,
-                principal,
-                ThreeCommerce.Identity.Domain.Tenancy.MembershipKind.Staff,
-                isTenantOwner: true,
-                default);
-            await bootstrapper.AssignRoleAsync(membership, Roles.Admin, default);
-            await db.SaveChangesAsync(default);
+            await CreateAdminAsync(db, hasher, bootstrapper, tenant.Id, email, password, now, default);
             app.Logger.LogWarning("DEV: seeded admin user {Email}", email);
         });
+    }
+
+    /// <summary>
+    /// Creates one admin user (principal + Staff owner membership + the built-in admin role) in <paramref name="tenantId"/>.
+    /// The caller holds the tenant scope. Development-only callers: the seeder above and <c>POST /dev/admins</c>.
+    /// </summary>
+    public static async Task<Guid> CreateAdminAsync(
+        IdentityDbContext db, IPasswordHasher hasher, IdentityBootstrapper bootstrapper, Guid tenantId,
+        string email, string password, DateTimeOffset now, CancellationToken ct)
+    {
+        var principal = new ThreeCommerce.Identity.Domain.Tenancy.Principal
+        {
+            Id = Guid.CreateVersion7(),
+            Type = ThreeCommerce.Identity.Domain.Tenancy.PrincipalType.Human,
+            DisplayName = email.ToLowerInvariant(),
+            IsPlatformAdmin = true,
+            CreatedAt = now,
+        };
+        db.Principals.Add(principal);
+        var user = new User
+        {
+            Id = Guid.CreateVersion7(),
+            TenantId = tenantId,
+            PrincipalId = principal.Id,
+            Email = email.ToLowerInvariant(),
+            PasswordHash = hasher.Hash(password),
+            EmailVerified = true,
+            Role = Roles.Admin,
+            CreatedAt = now,
+        };
+        db.Users.Add(user);
+        var membership = await bootstrapper.EnsureMembershipAsync(
+            tenantId,
+            principal,
+            ThreeCommerce.Identity.Domain.Tenancy.MembershipKind.Staff,
+            isTenantOwner: true,
+            ct);
+        await bootstrapper.AssignRoleAsync(membership, Roles.Admin, ct);
+        await db.SaveChangesAsync(ct);
+        return user.Id;
     }
 }

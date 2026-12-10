@@ -6,6 +6,7 @@ using Microsoft.EntityFrameworkCore;
 using ThreeCommerce.BuildingBlocks.Contracts.Payments;
 using ThreeCommerce.BuildingBlocks.Infrastructure.Audit;
 using ThreeCommerce.BuildingBlocks.Infrastructure.Auth;
+using ThreeCommerce.BuildingBlocks.Infrastructure.Authz;
 using ThreeCommerce.Payments.Domain;
 using ThreeCommerce.Payments.Infrastructure;
 
@@ -24,20 +25,23 @@ public static class PaymentAccountAdminEndpoints
             .RequireAuthorization(InternalClaimsAuth.AdminPolicy);
 
         group.MapGet("/", List);
-        group.MapPost("/", Create);
-        group.MapPut("/{id:guid}", Update);
-        group.MapPost("/{id:guid}/make-default", MakeDefault);
+        group.MapPost("/", Create).RequireStepUp("payments.payment_account.create");
+        group.MapPut("/{id:guid}", Update).RequireStepUp("payments.payment_account.update");
+        group.MapPost("/{id:guid}/make-default", MakeDefault).RequireStepUp("payments.payment_account.make_default");
         group.MapGet("/{id:guid}/readiness", Readiness);
         group.MapPost("/{id:guid}/submit", (Guid id, PaymentsDbContext db, IPublishEndpoint publisher, IAuditRecorder audit, ClaimsPrincipal user, CancellationToken ct) =>
             Transition(id, "submit", db, publisher, audit, user, a => a.SubmitForApproval(DateTimeOffset.UtcNow), ct));
         group.MapPost("/{id:guid}/activate", (Guid id, PaymentsDbContext db, IPublishEndpoint publisher, IAuditRecorder audit, WebhookRegistrationService webhooks, ClaimsPrincipal user, CancellationToken ct) =>
             Transition(id, "activate", db, publisher, audit, user, a => a.Activate(DateTimeOffset.UtcNow), ct,
-                postAction: webhooks.SyncOnActivateAsync));
+                postAction: webhooks.SyncOnActivateAsync))
+            .RequireStepUp("payments.payment_account.activate");
         group.MapPost("/{id:guid}/suspend", (Guid id, PaymentsDbContext db, IPublishEndpoint publisher, IAuditRecorder audit, WebhookRegistrationService webhooks, ClaimsPrincipal user, CancellationToken ct) =>
             Transition(id, "suspend", db, publisher, audit, user, a => a.Suspend(DateTimeOffset.UtcNow), ct,
-                postAction: webhooks.DisableOnSuspendAsync));
+                postAction: webhooks.DisableOnSuspendAsync))
+            .RequireStepUp("payments.payment_account.suspend");
         group.MapPost("/{id:guid}/archive", (Guid id, PaymentsDbContext db, IPublishEndpoint publisher, IAuditRecorder audit, ClaimsPrincipal user, CancellationToken ct) =>
-            Transition(id, "archive", db, publisher, audit, user, a => a.Archive(DateTimeOffset.UtcNow), ct));
+            Transition(id, "archive", db, publisher, audit, user, a => a.Archive(DateTimeOffset.UtcNow), ct))
+            .RequireStepUp("payments.payment_account.archive");
         return app;
     }
 

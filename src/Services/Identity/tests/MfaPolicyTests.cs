@@ -40,13 +40,5 @@ public class MfaPolicyTests
         Assert.False(policy.RequiresMfa(isPrivileged: true));
     }
 
-    [Fact]
-    public void Step_up_is_satisfied_only_by_a_recent_strong_auth()
-    {
-        Assert.True(StepUp.IsSatisfied(Now.AddMinutes(-3), Now));            // within 5 min
-        Assert.False(StepUp.IsSatisfied(Now.AddMinutes(-10), Now));          // stale
-        Assert.False(StepUp.IsSatisfied(null, Now));                         // never stepped up
-        Assert.False(StepUp.IsSatisfied(Now.AddMinutes(1), Now));            // future (clock skew/forgery)
-        Assert.True(StepUp.IsSatisfied(Now.AddMinutes(-10), Now, TimeSpan.FromMinutes(15)));
-    }
+    // The step-up freshness rule moved to the services' PEP (BuildingBlocks StepUpGate, ADR-0085): StepUpGateTests.
 }

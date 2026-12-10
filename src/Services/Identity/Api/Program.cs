@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using ThreeCommerce.BuildingBlocks.Infrastructure.Audit;
 using ThreeCommerce.BuildingBlocks.Infrastructure.Auth;
+using ThreeCommerce.BuildingBlocks.Infrastructure.Authz;
 using ThreeCommerce.BuildingBlocks.Infrastructure.Configuration;
 using ThreeCommerce.BuildingBlocks.Infrastructure.Messaging;
 using ThreeCommerce.BuildingBlocks.Infrastructure.Observability;
@@ -38,6 +39,12 @@ builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<IPasswordHasher, Argon2idPasswordHasher>();
 // Platform MFA floor (mt6_10): numeric MfaRequirement, default Disabled; tenants can only strengthen it.
 builder.Services.AddSingleton(new MfaPlatformPolicy((MfaRequirement)builder.Configuration.GetValue("Mfa:PlatformMinimum", 0)));
+// TOTP secrets are encrypted at rest (ADR-0085): Mfa:SecretKey (+ Mfa:PreviousSecretKeys after a rotation). Development
+// falls back to a committed dev key; anywhere else a missing key stops the start.
+builder.Services.AddSingleton(TotpSecretProtector.FromConfiguration(
+    builder.Configuration["Mfa:SecretKey"], builder.Configuration["Mfa:PreviousSecretKeys"], builder.Environment.IsDevelopment()));
+// Step-up MFA before sensitive admin actions (ADR-0085): RBAC changes and operator password resets here.
+builder.Services.AddStepUpGate();
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<AdminUserService>();
 builder.Services.AddScoped<IdentityBootstrapper>();
@@ -65,9 +72,36 @@ app.MapIntrospection();
 app.MapAuthz();
 app.MapAdminRbac();
 app.MapAdminUsers();
+if (app.Environment.IsDevelopment())
+{
+    app.MapDevAdmins(); // E2E: throwaway admins for the step-up flow (ADR-0085) — never mapped outside Development
+}
 
 await DevAdminSeeder.SeedAsync(app);
+await SealMfaSecretsAsync(app);
 
 app.Run();
+
+// Encrypts TOTP secrets still stored in plaintext (or under a rotated key) — the data half of the ADR-0085 migration.
+// Best effort: a database that isn't migrated yet is retried at the next start, and verification re-seals on use.
+static async Task SealMfaSecretsAsync(WebApplication app)
+{
+    try
+    {
+        using var scope = app.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
+        if (!await db.Database.CanConnectAsync())
+        {
+            return;
+        }
+
+        await MfaSecretSealer.SealAsync(
+            db, app.Services.GetRequiredService<TotpSecretProtector>(), app.Services.GetRequiredService<ILogger<AuthService>>(), default);
+    }
+    catch (Exception ex) when (ex is Npgsql.PostgresException or Npgsql.NpgsqlException or InvalidOperationException)
+    {
+        app.Logger.LogWarning(ex, "TOTP secrets were not re-sealed at startup; they are re-sealed on their next use (ADR-0085)");
+    }
+}
 
 public partial class Program;

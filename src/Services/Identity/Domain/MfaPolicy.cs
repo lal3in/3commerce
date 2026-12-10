@@ -36,23 +36,6 @@ public sealed record MfaPolicy(MfaRequirement PlatformMinimum, MfaRequirement Te
 /// </summary>
 public sealed record MfaPlatformPolicy(MfaRequirement Minimum);
 
-/// <summary>
-/// Step-up authentication for high-risk actions (mt6_10): even with a valid session, a sensitive action
-/// (approvals, secret reveals, payout changes) requires a recent strong re-auth. The action handler
-/// checks the principal's last strong-auth timestamp against a freshness window.
-/// </summary>
-public static class StepUp
-{
-    public static readonly TimeSpan DefaultFreshness = TimeSpan.FromMinutes(5);
-
-    public static bool IsSatisfied(DateTimeOffset? lastStrongAuthAt, DateTimeOffset now, TimeSpan? freshness = null)
-    {
-        if (lastStrongAuthAt is not { } authedAt)
-        {
-            return false;
-        }
-
-        var age = now - authedAt;
-        return age >= TimeSpan.Zero && age <= (freshness ?? DefaultFreshness);
-    }
-}
+// Step-up for high-risk actions (mt6_10) is enforced by the services, not here: the gateway mints the session's last
+// strong verification as `auth_time` plus the MFA posture as `mfa`, and BuildingBlocks' StepUpGate refuses a sensitive
+// admin action without a verification in the last 10 minutes (ADR-0085).

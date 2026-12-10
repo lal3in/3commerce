@@ -61,6 +61,8 @@ builder.Services.AddInternalClaimsAuth(builder.Configuration, builder.Environmen
 builder.Services.AddAuditRecorder("payments");
 // Service-side PEP (ADR-0025): refund-issuing endpoints ask the Identity PDP for payment.refund.
 builder.Services.AddPermissionGate(builder.Configuration);
+// Step-up MFA before refunds, payment-account changes, webhook secrets and payout bank approval (ADR-0085, D7).
+builder.Services.AddStepUpGate();
 
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<PaymentEventProcessor>();

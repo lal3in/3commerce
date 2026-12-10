@@ -24,7 +24,7 @@ public static class AdminEndpoints
         group.MapGet("/ledger/balances", ListBalances);
         group.MapGet("/ledger/storefronts/{storefrontId:guid}/chart", StorefrontChart);
         group.MapPost("/refunds", RequestRefund)
-            .WithSummary("Refund an order's payment, or a renewal / usage charge by chargeReference. Requires the payment.refund permission (403 without it).")
+            .WithSummary("Refund an order's payment, or a renewal / usage charge by chargeReference. Requires the payment.refund permission (403 without it) and a fresh MFA step-up (403 step_up_required, ADR-0085).")
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
         return app;
@@ -170,7 +170,7 @@ public static class AdminEndpoints
     /// admin role alone is not enough — the Identity PDP decides, and a denial is a 403 + a Denied audit entry.
     /// </summary>
     private static async Task<Results<Accepted<RefundResponse>, BadRequest<string>, ProblemHttpResult>> RequestRefund(
-        RefundRequest request, HttpContext http, IPublishEndpoint publisher, PermissionGate permissions, PaymentsDbContext db,
+        RefundRequest request, HttpContext http, IPublishEndpoint publisher, PermissionGate permissions, StepUpGate stepUp, PaymentsDbContext db,
         IIdempotencyGuard idempotency, IAuditRecorder audit, ClaimsPrincipal user, IConfiguration config, CancellationToken ct)
     {
         var key = http.Request.Headers["Idempotency-Key"].ToString();
@@ -193,6 +193,13 @@ public static class AdminEndpoints
                 user, RefundPermission, "Refund", target, "payments.refund.request", db, ct) is { } denied)
         {
             return denied;
+        }
+
+        // Money leaves: a fresh second-factor verification too (ADR-0085). Before the idempotency guard as well, so a
+        // refused attempt stores nothing and the same key works once the operator has stepped up.
+        if (stepUp.DenyUnlessFresh(user, "payments.refund.request") is { } stale)
+        {
+            return stale;
         }
 
         // Uniform replay protection via the shared guard (plan item 12): the same key returns the
