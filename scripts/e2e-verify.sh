@@ -519,6 +519,18 @@
 #       Production (health probe still 200), '*' opens it, CIDR/IPv6/IPv4-mapped match, malformed entries fail the start,
 #       and X-Forwarded-For counts only from a trusted proxy; the gateway puts PUT /api/identity/password in the tight
 #       auth window (RateLimitPolicyTests/GatewayAuthRateLimitTests)
+#   A3zz12 Unit · step-up MFA enforced (ADR-0085, audit B6 F-E): the StepUpGate PEP (StepUpGateTests) admits an
+#       enrolled caller only with auth_time in the last 10 min (± 30 s skew; a future time is refused), refuses with 403
+#       problem errorCode step_up_required (stale / no auth_time / no or unknown mfa posture) or mfa_enrollment_required
+#       (posture "required"), lets posture "none" through with a security-log warning, honours StepUp:MaxAgeSeconds, and
+#       its endpoint filter refuses before the handler; the gateway mints the mfa posture beside auth_time and drops a
+#       session's cached introspection after a 2xx step-up / challenge / enrol-confirm, not after a failed one
+#       (StepUpClaimsTests); TOTP VerifyStep names the matched step (TotpTests); secrets are AES-GCM sealed, user-bound,
+#       tamper-evident, openable with a previous key, legacy plaintext readable, no dev key outside Development
+#       (TotpSecretProtectorTests); the Admin's GatewayClient answers 403 step_up_required with the step-up dialog,
+#       verifies the code and re-sends the same body + Idempotency-Key, re-prompts on a wrong code, gives the 403 back on
+#       cancel or without a dialog, and leaves a permission 403 alone (StepUpGatewayClientTests); StepUpGate's category
+#       is a security log (SecurityLogTests)
 #   A4  Integration · spine: outbox atomicity, durable redelivery, inbox idempotency
 #       (every fixture's teardown also fails the run if a test left a service host running —
 #       TestHostTracker; the check below treats an xUnit 'Cleanup Failure' as a failure)
@@ -742,6 +754,18 @@
 #       change email) (AdminUserManagementTests); an operator reset ends every session (old token 401), is audited, and
 #       the temporary password opens a claim-less session until PUT /password (wrong/unchanged/short refused 400, no
 #       session 401), which then ends every other session (AdminPasswordResetSessionTests, ADR-0084);
+#       step-up MFA (ADR-0085, MfaStepUpTests): introspection reports the mfa posture (none → enrolled) and a step-up
+#       refreshes auth_time; 5 wrong step-up codes lock the account (then even the right code and the password fail); a
+#       TOTP code works once for step-up and the login challenge (an earlier step too) and 4 concurrent step-ups with
+#       one code let exactly one through; the secret is sealed in the database and the startup pass (MfaSecretSealer)
+#       seals a plaintext row that then still verifies; RBAC changes + operator password reset refuse a stale session
+#       (claims minted from the real introspection) and succeed after a real step-up; posture "required" → 403
+#       mfa_enrollment_required, "none" → allowed, none at all → step_up_required; every Identity sensitive endpoint
+#       refuses a stale caller; enrolment/challenge codes are of increasing steps (IdentityMfaTests);
+#       step-up on money + secrets (StepUpEnforcementTests): every Payments payment-account / webhook-secret / payout
+#       bank-approve route refuses a stale or posture-less caller with step_up_required and admits a fresh one; a
+#       payment account is created only after a step-up; a refused refund burns neither its Idempotency-Key nor money;
+#       Support's instant refund and RMA approval need it, a return request does not, and the approved refund balances;
 #       the 3c_session login cookie takes Secure from the host cookie policy, never the plain-http hop (ADR-0082);
 #       role deletion refuses built-in + in-use roles (RoleDeletionTests)
 #   A5b Integration · Tenant RLS: transaction-scoped SET LOCAL isolates rows, fails closed,
@@ -937,7 +961,7 @@
 #       ApprovalWorkflow (maker-checker/service-acct/MasterGlobal/expiry) · WebhookDelivery (HMAC sign,
 #       anti-SSRF, retry backoff, dispatcher) · ProviderWebhook (inbound verify + replay window) ·
 #       Export (CSV RFC4180, signed expiring download, GDPR redaction) · Storage (object-store round-trip,
-#       traversal, upload allow-list, image variants) · MfaPolicy (platform-min/tenant-strengthen/step-up) ·
+#       traversal, upload allow-list, image variants) · MfaPolicy (platform-min/tenant-strengthen; step-up → A3zz12) ·
 #       Notifications (security-always/marketing-opt-in + minimal alert content) · Region (no region move,
 #       retention Retain/Redact/Purge). Plus Payments JobExecutor (scheduled-run success/failure).
 #   A6i Integration · seller tax identity (ADR-0063 P2): through the Entity API every scheme's malformed ID is a 400
@@ -1119,7 +1143,11 @@
 #       admin API): a Password store shows only its password page, a wrong password is refused, the right one sets an
 #       HttpOnly 3c_sfa_<id> cookie, opens the store and renders it noindex; a Private store and an unknown slug are 404;
 #       a Preview store is 404 until the operator's preview link opens it (noindex); the admin's Commerce ops offers a
-#       Preview link on a Preview row and shows the /preview/storefront link (e2e-admin/storefront-lifecycle.spec.ts)
+#       Preview link on a Preview row and shows the /preview/storefront link (e2e-admin/storefront-lifecycle.spec.ts);
+#       step-up MFA in the admin (ADR-0085, e2e-admin/step-up.spec.ts; skips when /api/identity/dev/admins is not
+#       mapped, i.e. outside Development): a throwaway admin signs in with its password, is enrolled in TOTP from a
+#       second session, and creating a role then opens the "Confirm it's you" dialog (focus on the code field); a wrong
+#       code is refused with a message, the right one creates the role, and deleting it right after asks nothing more
 #   L20b Telemetry reaches the LGTM stack (observability audit P0-3/P1-1/P1-4): after the live journeys, Loki holds
 #       gateway logs (OTLP logs pipeline, service_name=gateway) and Tempo holds Npgsql DB spans
 #       (span.db.system.name=postgresql) and Admin traces (resource.service.name=admin, from L20's admin flows);
@@ -1514,6 +1542,11 @@ run_automated() {
   if dotnet test "$ROOT/3commerce.sln" --no-build \
       --filter 'Category!=Integration&(FullyQualifiedName~AdminSessionTests|FullyQualifiedName~AdminIpAllowlistTests|FullyQualifiedName~SupplierSessionTests|FullyQualifiedName~RateLimitPolicyTests|FullyQualifiedName~GatewayAuthRateLimitTests)' 2>&1 \
       | grep -q 'Failed: *0'; then pass "A3zz11 portal sessions end for real"; else fail "A3zz11 portal sessions end for real"; fi
+
+  stage "A3zz12 Step-up MFA enforced (ADR-0085) — StepUpGate, gateway posture claim + cache eviction, TOTP replay + sealed secrets, Admin step-up retry"
+  if dotnet test "$ROOT/3commerce.sln" --no-build \
+      --filter 'Category!=Integration&(FullyQualifiedName~StepUpGateTests|FullyQualifiedName~StepUpClaimsTests|FullyQualifiedName~TotpTests|FullyQualifiedName~TotpSecretProtectorTests|FullyQualifiedName~StepUpGatewayClientTests|FullyQualifiedName~SecurityLogTests)' 2>&1 \
+      | grep -q 'Failed: *0'; then pass "A3zz12 step-up MFA enforced"; else fail "A3zz12 step-up MFA enforced"; fi
 
   stage "A4–A6  Integration tests (Testcontainers — Docker required)"
   local out; out="$(dotnet test "$ROOT/tests/3commerce.IntegrationTests" --no-build --filter 'Category=Integration' 2>&1)"
