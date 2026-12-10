@@ -41,6 +41,8 @@ services:
     environment:
       InternalAuth__PublicKey: ${INTERNAL_AUTH_PUBLIC_KEY:?run scripts/launch.sh --env prod}
       Identity__SeedAdmin__Password: ${INTERNAL_AUTH_ADMIN_PASSWORD:-}
+      # TOTP secrets are sealed at rest with it (ADR-0085); outside Development Identity won't start without one.
+      Mfa__SecretKey: ${MFA_SECRET_KEY:?run scripts/launch.sh --env prod}
   catalog:
     environment:
       InternalAuth__PublicKey: ${INTERNAL_AUTH_PUBLIC_KEY:?run scripts/launch.sh --env prod}

@@ -55,6 +55,16 @@ spec:
                   key: StorefrontAccess__SigningKey
                   optional: true
             {{- end }}
+            {{- if eq $svc "identity" }}
+            {{- /* ADR-0085: TOTP secrets are AES-GCM sealed at rest with this key. Outside Development Identity refuses to
+                   start without it (its log names the setting); after a rotation the old key goes to Mfa__PreviousSecretKeys. */}}
+            - name: Mfa__SecretKey
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $.Values.secret.name }}
+                  key: Mfa__SecretKey
+                  optional: true
+            {{- end }}
             {{- end }}
             {{- include "3commerce.otlpEnv" $ | nindent 12 }}
             {{- include "3commerce.errorTrackingEnv" (dict "root" $ "key" "backend") | nindent 12 }}

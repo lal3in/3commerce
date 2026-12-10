@@ -15,6 +15,7 @@ Development if they are still configured with the committed dev ES256 key**
 | Seed-admin password | `Identity:SeedAdmin:Password` | Identity (dev seeder) | `src/Services/Identity/Api/appsettings.json` |
 | Client-IP signing key (HMAC, ADR-0081) | `ClientIp:SigningKey` (.NET) / `CLIENT_IP_SIGNING_KEY` (storefront) | Gateway (verifies) + Storefront, Admin, Supplier Portal (sign) — one shared value | code default `TrustedClientIp.DevSigningKey` in Development only (also `scripts/lib/client-ip.sh`, Helm `clientIp.devSigningKey`); **ignored outside Development** |
 | Storefront access-token key (HMAC, ADR-0083) | `StorefrontAccess:SigningKey` | Catalog (mints + verifies password / preview tokens) + Ordering (verifies) — one shared value | code default `StorefrontAccessToken.DevSigningKey` in Development only; **ignored outside Development** (no key = password-protected and preview-only stores stay closed, logged at startup) |
+| TOTP-secret key (AES-256-GCM, ADR-0085) | `Mfa:SecretKey` (+ `Mfa:PreviousSecretKeys` while rotating, comma-separated) | Identity (seals and opens every enrolled authenticator secret) | code default `TotpSecretProtector.DevKey` in Development only; **outside Development a missing key (or the dev key) stops Identity's start** |
 | Postgres / RabbitMQ credentials | `ConnectionStrings:*` | each service | `appsettings.json` |
 | Stripe API key | `Stripe:SecretKey` | Payments | _empty_ (keyless dev runs LocalMock) |
 | Stripe webhook signing secret (config fallback) | `Stripe:WebhookSecret` | Payments | _unset_ |
@@ -48,13 +49,17 @@ ready-to-paste environment variables (it writes nothing). Then:
 1. Store the values in your secret manager (never commit them).
 2. Inject them as environment variables — ASP.NET maps `__` to config nesting, e.g.
    `InternalAuth__PrivateKey`, `InternalAuth__PublicKey`, `Identity__SeedAdmin__Password`,
-   `ClientIp__SigningKey` (+ the same value as the storefront's `CLIENT_IP_SIGNING_KEY`), `StorefrontAccess__SigningKey`.
+   `ClientIp__SigningKey` (+ the same value as the storefront's `CLIENT_IP_SIGNING_KEY`), `StorefrontAccess__SigningKey`,
+   `Mfa__SecretKey`.
    Env vars override `appsettings.json`, so the committed dev values are shadowed.
 3. Give the **private** key only to the Gateway; give the **public** key to every service. Give the client-IP
    signing key to the Gateway, Admin, Supplier Portal and storefront. A host without it doesn't fail: the gateway then
    keys every storefront shopper on the storefront server's address (one shared auth window) and logs
    `Signed client IPs are not trusted` at startup — fix it, don't ignore it (ADR-0081). Give the storefront access-token
-   key to Catalog and Ordering (ADR-0083); without it password-protected stores and preview links never open.
+   key to Catalog and Ordering (ADR-0083); without it password-protected stores and preview links never open. Give the
+   TOTP-secret key to Identity only (ADR-0085). **To rotate it**, set the new value as `Mfa__SecretKey` and the old one as
+   `Mfa__PreviousSecretKeys`, restart Identity once (its startup pass re-seals every stored secret — log event 4125
+   `MfaSecretsSealed`), then drop the old key. Losing the key outright locks every enrolled user out of MFA.
 4. Rotate the Postgres/RabbitMQ credentials in the connection strings too.
 5. Set `ASPNETCORE_ENVIRONMENT` to a non-Development value (`Production`, `Staging`, …).
 6. Set the admin console's network allowlist `Admin:AllowedIPs` (env `Admin__AllowedIPs`, ADR-0084): it **fails
