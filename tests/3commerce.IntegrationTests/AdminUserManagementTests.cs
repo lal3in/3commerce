@@ -85,8 +85,11 @@ public class AdminUserManagementTests : IAsyncLifetime
             user.LockoutUntil = DateTimeOffset.UtcNow.AddMinutes(10);
             seed.Sessions.Add(new Session
             {
-                Id = sessionId, UserId = _userId, TokenHash = $"hash-{sessionId:N}",
-                CreatedAt = DateTimeOffset.UtcNow, ExpiresAt = DateTimeOffset.UtcNow.AddDays(14),
+                Id = sessionId,
+                UserId = _userId,
+                TokenHash = $"hash-{sessionId:N}",
+                CreatedAt = DateTimeOffset.UtcNow,
+                ExpiresAt = DateTimeOffset.UtcNow.AddDays(14),
             });
             await seed.SaveChangesAsync();
         }
