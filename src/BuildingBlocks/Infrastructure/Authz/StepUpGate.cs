@@ -62,7 +62,7 @@ public sealed partial class StepUpGate(TimeProvider time, IConfiguration config,
     public static readonly TimeSpan ClockSkew = TimeSpan.FromSeconds(30);
 
     public TimeSpan MaxAge =>
-        config.GetValue<int?>("StepUp:MaxAgeSeconds") is > 0 and var seconds ? TimeSpan.FromSeconds(seconds.Value) : DefaultMaxAge;
+        config.GetValue<int?>("StepUp:MaxAgeSeconds") is { } seconds && seconds > 0 ? TimeSpan.FromSeconds(seconds) : DefaultMaxAge;
 
     /// <summary>Evaluates the caller's step-up freshness for one sensitive action.</summary>
     public StepUpVerdict Evaluate(ClaimsPrincipal user) => Evaluate(user, time.GetUtcNow(), MaxAge);

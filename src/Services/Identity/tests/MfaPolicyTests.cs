@@ -4,8 +4,6 @@ namespace ThreeCommerce.Identity.Tests;
 
 public class MfaPolicyTests
 {
-    private static readonly DateTimeOffset Now = new(2026, 6, 25, 12, 0, 0, TimeSpan.Zero);
-
     [Fact]
     public void A_tenant_may_strengthen_the_platform_minimum()
     {

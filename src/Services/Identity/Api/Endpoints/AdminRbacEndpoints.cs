@@ -8,6 +8,7 @@ using ThreeCommerce.BuildingBlocks.Infrastructure.Authz;
 using ThreeCommerce.Identity.Domain;
 using ThreeCommerce.Identity.Domain.Authz;
 using ThreeCommerce.Identity.Infrastructure;
+using PermissionRiskLevel = ThreeCommerce.Identity.Domain.Authz.PermissionRiskLevel;
 
 namespace ThreeCommerce.Identity.Api.Endpoints;
 
