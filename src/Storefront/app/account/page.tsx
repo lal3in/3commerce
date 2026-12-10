@@ -197,6 +197,12 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
         <Link href="/account/access" className="text-neutral-700 underline underline-offset-2">{t("myAccessLink")}</Link>
       </p>
 
+      <p className="mt-6 text-sm">
+        <Link href="/account/password" title={t("tips.changePassword")} className="text-neutral-700 underline underline-offset-2">
+          {t("changePassword")}
+        </Link>
+      </p>
+
       <form action={logout} className="mt-6">
         <button type="submit" title={t("tips.logOut")} className="rounded-md border border-neutral-300 px-4 py-2 text-sm">
           {t("logOut")}

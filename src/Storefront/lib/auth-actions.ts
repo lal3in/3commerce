@@ -29,7 +29,7 @@ export async function login(_prev: AuthState, formData: FormData): Promise<AuthS
 
   // MFA-enrolled account: the session is pending until /mfa/challenge passes; a pending
   // session carries no claims anywhere, so completing it here is the only option.
-  const body = (await response.json().catch(() => null)) as { mfaRequired?: boolean } | null;
+  const body = (await response.json().catch(() => null)) as { mfaRequired?: boolean; passwordChangeRequired?: boolean } | null;
   if (body?.mfaRequired) {
     const token = response.headers.get("set-cookie")?.match(/3c_session=([^;]+)/)?.[1];
     if (!mfaCode || !token) {
@@ -47,6 +47,44 @@ export async function login(_prev: AuthState, formData: FormData): Promise<AuthS
   }
 
   await forwardSessionCookie(response);
+  // Operator-reset password (audit F-O): the session holds no claims until a new password is chosen.
+  if (body?.passwordChangeRequired) {
+    redirect("/account/password?required=1");
+  }
+  redirect("/account");
+}
+
+export type PasswordState = { error?: string };
+
+// PUT /api/identity/password with the session cookie (ADR-0084): the forced change after an operator reset, and the
+// member's own "change password". Identity re-checks the current password and signs every other session out.
+export async function changePassword(_prev: PasswordState, formData: FormData): Promise<PasswordState> {
+  const currentPassword = String(formData.get("currentPassword") ?? "");
+  const newPassword = String(formData.get("newPassword") ?? "");
+  if (newPassword !== String(formData.get("confirmPassword") ?? "")) {
+    return { error: "mismatch" };
+  }
+
+  const session = (await cookies()).get("3c_session");
+  if (!session) {
+    redirect("/login");
+  }
+
+  const response = await fetch(`${GATEWAY_URL}/api/identity/password`, {
+    method: "PUT",
+    headers: { "content-type": "application/json", cookie: `3c_session=${session.value}`, ...(await clientIpHeaders()) },
+    body: JSON.stringify({ currentPassword, newPassword }),
+  });
+  if (response.status === 401) {
+    redirect("/login");
+  }
+  if (response.status === 400) {
+    return { error: "rejected" };
+  }
+  if (!response.ok) {
+    return { error: "failed" };
+  }
+
   redirect("/account");
 }
 
