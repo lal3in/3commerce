@@ -1886,4 +1886,15 @@
   <data name="Ops.PreviewLink.Tip" xml:space="preserve"><value>Créer un lien (valable 24 heures) qui ouvre cette vitrine quelle que soit sa visibilité — pour vérifier une vitrine en Aperçu ou Privée avant que les clients la voient.</value></data>
   <data name="Ops.PreviewLink.Ready" xml:space="preserve"><value>Lien d'aperçu, valable jusqu'au {0} :</value></data>
   <data name="Ops.Status.PreviewLink" xml:space="preserve"><value>Lien d'aperçu créé.</value></data>
+  <data name="StepUp.Title" xml:space="preserve"><value>Confirmez votre identité</value></data>
+  <data name="StepUp.Intro" xml:space="preserve"><value>Cette action exige une nouvelle vérification à deux facteurs. Saisissez le code à 6 chiffres de votre application d'authentification ; l'action s'exécute ensuite.</value></data>
+  <data name="StepUp.Code" xml:space="preserve"><value>Code d'authentification</value></data>
+  <data name="StepUp.Code.Tip" xml:space="preserve"><value>Le code actuel à 6 chiffres de votre application d'authentification. Chaque code ne sert qu'une fois.</value></data>
+  <data name="StepUp.Verify" xml:space="preserve"><value>Vérifier et continuer</value></data>
+  <data name="StepUp.Verify.Tip" xml:space="preserve"><value>Vérifier le code, puis exécuter l'action demandée.</value></data>
+  <data name="StepUp.Verifying" xml:space="preserve"><value>Vérification…</value></data>
+  <data name="StepUp.Cancel.Tip" xml:space="preserve"><value>Ne pas exécuter l'action.</value></data>
+  <data name="StepUp.Wrong" xml:space="preserve"><value>Ce code n'a pas fonctionné — attendez le suivant et réessayez. Les codes erronés comptent pour le verrouillage du compte.</value></data>
+  <data name="StepUp.TooMany" xml:space="preserve"><value>Trop de tentatives — attendez une minute et réessayez.</value></data>
+  <data name="StepUp.Again" xml:space="preserve"><value>Vérifié, mais l'action demande encore une vérification — saisissez le code suivant.</value></data>
 </root>

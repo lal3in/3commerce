@@ -1,5 +1,7 @@
+using System.Net;
 using System.Net.Http.Headers;
 using System.Security.Claims;
+using System.Text.Json;
 using Microsoft.AspNetCore.Components.Authorization;
 
 namespace ThreeCommerce.Admin.Services;
@@ -7,10 +9,15 @@ namespace ThreeCommerce.Admin.Services;
 /// <summary>
 /// Calls the YARP gateway like any other client (ADR-0019) — forwards the admin's session
 /// cookie. The admin app holds NO service references and no database access.
+/// A sensitive mutation answered <c>403 step_up_required</c> (ADR-0085) asks the page's step-up dialog for an
+/// authenticator code, verifies it at <c>/api/identity/mfa/step-up</c> and sends the request again — the page only sees
+/// the final answer (or the 403, when the operator cancels or the page has no dialog).
 /// </summary>
-public sealed class GatewayClient(IHttpClientFactory factory, AuthenticationStateProvider auth)
+public sealed class GatewayClient(IHttpClientFactory factory, AuthenticationStateProvider auth, StepUpPrompt stepUp)
 {
     public const string SessionClaim = "3c_session";
+    public const string StepUpRequiredCode = "step_up_required";
+    private const int MaxStepUpAttempts = 3;
 
     private async Task<HttpClient> ClientAsync()
     {
@@ -43,17 +50,11 @@ public sealed class GatewayClient(IHttpClientFactory factory, AuthenticationStat
         return await response.Content.ReadFromJsonAsync<T>();
     }
 
-    public async Task<HttpResponseMessage> PutAsync(string path, object body)
-    {
-        var client = await ClientAsync();
-        return await client.PutAsJsonAsync(path, body);
-    }
+    public Task<HttpResponseMessage> PutAsync(string path, object body) =>
+        SendAsync(() => new HttpRequestMessage(HttpMethod.Put, path) { Content = JsonContent.Create(body) });
 
-    public async Task<HttpResponseMessage> DeleteAsync(string path)
-    {
-        var client = await ClientAsync();
-        return await client.DeleteAsync(path);
-    }
+    public Task<HttpResponseMessage> DeleteAsync(string path) =>
+        SendAsync(() => new HttpRequestMessage(HttpMethod.Delete, path));
 
     public async Task<HttpResponseMessage> PostFileAsync(string path, Stream content, string fileName, string contentType)
     {
@@ -65,20 +66,97 @@ public sealed class GatewayClient(IHttpClientFactory factory, AuthenticationStat
         return await client.PostAsync(path, form);
     }
 
-    public async Task<HttpResponseMessage> PostAsync(string path, object? body = null, string? idempotencyKey = null)
+    public Task<HttpResponseMessage> PostAsync(string path, object? body = null, string? idempotencyKey = null) =>
+        SendAsync(() =>
+        {
+            var request = new HttpRequestMessage(HttpMethod.Post, path);
+            if (idempotencyKey is not null)
+            {
+                request.Headers.Add("Idempotency-Key", idempotencyKey);
+            }
+
+            if (body is not null)
+            {
+                request.Content = JsonContent.Create(body);
+            }
+
+            return request;
+        });
+
+    /// <summary>
+    /// Sends a mutation; on <c>403 step_up_required</c> runs the step-up dialog loop and re-sends the SAME request (same
+    /// body, same Idempotency-Key — the refusal stored nothing). Up to <see cref="MaxStepUpAttempts"/> codes; a wrong
+    /// one re-opens the dialog with a message (each counts toward the account lockout server-side).
+    /// </summary>
+    private async Task<HttpResponseMessage> SendAsync(Func<HttpRequestMessage> build)
     {
         var client = await ClientAsync();
-        using var request = new HttpRequestMessage(HttpMethod.Post, path);
-        if (idempotencyKey is not null)
+        using (var first = build())
         {
-            request.Headers.Add("Idempotency-Key", idempotencyKey);
+            var response = await client.SendAsync(first);
+            if (!await IsStepUpRequiredAsync(response) || !stepUp.HasHost)
+            {
+                return response;
+            }
+
+            string? errorKey = null;
+            for (var attempt = 0; attempt < MaxStepUpAttempts; attempt++)
+            {
+                var code = await stepUp.RequestCodeAsync(errorKey);
+                if (code is null)
+                {
+                    return response; // cancelled: the page shows the 403's message
+                }
+
+                using var verify = new HttpRequestMessage(HttpMethod.Post, "/api/identity/mfa/step-up") { Content = JsonContent.Create(new { code }) };
+                using var verified = await client.SendAsync(verify);
+                if (!verified.IsSuccessStatusCode)
+                {
+                    errorKey = verified.StatusCode == HttpStatusCode.TooManyRequests ? "StepUp.TooMany" : "StepUp.Wrong";
+                    continue;
+                }
+
+                using var retry = build();
+                var retried = await client.SendAsync(retry);
+                if (await IsStepUpRequiredAsync(retried))
+                {
+                    // Verified, but this gateway replica still held the old session for a moment: ask once more.
+                    response.Dispose();
+                    response = retried;
+                    errorKey = "StepUp.Again";
+                    continue;
+                }
+
+                response.Dispose();
+                await stepUp.CloseAsync();
+                return retried;
+            }
+
+            await stepUp.CloseAsync();
+            return response;
+        }
+    }
+
+    /// <summary>True for a 403 problem whose <c>errorCode</c> is <see cref="StepUpRequiredCode"/> (the body stays readable).</summary>
+    public static async Task<bool> IsStepUpRequiredAsync(HttpResponseMessage response)
+    {
+        if (response.StatusCode != HttpStatusCode.Forbidden)
+        {
+            return false;
         }
 
-        if (body is not null)
+        await response.Content.LoadIntoBufferAsync();
+        try
         {
-            request.Content = JsonContent.Create(body);
+            using var problem = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+            return problem.RootElement.ValueKind == JsonValueKind.Object
+                && problem.RootElement.TryGetProperty("errorCode", out var errorCode)
+                && errorCode.ValueKind == JsonValueKind.String
+                && errorCode.GetString() == StepUpRequiredCode;
         }
-
-        return await client.SendAsync(request);
+        catch (JsonException)
+        {
+            return false;
+        }
     }
 }

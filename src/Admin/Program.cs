@@ -47,6 +47,7 @@ builder.Services.AddCascadingAuthenticationState();
 
 builder.Services.AddHttpClient("gateway", c =>
     c.BaseAddress = new Uri(builder.Configuration["Gateway:BaseUrl"] ?? "http://localhost:8080"));
+builder.Services.AddScoped<StepUpPrompt>(); // the circuit's step-up MFA dialog state (ADR-0085)
 builder.Services.AddScoped<GatewayClient>();
 // The operator's effective permissions, once per circuit — hides actions they can't take (advisory, ADR-0025).
 builder.Services.AddScoped<AdminPermissions>();

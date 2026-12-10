@@ -39,7 +39,11 @@ public class StepUpEnforcementTests(Phase4Fixture fixture)
         {
             "/admin/payment-accounts" => new
             {
-                tenantId = Guid.CreateVersion7(), storefrontId = Guid.CreateVersion7(), name = "Step-up", provider = "stripe", mode = 1,
+                tenantId = Guid.CreateVersion7(),
+                storefrontId = Guid.CreateVersion7(),
+                name = "Step-up",
+                provider = "stripe",
+                mode = 1,
             },
             "/admin/payment-accounts/{id}" => new { name = "Step-up", provider = "stripe", mode = 1 },
             "/admin/webhook-secrets" => new { provider = "stripe", secret = $"whsec_{Guid.NewGuid():N}" },

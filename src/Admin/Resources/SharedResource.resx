@@ -2053,4 +2053,15 @@
   <data name="Ops.PreviewLink.Tip" xml:space="preserve"><value>Create a link (valid 24 hours) that opens this store whatever its visibility — for checking a Preview or Private store before shoppers see it.</value></data>
   <data name="Ops.PreviewLink.Ready" xml:space="preserve"><value>Preview link, valid until {0}:</value></data>
   <data name="Ops.Status.PreviewLink" xml:space="preserve"><value>Preview link created.</value></data>
+  <data name="StepUp.Title" xml:space="preserve"><value>Confirm it's you</value></data>
+  <data name="StepUp.Intro" xml:space="preserve"><value>This action needs a fresh two-factor check. Enter the 6-digit code from your authenticator app; the action then runs.</value></data>
+  <data name="StepUp.Code" xml:space="preserve"><value>Authenticator code</value></data>
+  <data name="StepUp.Code.Tip" xml:space="preserve"><value>The current 6-digit code from your authenticator app. Each code works once.</value></data>
+  <data name="StepUp.Verify" xml:space="preserve"><value>Verify and continue</value></data>
+  <data name="StepUp.Verify.Tip" xml:space="preserve"><value>Check the code, then run the action you asked for.</value></data>
+  <data name="StepUp.Verifying" xml:space="preserve"><value>Verifying…</value></data>
+  <data name="StepUp.Cancel.Tip" xml:space="preserve"><value>Don't run the action.</value></data>
+  <data name="StepUp.Wrong" xml:space="preserve"><value>That code didn't work — wait for the next one and try again. Wrong codes count toward the account lockout.</value></data>
+  <data name="StepUp.TooMany" xml:space="preserve"><value>Too many attempts — wait a minute and try again.</value></data>
+  <data name="StepUp.Again" xml:space="preserve"><value>Verified, but the action still asks for a check — enter the next code.</value></data>
 </root>

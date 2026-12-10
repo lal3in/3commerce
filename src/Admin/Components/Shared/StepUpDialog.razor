@@ -1,0 +1,82 @@
+@implements IDisposable
+@inject StepUpPrompt Prompt
+
+@* Step-up MFA dialog (ADR-0085). Place once on every page with a sensitive action (refunds, payment accounts, webhook
+   secrets, RBAC, password resets, payout bank approval): GatewayClient opens it when the gateway answers
+   403 step_up_required, verifies the code and retries the action. *@
+@if (Prompt.IsOpen)
+{
+    <div style="position:fixed; inset:0; background:rgba(17,24,39,.55); display:flex; align-items:flex-start; justify-content:center; padding:4rem 1rem; z-index:1100;">
+        <section role="dialog" aria-modal="true" aria-labelledby="stepup-title" aria-describedby="stepup-intro" data-testid="step-up-dialog"
+                 style="border:1px solid #e5e7eb; border-radius:8px; padding:1rem 1.25rem; width:100%; max-width:420px; background:#fff; box-shadow:0 10px 40px rgba(0,0,0,.25);">
+            <h2 id="stepup-title" style="margin-top:0; font-size:1.1rem;">@L["StepUp.Title"]</h2>
+            <p id="stepup-intro" style="color:#374151; font-size:.9rem;">@L["StepUp.Intro"]</p>
+            <form @onsubmit="SubmitAsync" @onsubmit:preventDefault="true">
+                <label for="stepup-code" style="display:block; font-size:.85rem; color:#374151;">@L["StepUp.Code"]</label>
+                <input id="stepup-code" @ref="_input" @bind="_code" @bind:event="oninput" title="@L["StepUp.Code.Tip"]"
+                       inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required
+                       aria-describedby="@(Prompt.ErrorKey is null ? null : "stepup-error")"
+                       disabled="@Prompt.IsVerifying"
+                       style="width:10rem; padding:.4rem; font-size:1.1rem; letter-spacing:.2em; margin:.3rem 0 .6rem;" />
+                @if (Prompt.ErrorKey is { } errorKey)
+                {
+                    <p id="stepup-error" role="alert" style="color:#b91c1c; font-size:.85rem; margin:.2rem 0 .6rem;">@L[errorKey]</p>
+                }
+                <div style="display:flex; gap:.5rem; justify-content:flex-end;">
+                    <button type="button" @onclick="CancelAsync" disabled="@Prompt.IsVerifying" title="@L["StepUp.Cancel.Tip"]" style="padding:.4rem .9rem;">@L["Common.Cancel"]</button>
+                    <button type="submit" disabled="@Prompt.IsVerifying" title="@L["StepUp.Verify.Tip"]"
+                            style="padding:.4rem .9rem; background:#111827; color:#fff; border:0; border-radius:5px;">@(Prompt.IsVerifying ? L["StepUp.Verifying"] : L["StepUp.Verify"])</button>
+                </div>
+            </form>
+        </section>
+    </div>
+}
+
+@code {
+    private string _code = string.Empty;
+    private ElementReference _input;
+    private bool _focus;
+
+    protected override void OnInitialized()
+    {
+        Prompt.Attach();
+        Prompt.Changed += OnChangedAsync;
+    }
+
+    private Task OnChangedAsync() => InvokeAsync(() =>
+    {
+        if (Prompt.IsOpen && !Prompt.IsVerifying)
+        {
+            _code = string.Empty; // a TOTP code works once: a retry needs the next one
+            _focus = true;
+        }
+
+        StateHasChanged();
+    });
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_focus && Prompt.IsOpen)
+        {
+            _focus = false;
+            try
+            {
+                await _input.FocusAsync();
+            }
+            catch (InvalidOperationException)
+            {
+                // Not rendered yet — the next render focuses it.
+            }
+        }
+    }
+
+    private Task SubmitAsync() => Prompt.SubmitAsync(_code);
+
+    private Task CancelAsync() => Prompt.CancelAsync();
+
+    public void Dispose()
+    {
+        Prompt.Changed -= OnChangedAsync;
+        Prompt.Detach();
+    }
+}

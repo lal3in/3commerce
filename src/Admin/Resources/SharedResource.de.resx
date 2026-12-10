@@ -1886,4 +1886,15 @@
   <data name="Ops.PreviewLink.Tip" xml:space="preserve"><value>Einen Link erstellen (24 Stunden gültig), der diesen Shop unabhängig von der Sichtbarkeit öffnet – um einen Vorschau- oder privaten Shop zu prüfen, bevor Kunden ihn sehen.</value></data>
   <data name="Ops.PreviewLink.Ready" xml:space="preserve"><value>Vorschau-Link, gültig bis {0}:</value></data>
   <data name="Ops.Status.PreviewLink" xml:space="preserve"><value>Vorschau-Link erstellt.</value></data>
+  <data name="StepUp.Title" xml:space="preserve"><value>Bestätigen Sie Ihre Identität</value></data>
+  <data name="StepUp.Intro" xml:space="preserve"><value>Diese Aktion erfordert eine erneute Zwei-Faktor-Prüfung. Geben Sie den 6-stelligen Code aus Ihrer Authenticator-App ein; danach wird die Aktion ausgeführt.</value></data>
+  <data name="StepUp.Code" xml:space="preserve"><value>Authenticator-Code</value></data>
+  <data name="StepUp.Code.Tip" xml:space="preserve"><value>Der aktuelle 6-stellige Code aus Ihrer Authenticator-App. Jeder Code gilt nur einmal.</value></data>
+  <data name="StepUp.Verify" xml:space="preserve"><value>Prüfen und fortfahren</value></data>
+  <data name="StepUp.Verify.Tip" xml:space="preserve"><value>Code prüfen und dann die gewünschte Aktion ausführen.</value></data>
+  <data name="StepUp.Verifying" xml:space="preserve"><value>Wird geprüft…</value></data>
+  <data name="StepUp.Cancel.Tip" xml:space="preserve"><value>Aktion nicht ausführen.</value></data>
+  <data name="StepUp.Wrong" xml:space="preserve"><value>Der Code war ungültig — warten Sie auf den nächsten und versuchen Sie es erneut. Falsche Codes zählen zur Kontosperre.</value></data>
+  <data name="StepUp.TooMany" xml:space="preserve"><value>Zu viele Versuche — warten Sie eine Minute und versuchen Sie es erneut.</value></data>
+  <data name="StepUp.Again" xml:space="preserve"><value>Bestätigt, aber die Aktion verlangt noch eine Prüfung — geben Sie den nächsten Code ein.</value></data>
 </root>

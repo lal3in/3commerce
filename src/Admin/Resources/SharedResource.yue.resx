@@ -1886,4 +1886,15 @@
   <data name="Ops.PreviewLink.Tip" xml:space="preserve"><value>建立一條連結（24 小時有效），無論可見度點樣都可以打開呢個店面——喺顧客睇到之前檢查預覽或者私人店面。</value></data>
   <data name="Ops.PreviewLink.Ready" xml:space="preserve"><value>預覽連結，有效至 {0}：</value></data>
   <data name="Ops.Status.PreviewLink" xml:space="preserve"><value>已建立預覽連結。</value></data>
+  <data name="StepUp.Title" xml:space="preserve"><value>確認係你本人</value></data>
+  <data name="StepUp.Intro" xml:space="preserve"><value>呢個操作要再做一次雙重驗證。請輸入驗證器 App 嘅 6 位數字碼，之後會執行操作。</value></data>
+  <data name="StepUp.Code" xml:space="preserve"><value>驗證碼</value></data>
+  <data name="StepUp.Code.Tip" xml:space="preserve"><value>驗證器 App 而家顯示嘅 6 位數字碼。每個碼只可以用一次。</value></data>
+  <data name="StepUp.Verify" xml:space="preserve"><value>驗證並繼續</value></data>
+  <data name="StepUp.Verify.Tip" xml:space="preserve"><value>檢查驗證碼，然後執行你要求嘅操作。</value></data>
+  <data name="StepUp.Verifying" xml:space="preserve"><value>驗證緊…</value></data>
+  <data name="StepUp.Cancel.Tip" xml:space="preserve"><value>唔執行呢個操作。</value></data>
+  <data name="StepUp.Wrong" xml:space="preserve"><value>驗證碼唔啱——等下一個碼再試。錯誤嘅碼會計入帳戶鎖定次數。</value></data>
+  <data name="StepUp.TooMany" xml:space="preserve"><value>嘗試次數太多——等一分鐘再試。</value></data>
+  <data name="StepUp.Again" xml:space="preserve"><value>已驗證，但操作仍然要求檢查——請輸入下一個碼。</value></data>
 </root>

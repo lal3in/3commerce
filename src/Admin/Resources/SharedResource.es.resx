@@ -1886,4 +1886,15 @@
   <data name="Ops.PreviewLink.Tip" xml:space="preserve"><value>Crea un enlace (válido 24 horas) que abre esta tienda sea cual sea su visibilidad, para revisar una tienda en Vista previa o Privada antes de que la vean los clientes.</value></data>
   <data name="Ops.PreviewLink.Ready" xml:space="preserve"><value>Enlace de vista previa, válido hasta {0}:</value></data>
   <data name="Ops.Status.PreviewLink" xml:space="preserve"><value>Enlace de vista previa creado.</value></data>
+  <data name="StepUp.Title" xml:space="preserve"><value>Confirma que eres tú</value></data>
+  <data name="StepUp.Intro" xml:space="preserve"><value>Esta acción requiere una nueva verificación en dos pasos. Introduce el código de 6 dígitos de tu app de autenticación; después se ejecuta la acción.</value></data>
+  <data name="StepUp.Code" xml:space="preserve"><value>Código del autenticador</value></data>
+  <data name="StepUp.Code.Tip" xml:space="preserve"><value>El código actual de 6 dígitos de tu app de autenticación. Cada código sirve una sola vez.</value></data>
+  <data name="StepUp.Verify" xml:space="preserve"><value>Verificar y continuar</value></data>
+  <data name="StepUp.Verify.Tip" xml:space="preserve"><value>Comprueba el código y ejecuta la acción solicitada.</value></data>
+  <data name="StepUp.Verifying" xml:space="preserve"><value>Verificando…</value></data>
+  <data name="StepUp.Cancel.Tip" xml:space="preserve"><value>No ejecutar la acción.</value></data>
+  <data name="StepUp.Wrong" xml:space="preserve"><value>El código no es válido: espera al siguiente e inténtalo de nuevo. Los códigos erróneos cuentan para el bloqueo de la cuenta.</value></data>
+  <data name="StepUp.TooMany" xml:space="preserve"><value>Demasiados intentos: espera un minuto e inténtalo de nuevo.</value></data>
+  <data name="StepUp.Again" xml:space="preserve"><value>Verificado, pero la acción sigue pidiendo una comprobación: introduce el siguiente código.</value></data>
 </root>
