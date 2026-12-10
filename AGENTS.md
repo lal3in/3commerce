@@ -236,8 +236,8 @@ compose-smoke failure was a NuGet **cache-mount race**, not a code bug. Match th
 │   ├── Storefront/                # Next.js storefront, pnpm (pnpm-lock.yaml + pnpm-workspace.yaml, ADR-0070) (+ e2e/ e2e-admin/ e2e-supplier/ Playwright suites;
 │   │                              #   e2e-support/ = capture() + the screenshot-history reporter + fixtures.ts,
 │   │                              #   the shared hermetic base `test` every spec imports)
-│   ├── Admin/                     # Blazor Server operator console (:5200)
-│   ├── SupplierPortal/            # Blazor Server supplier portal (:5300)
+│   ├── Admin/                     # Blazor Server operator console (:5200) (+ tests/ = 3commerce.Admin.Tests: the real host on a fake gateway — sessions, antiforgery, IP allowlist, ADR-0084)
+│   ├── SupplierPortal/            # Blazor Server supplier portal (:5300) (+ tests/ = 3commerce.SupplierPortal.Tests, sharing Admin/tests/PortalTestSupport.cs)
 │   └── Cli/                       # .NET global-tool CLI (3commerce.Cli): `auth login/logout/whoami` + rbac/entity/… admin commands, gateway-only (ADR-0026)
 ├── tools/script-console/          # Python/Tkinter local GUI for scripts + host/service status
 ├── tools/order-confirmed-backfill/ # .NET operator tool (ADR-0060): re-Send OrderConfirmed / StorefrontDuplicated (`storefront-duplicated` command) to the consumer that missed it; `subscription-quantity` re-prices legacy multi-unit subscriptions (ADR-0057); `payment-customer-email` gives pre-#332 payment vaults their member's email
