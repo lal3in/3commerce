@@ -81,7 +81,7 @@ public sealed class AdminIpAllowlist
             {
                 if (!System.Net.IPNetwork.TryParse(entry, out var network))
                 {
-                    throw new InvalidOperationException($"{ConfigKey} entry '{entry}' is not a CIDR network (bits after the prefix must be zero).");
+                    throw new InvalidOperationException($"{ConfigKey} entry '{entry}' is not a CIDR network.");
                 }
 
                 networks.Add(network);

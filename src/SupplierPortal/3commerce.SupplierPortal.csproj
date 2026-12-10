@@ -2,6 +2,8 @@
   <PropertyGroup>
     <BlazorDisableThrowNavigationException>true</BlazorDisableThrowNavigationException>
     <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <!-- The unit-test project lives under tests/ (src/SupplierPortal/tests); keep its sources out of the app itself. -->
+    <DefaultItemExcludes>$(DefaultItemExcludes);tests/**</DefaultItemExcludes>
   </PropertyGroup>
   <ItemGroup>
     <!-- Light telemetry only (audit P1-4): OTel + ADR-0064 release identity, no MassTransit/EF. -->
