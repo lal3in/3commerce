@@ -129,6 +129,10 @@ spec:
           image: {{ .Values.rabbitmq.image }}
           ports:
             - containerPort: 5672
+            # rabbitmq_prometheus (on in the image): the collector scrapes broker + per-queue metrics here — the
+            # "RabbitMQ down" and "_error queue" alerts (audit C3, ADR-0089). ClusterIP only.
+            - name: metrics
+              containerPort: 15692
           {{- if .Values.rabbitmq.persistence.enabled }}
           volumeMounts:
             - name: data
@@ -158,8 +162,12 @@ spec:
   selector:
     app: rabbitmq
   ports:
-    - port: 5672
+    - name: amqp
+      port: 5672
       targetPort: 5672
+    - name: metrics
+      port: 15692
+      targetPort: 15692
 {{- if .Values.kafka.deploy }}
 ---
 apiVersion: apps/v1

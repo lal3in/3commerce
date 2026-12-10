@@ -54,6 +54,13 @@ profiling:
 observability:
   enabled: true
   backend: external
+  # Postgres alerts (ADR-0089): a pg_monitor role on the managed Postgres —
+  #   CREATE ROLE postgres_exporter LOGIN PASSWORD '…' IN ROLE pg_monitor;
+  #   kubectl create secret generic postgres-exporter --from-literal=PGPASSWORD='…'
+  postgresExporter:
+    user: postgres_exporter
+    passwordSecret: postgres-exporter
+    sslmode: require
   sampling:
     enabled: true
     percentage: 15

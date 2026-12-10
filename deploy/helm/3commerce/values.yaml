@@ -208,6 +208,16 @@ observability:
       enabled: true
     resourceDetectors: [env]
     clusterName: ""       # k8s.cluster.name on every signal (env detector via OTEL_RESOURCE_ATTRIBUTES)
+  # Postgres server metrics for the "Postgres down" / connection-saturation alerts (audit C3, ADR-0089). In-cluster
+  # Postgres: connects as `user` with postgres.password. External Postgres: create a pg_monitor role and put its
+  # password in a Secret (passwordSecret/passwordKey) — the render fails otherwise. sslmode: require for managed DBs.
+  postgresExporter:
+    enabled: true
+    image: quay.io/prometheuscommunity/postgres-exporter:v0.21.1
+    user: postgres
+    passwordSecret: ""
+    passwordKey: PGPASSWORD
+    sslmode: disable
   # P1-7 tail sampling at the collector. Off = keep 100 % (dev/kind). Prod keeps every error, every trace slower
   # than the latency threshold (ADR-0029 p95 for reads: 800 ms), 100 % of checkout/payment/refund routes, and
   # `percentage` of the rest.
