@@ -45,4 +45,16 @@ public static partial class AuthSecurityLog
     [LoggerMessage(EventId = 4109, EventName = "MfaEnrollmentConfirmFailed", Level = LogLevel.Warning,
         Message = "Security: MFA enrollment confirmation failed — wrong code (user {UserId}, tenant {TenantId})")]
     public static partial void MfaEnrollmentConfirmFailed(this ILogger logger, Guid userId, Guid? tenantId);
+
+    [LoggerMessage(EventId = 4120, EventName = "LoginPasswordChangeRequired", Level = LogLevel.Information,
+        Message = "Security: sign-in with an operator-reset password — the session holds no claims until it is changed (user {UserId}, tenant {TenantId})")]
+    public static partial void LoginPasswordChangeRequired(this ILogger logger, Guid userId, Guid? tenantId);
+
+    [LoggerMessage(EventId = 4121, EventName = "PasswordChanged", Level = LogLevel.Information,
+        Message = "Security: password changed — every other session revoked (user {UserId}, tenant {TenantId})")]
+    public static partial void PasswordChanged(this ILogger logger, Guid userId, Guid? tenantId);
+
+    [LoggerMessage(EventId = 4122, EventName = "PasswordChangeFailed", Level = LogLevel.Warning,
+        Message = "Security: password change refused — wrong current password or locked out (user {UserId}, tenant {TenantId}, failed attempts {FailedAttempts})")]
+    public static partial void PasswordChangeFailed(this ILogger logger, Guid userId, Guid? tenantId, int failedAttempts);
 }

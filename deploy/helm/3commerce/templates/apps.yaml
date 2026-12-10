@@ -71,6 +71,11 @@ spec:
             {{- include "3commerce.profilingEnv" . | nindent 12 }}
             {{- /* ADR-0081: sign-in calls carry the operator's address, signed. */}}
             {{- include "3commerce.clientIpKeyEnv" (dict "root" . "name" "ClientIp__SigningKey") | nindent 12 }}
+            {{- /* ADR-0084: the allowlist fails closed outside Development — empty there refuses every request. */}}
+            {{- with .Values.admin.allowedIPs }}
+            - name: Admin__AllowedIPs
+              value: {{ . | quote }}
+            {{- end }}
           readinessProbe:
             httpGet:
               path: /health

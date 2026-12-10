@@ -378,8 +378,24 @@
       "passwordMin": "At least 10 characters. Longer passphrases are stronger than short complex ones.",
       "mfaCode": "The 6-digit code from your authenticator app.",
       "logIn": "Sign in to your account.",
-      "createAccount": "Create your account and start shopping."
-    }
+      "createAccount": "Create your account and start shopping.",
+      "currentPassword": "The password you signed in with (the temporary one, after a reset).",
+      "newPassword": "At least 10 characters. Longer passphrases are stronger than short complex ones.",
+      "confirmPassword": "Type the new password again.",
+      "changePassword": "Save the new password."
+    },
+    "changePasswordTitle": "Choose a new password",
+    "changePasswordRequired": "Your password was reset by the store. Choose a new one to finish signing in — every other session of this account has been signed out.",
+    "changePasswordIntro": "Change the password you sign in with. Every other session of this account is signed out.",
+    "currentPassword": "Current password",
+    "currentPasswordTemporary": "Temporary password",
+    "newPassword": "New password (min 10 characters)",
+    "confirmPassword": "Confirm new password",
+    "changePassword": "Change password",
+    "changingPassword": "Saving…",
+    "passwordMismatch": "The new passwords don't match.",
+    "passwordRejected": "Not accepted: check your current password, and pick a new one of at least 10 characters that differs from it.",
+    "passwordChangeFailed": "Could not change the password — try again."
   },
   "member": {
     "title": "Title",
@@ -475,7 +491,8 @@
       "support": "Open a support ticket or request a refund for this order.",
       "logOut": "Sign out of this device.",
       "orderDetails": "View the full order details",
-      "hideOrderDetails": "Hide order details"
+      "hideOrderDetails": "Hide order details",
+      "changePassword": "Choose a new password; every other session is signed out."
     },
     "selectCountry": "Select a country",
     "orderDetails": "Order details",
@@ -540,7 +557,8 @@
         "save": "Save this billing address on this card only.",
         "clear": "Remove the billing address from this card. Orders you already placed keep theirs."
       }
-    }
+    },
+    "changePassword": "Change password"
   },
   "support": {
     "title": "Order support",

@@ -77,14 +77,34 @@ public class AdminUserManagementTests : IAsyncLifetime
     [Fact]
     public async Task Reset_password_issues_temp_changes_hash_and_clears_lockout()
     {
+        // Audit F-O: a live session and an active lockout the reset must end.
+        var sessionId = Guid.CreateVersion7();
+        await using (var seed = NewContext())
+        {
+            var user = await seed.Users.SingleAsync(u => u.Id == _userId);
+            user.LockoutUntil = DateTimeOffset.UtcNow.AddMinutes(10);
+            seed.Sessions.Add(new Session
+            {
+                Id = sessionId,
+                UserId = _userId,
+                TokenHash = $"hash-{sessionId:N}",
+                CreatedAt = DateTimeOffset.UtcNow,
+                ExpiresAt = DateTimeOffset.UtcNow.AddDays(14),
+            });
+            await seed.SaveChangesAsync();
+        }
+
         await using var db = NewContext();
         var temp = await Service(db).ResetPasswordAsync(Tenant, _userId, null, null, default);
         Assert.False(string.IsNullOrWhiteSpace(temp));
 
         await using var verify = NewContext();
-        var user = await verify.Users.AsNoTracking().SingleAsync(u => u.Id == _userId);
-        Assert.Equal($"H:{temp}", user.PasswordHash);
-        Assert.Equal(0, user.FailedLoginCount);
+        var reset = await verify.Users.AsNoTracking().SingleAsync(u => u.Id == _userId);
+        Assert.Equal($"H:{temp}", reset.PasswordHash);
+        Assert.Equal(0, reset.FailedLoginCount);
+        Assert.Null(reset.LockoutUntil);
+        Assert.True(reset.MustChangePassword);
+        Assert.NotNull((await verify.Sessions.AsNoTracking().SingleAsync(s => s.Id == sessionId)).RevokedAt);
     }
 
     [Fact]

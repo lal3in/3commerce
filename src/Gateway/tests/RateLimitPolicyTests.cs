@@ -19,6 +19,8 @@ public class RateLimitPolicyTests
     [InlineData("/api/identity/password-reset/confirm", AuthRoute.PasswordResetConfirm)]
     [InlineData("/api/identity/mfa/challenge", AuthRoute.MfaChallenge)]
     [InlineData("/api/identity/mfa/step-up", AuthRoute.MfaStepUp)]
+    // Audit F-O: the forced password change re-proves the current password, so it is throttled like a login.
+    [InlineData("/api/identity/password", AuthRoute.PasswordChange)]
     // Casing and doubled slashes can't dodge the auth window.
     [InlineData("/API/Identity/LOGIN", AuthRoute.Login)]
     [InlineData("//api//identity//login", AuthRoute.Login)]

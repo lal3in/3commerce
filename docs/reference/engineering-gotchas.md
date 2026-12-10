@@ -652,6 +652,20 @@ Ledger postings (Payments):
   headers pre-empt ours: Blazor Server's own `frame-ancestors 'self'` CSP on interactive pages (switched off with
   `ContentSecurityFrameAncestorsPolicy = null`) and antiforgery's `X-Frame-Options: SAMEORIGIN` (overwritten to DENY).
 
+- **A minimal-API form post that reads `Request.ReadFormAsync()` is NOT antiforgery-checked**, even with
+  `app.UseAntiforgery()` and an `<AntiforgeryToken />` in the form — the middleware only validates, and only form
+  BINDING (`IFormCollection`, `IFormFile`, `[FromForm]`) refuses an invalid token (400). The Admin / Supplier Portal
+  `/auth/login` + `/auth/logout` were CSRF-able that way until audit B5 (ADR-0084). Bind the form, and put
+  `UseAntiforgery()` AFTER `UseAuthentication()`/`UseAuthorization()`: a token rendered for a signed-in user (the
+  sign-out form) fails against the anonymous user an earlier antiforgery middleware sees. Pinned by
+  `AdminSessionTests` / `SupplierSessionTests`.
+- **A portal cookie that carries an Identity session must be re-checked against Identity.** Cookie-auth tickets are
+  self-contained: revoking the session at Identity changed nothing for the Admin until `AddPortalSessionCookie`
+  (per-request `GET /api/identity/session`, ≤ 60 s cache). Any new surface that stores the session token in its own
+  cookie uses it, and its sign-out must POST `/api/identity/logout` (ADR-0084).
+- **`System.Net.IPNetwork.TryParse` accepts host bits** (`10.0.0.1/8` parses as `10.0.0.0/8`); only syntax errors
+  fail. Don't rely on it to reject a sloppy allowlist entry.
+
 ## Local dev stack
 
 - **`53300 too many connections` from the shared dev Postgres.** Every service pool defaults to Npgsql `Maximum Pool Size=100`; 14 databases + 13 services + the worker, with a heavy Playwright run, held ordering_svc 38 and audit_svc 30 connections and hit the default `max_connections=100` (2026-12-01). Local Postgres (`docker-compose.infra.yml`, `docker-compose.db.yml`, Helm chart) now runs `max_connections=300` (~10 MB per backend). Check with `docker exec 3commerce-postgres psql -U postgres -c 'show max_connections'`; an existing container needs `infra_down`/`infra_up` to recreate (volumes are kept).

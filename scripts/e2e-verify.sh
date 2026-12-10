@@ -509,6 +509,16 @@
 #       Ordering refuses a hidden store as 21 and a locked one as 31, projects visibility from StorefrontConfigChanged,
 #       fails closed (Private) for a message without it and never lets an older AsOf overwrite a newer copy; the gateway
 #       puts POST /api/catalog/storefronts/{id}/access in the tight auth window (RateLimitPolicyTests/GatewayAuthRateLimitTests)
+#   A3zz11 Unit · portal sessions end for real (ADR-0084, audit B5 F-L/F-O; src/Admin/tests AdminSessionTests +
+#       AdminIpAllowlistTests, src/SupplierPortal/tests SupplierSessionTests, the real portal hosts on a fake gateway):
+#       /auth/login, /auth/logout and /auth/change-password without the form's antiforgery token are 400 (no login CSRF,
+#       no forced sign-out); sign-out POSTs /api/identity/logout with the cookie's session token before dropping the
+#       cookie; a session revoked at Identity signs the portal out on the next request; an operator-reset password
+#       parks the session and opens the portal only after the change (mismatch / wrong temp refused); a non-admin
+#       sign-in revokes the session it opened; Admin:AllowedIPs is open when empty only in Development, denies all in
+#       Production (health probe still 200), '*' opens it, CIDR/IPv6/IPv4-mapped match, malformed entries fail the start,
+#       and X-Forwarded-For counts only from a trusted proxy; the gateway puts PUT /api/identity/password in the tight
+#       auth window (RateLimitPolicyTests/GatewayAuthRateLimitTests)
 #   A4  Integration · spine: outbox atomicity, durable redelivery, inbox idempotency
 #       (every fixture's teardown also fails the run if a test left a service host running —
 #       TestHostTracker; the check below treats an xUnit 'Cleanup Failure' as a failure)
@@ -728,7 +738,10 @@
 #       access version + AsOf into Ordering, and republish-facts repairs a copy from before the fields
 #   A5  Integration · Identity auth: register no-enumeration, logout revocation,
 #       /me requires claims, wrong password rejected, reset revokes sessions;
-#       master-admin user mgmt (list / reset temp password / change email) (AdminUserManagementTests);
+#       master-admin user mgmt (list / reset temp password — revokes sessions, clears lockout, sets must-change /
+#       change email) (AdminUserManagementTests); an operator reset ends every session (old token 401), is audited, and
+#       the temporary password opens a claim-less session until PUT /password (wrong/unchanged/short refused 400, no
+#       session 401), which then ends every other session (AdminPasswordResetSessionTests, ADR-0084);
 #       the 3c_session login cookie takes Secure from the host cookie policy, never the plain-http hop (ADR-0082);
 #       role deletion refuses built-in + in-use roles (RoleDeletionTests)
 #   A5b Integration · Tenant RLS: transaction-scoped SET LOCAL isolates rows, fails closed,
@@ -1496,6 +1509,11 @@ run_automated() {
   if dotnet test "$ROOT/3commerce.sln" --no-build \
       --filter 'Category!=Integration&(FullyQualifiedName~StorefrontVisibilityTests|FullyQualifiedName~StorefrontVisibilityProjectionTests|FullyQualifiedName~CheckoutGateTests|FullyQualifiedName~RateLimitPolicyTests|FullyQualifiedName~GatewayAuthRateLimitTests)' 2>&1 \
       | grep -q 'Failed: *0'; then pass "A3zz10 storefront visibility"; else fail "A3zz10 storefront visibility"; fi
+
+  stage "A3zz11 Portal sessions end for real (ADR-0084) — logout revokes, session re-check, forced change, antiforgery, fail-closed allowlist"
+  if dotnet test "$ROOT/3commerce.sln" --no-build \
+      --filter 'Category!=Integration&(FullyQualifiedName~AdminSessionTests|FullyQualifiedName~AdminIpAllowlistTests|FullyQualifiedName~SupplierSessionTests|FullyQualifiedName~RateLimitPolicyTests|FullyQualifiedName~GatewayAuthRateLimitTests)' 2>&1 \
+      | grep -q 'Failed: *0'; then pass "A3zz11 portal sessions end for real"; else fail "A3zz11 portal sessions end for real"; fi
 
   stage "A4–A6  Integration tests (Testcontainers — Docker required)"
   local out; out="$(dotnet test "$ROOT/tests/3commerce.IntegrationTests" --no-build --filter 'Category=Integration' 2>&1)"

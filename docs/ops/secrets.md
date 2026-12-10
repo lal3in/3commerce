@@ -57,6 +57,19 @@ ready-to-paste environment variables (it writes nothing). Then:
    key to Catalog and Ordering (ADR-0083); without it password-protected stores and preview links never open.
 4. Rotate the Postgres/RabbitMQ credentials in the connection strings too.
 5. Set `ASPNETCORE_ENVIRONMENT` to a non-Development value (`Production`, `Staging`, …).
+6. Set the admin console's network allowlist `Admin:AllowedIPs` (env `Admin__AllowedIPs`, ADR-0084): it **fails
+   closed** outside Development — empty refuses every admin request (logged as an error at startup).
+
+   | Deployment | Value | Where |
+   |---|---|---|
+   | bare-run / compose dev / kind dev (Development) | empty = no restriction | — |
+   | `scripts/launch.sh --env prod` (local prod rehearsal) | `127.0.0.1,::1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16` by default (Docker publishes :5200 from its bridge) | `ADMIN_ALLOWED_IPS` env, passed by `docker-compose.prod.yml` |
+   | Helm prod | `127.0.0.1,::1` — the chart has no admin ingress; operators use `kubectl port-forward svc/admin`, which arrives from loopback | `admin.allowedIPs` in `values-prod.yaml` |
+   | a real host exposing :5200 / an admin ingress | the operators' public IPs / office or VPN CIDRs | `ADMIN_ALLOWED_IPS` / `admin.allowedIPs` |
+
+   `*` opens it to any address on purpose (a warning at every startup). The address checked is the real client: behind
+   a reverse proxy or ingress, list that proxy in `ForwardedHeaders:KnownProxies` / `KnownNetworks` (ADR-0081), or every
+   request is judged by the proxy's own address. A malformed entry stops the start.
 
 ## Verifying the gate
 

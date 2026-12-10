@@ -239,6 +239,49 @@
         }
       }
     },
+    "/password": {
+      "put": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "The signed-in user replaces their password (session cookie + the current password). Required after an operator reset — that session holds no claims until this succeeds; ends every other session (audit F-O).",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangePasswordRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          }
+        }
+      }
+    },
     "/mfa/status": {
       "get": {
         "tags": [
@@ -1029,7 +1072,7 @@
         "tags": [
           "Admin Users"
         ],
-        "summary": "Issue a one-time temporary password.",
+        "summary": "Issue a one-time temporary password: clears the lockout, revokes every session of the user and forces a password change at the next sign-in (audit F-O).",
         "parameters": [
           {
             "name": "id",
@@ -1444,6 +1487,24 @@
           }
         }
       },
+      "ChangePasswordRequest": {
+        "required": [
+          "currentPassword",
+          "newPassword"
+        ],
+        "type": "object",
+        "properties": {
+          "currentPassword": {
+            "maxLength": 256,
+            "type": "string"
+          },
+          "newPassword": {
+            "maxLength": 256,
+            "minLength": 10,
+            "type": "string"
+          }
+        }
+      },
       "CreateRoleRequest": {
         "required": [
           "tenantId",
@@ -1591,6 +1652,10 @@
           },
           "mfaRequired": {
             "type": "boolean"
+          },
+          "passwordChangeRequired": {
+            "type": "boolean",
+            "default": false
           }
         }
       },

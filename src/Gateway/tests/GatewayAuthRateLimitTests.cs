@@ -104,6 +104,7 @@ public class GatewayAuthRateLimitTests
     [InlineData("/api/identity/verify-email")]
     [InlineData("/api/identity/convert-guest")]
     [InlineData("/api/identity/password-reset/confirm")]
+    [InlineData("/api/identity/password")] // audit F-O: the forced password change
     [InlineData("/api/catalog/storefronts/0193a8f0-0000-7000-8000-000000000001/access")] // ADR-0083 password gate
     public async Task The_other_identity_mutations_share_the_tight_window(string path)
     {

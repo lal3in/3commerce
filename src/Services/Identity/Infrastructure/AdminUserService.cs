@@ -31,7 +31,12 @@ public sealed class AdminUserService(IdentityDbContext db, IPasswordHasher passw
         return users;
     }
 
-    /// <summary>Sets a fresh temporary password and returns it (shown once to the operator). Clears lockout.</summary>
+    /// <summary>
+    /// Sets a fresh temporary password and returns it (shown once to the operator). An operator reset is what you do
+    /// to a compromised account (audit F-O), so in the same unit of work as the audit entry it also clears the lockout,
+    /// revokes EVERY live session of the user and marks the account must-change-password: the temporary password signs
+    /// in, but that session holds no claims until the user picks a new password (<c>PUT /password</c>).
+    /// </summary>
     public async Task<string?> ResetPasswordAsync(Guid tenantId, Guid userId, Guid? actorId, string? actorRole, CancellationToken ct)
     {
         await using var scope = await db.BeginTenantScopeAsync(TenantContext.ForTenant(tenantId), ct);
@@ -44,11 +49,25 @@ public sealed class AdminUserService(IdentityDbContext db, IPasswordHasher passw
         var temporary = GenerateTemporaryPassword();
         user.PasswordHash = passwordHasher.Hash(temporary);
         user.FailedLoginCount = 0;
+        user.LockoutUntil = null;
+        user.MustChangePassword = true;
+
+        // Sessions are secret-keyed (not RLS'd): every live one of this user ends now, the attacker's included.
+        var now = DateTimeOffset.UtcNow;
+        await foreach (var session in db.Sessions
+            .Where(s => s.UserId == user.Id && s.RevokedAt == null)
+            .AsAsyncEnumerable().WithCancellation(ct))
+        {
+            session.RevokedAt = now;
+        }
+
         // Records who reset whose password — never the password itself (mt6_2 PII-safety).
         await audit.RecordAsync(AuditCategories.Mutation(
             tenantId, actorId, actorRole, "User", userId.ToString(), "identity.user.reset_password"), ct);
         await db.SaveChangesAsync(ct);
         await scope.CommitAsync(ct);
+        // The revoked sessions must not be served from the introspection cache either (ADR-0044).
+        await sessionCache.InvalidateUserAsync(userId, ct);
         return temporary;
     }
 

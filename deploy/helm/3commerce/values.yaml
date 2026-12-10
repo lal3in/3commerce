@@ -52,6 +52,14 @@ forwardedHeaders:
     - 172.16.0.0/12
     - 192.168.0.0/16
 
+# The admin console's network allowlist (ADR-0084): comma-separated IPs / CIDRs, or "*" for any address. Empty = no
+# restriction ONLY when environment is Development; any other environment then refuses every admin request (fail
+# closed). The chart has no admin ingress — operators reach it through `kubectl port-forward svc/admin`, which arrives
+# from loopback — so values-prod.yaml allows loopback. Front the admin with an ingress? Add the operators' networks and
+# list the ingress in forwardedHeaders so the real client address is checked.
+admin:
+  allowedIPs: ""
+
 clientIp:
   # Development only: the committed DEV-ONLY key the .NET hosts default to (TrustedClientIp.DevSigningKey, also
   # scripts/lib/client-ip.sh — pinned equal by the gateway tests), handed to the storefront. Any other environment reads

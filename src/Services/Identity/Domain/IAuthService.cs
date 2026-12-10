@@ -43,6 +43,21 @@ public interface IAuthService
 
     /// <summary>Re-verifies the factor on an active session, refreshing the StepUp freshness anchor.</summary>
     public Task<bool> StepUpAsync(string rawSessionToken, string code, CancellationToken ct);
+
+    /// <summary>
+    /// The signed-in user replaces their password (re-proving the current one), clears an operator reset's
+    /// must-change flag and ends every OTHER session. Admits the claim-less session of a must-change user, never an
+    /// MFA-pending one.
+    /// </summary>
+    public Task<PasswordChangeResult> ChangePasswordAsync(string rawSessionToken, string currentPassword, string newPassword, CancellationToken ct);
+}
+
+public enum PasswordChangeResult
+{
+    Changed = 1,
+    NoSession = 2,
+    WrongPassword = 3,
+    SamePassword = 4,
 }
 
 /// <summary>Structured member profile captured at registration (mem_1). First/Last are the required legal name.</summary>
@@ -52,7 +67,9 @@ public sealed record MemberProfile(
 
 public sealed record RegisterResult(bool IsNewUser);
 
-public sealed record LoginResult(string RawSessionToken, Guid UserId, string Role, DateTimeOffset ExpiresAt, bool MfaPending = false);
+/// <summary><paramref name="PasswordChangeRequired"/>: an operator reset the password — the session holds no claims until it is changed.</summary>
+public sealed record LoginResult(
+    string RawSessionToken, Guid UserId, string Role, DateTimeOffset ExpiresAt, bool MfaPending = false, bool PasswordChangeRequired = false);
 
 public sealed record SessionInfo(
     Guid SessionId, Guid UserId, Guid TenantId, string Role, string Email, DateTimeOffset ExpiresAt,
