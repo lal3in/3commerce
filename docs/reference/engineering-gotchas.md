@@ -291,6 +291,14 @@ you are touching before you push.
   `/api/fulfillment/admin/inventory/stock`) — else 409 `checkoutBlock` 26. A reused dev stack also burns a unit per paid
   (or 35-minute held) e2e checkout, so seed warehouse demo products generously.
 
+- **Stock the variant the cart actually buys — all of them (ADR-0087).** A cart line added without a `variantId` buys the
+  CHEAPEST variant (Ordering `SelectVariant`), while the catalog editor response lists variants by id — so
+  `variants.0.id` is not the one checkout holds. The seed stocked only `variants.0` of `physical-multi-variant-tiered`;
+  the variant every checkout bought drained to 0 on the owner's long-lived DB (release 690fe75b: seed + 6 Playwright
+  specs 409 `checkoutBlock` 26). Stock every variant, on every run (`ensure_stock`: on-hand = target + what paid orders
+  still hold — a paid order's hold never expires until it ships), and in a spec call `ensureSellableStock`
+  (e2e-support/stock.ts) with the cart response's variant before checking out.
+
 - **Ordering sells only what Catalog says is Active AND published there — and fails closed (ADR-0079).** A product copy
   alone is no longer enough: checkout also needs its `ProductStatusCopies` row (Active) and a `ProductPublicationCopies`
   row for THAT storefront, both from Catalog events. So:
@@ -688,7 +696,7 @@ Ledger postings (Payments):
 
 ## Local dev stack
 
-- **`53300 too many connections` from the shared dev Postgres.** Every service pool defaults to Npgsql `Maximum Pool Size=100`; 14 databases + 13 services + the worker, with a heavy Playwright run, held ordering_svc 38 and audit_svc 30 connections and hit the default `max_connections=100` (2026-12-01). Local Postgres (`docker-compose.infra.yml`, `docker-compose.db.yml`, Helm chart) now runs `max_connections=300` (~10 MB per backend). Check with `docker exec 3commerce-postgres psql -U postgres -c 'show max_connections'`; an existing container needs `infra_down`/`infra_up` to recreate (volumes are kept).
+- **`53300 too many connections` from the shared dev Postgres.** Every service pool defaults to Npgsql `Maximum Pool Size=100`; 14 databases + 13 services + the worker, with a heavy Playwright run, held ordering_svc 38 and audit_svc 30 connections and hit the default `max_connections=100` (2026-12-01). Local Postgres (`docker-compose.infra.yml`, `docker-compose.db.yml`, Helm chart) now runs `max_connections=300` (~10 MB per backend). Check with `docker exec 3commerce-postgres psql -U postgres -c 'show max_connections'`; an existing container needs `infra_down`/`infra_up` to recreate (volumes are kept). Since ADR-0087 every service connection string also caps its pool (`Maximum Pool Size=16`, 14 × 16 = 224 < 300 − headroom; `ConnectionPoolBudgetTests`): a new service, a raised cap or a second replica must still fit that sum.
 - **Docker `MemTotal` is below the colima size.** A 6 GiB colima VM reported 5.77 GiB, failing `build-images.sh`'s `require_docker_memory 8`; a 10 GiB VM reports ≈9.7 GiB. So 9 GiB is the floor for an 8 GiB preflight, and the dev VM is 10 GiB / 4 CPUs (`colima stop && colima start --cpu 4 --memory 10`). Loki was also OOM-killed at 6 GiB (#365).
 - **The seed import can 504 on a cold stack — and then it did NOT run.** `POST /api/catalog/admin/import-runs` imports
   inside the request; the gateway gives a request 30 s (`ActivityTimeout`). Cold (right after start) it takes 12–18 s and
