@@ -20,10 +20,11 @@ public static class ProductsEndpoints
     }
 
     /// <summary>q = search text; attrs = "color:red,size:m"; X-Total-Count on response.</summary>
-    private static async Task<Ok<List<ProductHit>>> Search(
+    private static async Task<Results<Ok<List<ProductHit>>, NotFound>> Search(
         HttpContext httpContext,
         ISearchProvider search,
         CatalogDbContext db,
+        StorefrontAccessSettings access,
         TimeProvider clock,
         string? q,
         string? category,
@@ -35,6 +36,12 @@ public static class ProductsEndpoints
         int pageSize = 24,
         CancellationToken cancellationToken = default)
     {
+        // A storefront-scoped listing of a store the caller may not see is 404, like an unknown store (ADR-0083).
+        if (storefrontId is { } scoped && !await IsStorefrontOpenAsync(scoped, httpContext.Request, db, access, clock, cancellationToken))
+        {
+            return TypedResults.NotFound();
+        }
+
         var filters = ParseAttributeFilters(attrs);
         // type is the numeric ProductType (enums cross HTTP as numbers); ignore unknown values.
         var productType = type is { } t && Enum.IsDefined((ProductType)t) ? (ProductType?)t : null;
@@ -92,9 +99,28 @@ public static class ProductsEndpoints
         return TypedResults.Ok(hits);
     }
 
-    private static async Task<Results<Ok<ProductDetailResponse>, NotFound>> GetBySlug(
-        string slug, CatalogDbContext db, TimeProvider clock, string? currency, Guid? storefrontId, CancellationToken cancellationToken)
+    /// <summary>
+    /// Whether the caller may see <paramref name="storefrontId"/> (ADR-0083, <see cref="StorefrontAccessGate"/>): an unknown
+    /// store, or one that is hidden or password-locked for this request, is not.
+    /// </summary>
+    private static async Task<bool> IsStorefrontOpenAsync(
+        Guid storefrontId, HttpRequest request, CatalogDbContext db, StorefrontAccessSettings access, TimeProvider clock, CancellationToken ct)
     {
+        var storefront = await db.Storefronts.AsNoTracking().SingleOrDefaultAsync(s => s.Id == storefrontId, ct);
+        return storefront is not null
+            && StorefrontAccessGate.Evaluate(storefront, StorefrontAccessGate.Grants(request, access, clock)) == StorefrontAccess.Open;
+    }
+
+    private static async Task<Results<Ok<ProductDetailResponse>, NotFound>> GetBySlug(
+        string slug, HttpRequest request, CatalogDbContext db, StorefrontAccessSettings access, TimeProvider clock,
+        string? currency, Guid? storefrontId, CancellationToken cancellationToken)
+    {
+        // A storefront-scoped product page of a store the caller may not see is 404 (ADR-0083).
+        if (storefrontId is { } scoped && !await IsStorefrontOpenAsync(scoped, request, db, access, clock, cancellationToken))
+        {
+            return TypedResults.NotFound();
+        }
+
         // Public detail gate: an Inactive product is treated as non-existent here (404). Admin
         // GetProduct (by id) stays unfiltered so the catalog editor can still load/edit it.
         var product = await db.Products.AsNoTracking()

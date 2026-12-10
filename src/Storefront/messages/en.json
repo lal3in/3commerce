@@ -76,6 +76,22 @@
       "browse": "Browse the products published to this storefront."
     }
   },
+  "storefrontAccess": {
+    "title": "This store is password-protected",
+    "intro": "{name} is open only to shoppers with its password. Enter it to continue.",
+    "label": "Store password",
+    "submit": "Enter store",
+    "submitting": "Checking…",
+    "errors": {
+      "required": "Enter the store password.",
+      "wrong": "That password is not right. Try again.",
+      "tooMany": "Too many attempts. Wait a minute, then try again.",
+      "unavailable": "The store can't be unlocked right now. Try again later."
+    },
+    "tips": {
+      "password": "The password the store owner gave you."
+    }
+  },
   "search": {
     "allProducts": "All products",
     "resultsFor": "Results for “{query}”",

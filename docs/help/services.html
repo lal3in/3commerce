@@ -189,6 +189,21 @@
           <li>A cart mixes that item with one shipped from the default origin: the shopper sees one standard rate, the two origins' rates added together.</li>
           <li>A shopper adds another unit after getting rates: the checkout page drops the rates and asks for new ones.</li>
         </ul>
+        <h2 id="storefront-visibility">Storefront visibility <span style="opacity:.6">(Catalog <code>/api/catalog</code> + Ordering <code>/api/ordering</code> — ADR-0083)</span></h2>
+        <p>Who may see and buy from a storefront. <b>Public</b> (and Active): everyone. <b>Password</b>: shoppers who entered the store's access password — the storefront shows only its password page until then. <b>Private</b> and <b>Invite only</b> (there are no invitations yet, so it behaves as Private): nobody — answered exactly like a store that does not exist (404). A store in <b>Preview</b> is hidden whatever its visibility, until an operator opens it with a <b>preview link</b>. The proof is a signed access token Catalog issues; the storefront keeps it in an HttpOnly cookie per store and forwards it on every call as <code>X-3C-Storefront-Access</code>, and Catalog and Ordering check it. A new password signs every shopper out of the store. Only an Active, Public store is indexed by search engines.</p>
+        <table><thead><tr><th>Method</th><th>Path</th><th>Auth</th><th>Purpose</th></tr></thead><tbody>
+              <tr><td><code>GET</code></td><td><code>/api/catalog/storefronts/public</code></td><td>anonymous</td><td>200 + <code>indexable</code> for a store this shopper may see; <b>403</b> with <code>storefrontId</code> and <code>name</code> for a password-protected store (the password page); 404 for a hidden one</td></tr>
+              <tr><td><code>POST</code></td><td><code>/api/catalog/storefronts/{id}/access</code></td><td>anonymous</td><td>The password page: <code>{ password }</code> → an access token (24 h). 401 wrong password; rate-limited per client by the gateway's sign-in window (429)</td></tr>
+              <tr><td><code>POST</code></td><td><code>/api/catalog/admin/storefronts/{id}/preview-link</code></td><td>admin</td><td>A 24 h preview link that opens an Active or Preview store whatever its visibility (audited)</td></tr>
+              <tr><td><code>GET</code></td><td><code>/api/catalog/products?storefrontId=</code></td><td>anonymous</td><td>404 for a store this shopper may not see (also <code>/products/{slug}?storefrontId=</code>)</td></tr>
+              <tr><td><code>POST</code></td><td><code>/api/ordering/cart/items</code></td><td>anonymous</td><td>404 <code>cartRefusal</code> 9 on a store this shopper may not see</td></tr>
+              <tr><td><code>POST</code></td><td><code>/api/ordering/checkout</code></td><td>anonymous</td><td>A hidden store is refused like an unknown one (400, <code>checkoutBlock</code> 21); a password store without its token is <b>403</b> (31). The same for <code>/cart/summary</code> and <code>/cart/shipping-quotes</code></td></tr>
+        </tbody></table>
+        <p><b>Use cases</b></p><ul>
+          <li>Run a members-only store: set its visibility to Password and enter an access password in <b>Commerce ops</b>; share the password with members.</li>
+          <li>Check a store before launch: move it to Preview and click <b>Preview link</b> — the link opens it for 24 hours, for you only.</li>
+          <li>Take a live store offline for everyone without archiving it: set it to Private.</li>
+        </ul>
         <footer class="page-nav"><a class="prev" href="deployment.html"><div class="dir">← Previous</div><div class="ttl">Deployment</div></a><a class="next" href="screens.html"><div class="dir">Next →</div><div class="ttl">UI screens</div></a></footer></div></main>
     <aside class="toc"><div class="toc-title">On this page</div><nav></nav></aside></div></div>
 <script src="assets/wiki.js"></script></body></html>

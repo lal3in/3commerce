@@ -512,7 +512,7 @@ public class RenewalUsageTaxTests(Phase3Fixture fixture)
         await fixture.PublishAsync(new StorefrontConfigChanged(
             id, TenantId, $"Tax Store {currency}", currency, bps, IsLive: true, TaxInclusive: inclusive,
             ReceivableAccountCode: $"receivable.store-{id:N}", RevenueAccountCode: Rev(id), TaxAccountCode: Tax(id),
-            ShippingAccountCode: $"shipping.store-{id:N}", TaxJurisdiction: jurisdiction ?? ""));
+            ShippingAccountCode: $"shipping.store-{id:N}", TaxJurisdiction: jurisdiction ?? "", Visibility: 4));
         await WaitAsync(async () =>
         {
             using var ordering = fixture.Ordering.Services.CreateScope();

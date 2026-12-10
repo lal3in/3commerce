@@ -500,6 +500,15 @@
 #       own header wins (X-Frame-Options excepted: antiforgery's SAMEORIGIN becomes DENY); the Admin's inline onerror fallback hash matches every inline handler in the .razor files;
 #       cookies are Secure everywhere but Development (Cookies:Secure overrides) and a production host behind TLS
 #       termination still marks a Secure=false cookie Secure, SameSite floored at Lax
+#   A3zz10 Unit · storefront visibility (ADR-0083, audit B4 F-M; StorefrontVisibilityTests + StorefrontVisibilityProjectionTests
+#       + CheckoutGateTests): only Active/Preview stores are ever shown; Preview opens only to a preview token; Active Public
+#       open, Password needs a password token for the CURRENT password (a new hash = a new version), Private/InviteOnly
+#       hidden (a preview token opens them); only Active+Public is indexable; the HMAC access token verifies only unexpired,
+#       unforged, for its store + kind, from the comma-separated header, and fails closed without a key (dev key only in
+#       Development); the access password is Argon2id (absurd parameters refused); an edit without a password keeps it;
+#       Ordering refuses a hidden store as 21 and a locked one as 31, projects visibility from StorefrontConfigChanged,
+#       fails closed (Private) for a message without it and never lets an older AsOf overwrite a newer copy; the gateway
+#       puts POST /api/catalog/storefronts/{id}/access in the tight auth window (RateLimitPolicyTests/GatewayAuthRateLimitTests)
 #   A4  Integration · spine: outbox atomicity, durable redelivery, inbox idempotency
 #       (every fixture's teardown also fails the run if a test left a service host running —
 #       TestHostTracker; the check below treats an xUnit 'Cleanup Failure' as a failure)
@@ -707,6 +716,16 @@
 #       that lost its price in the cart currency is 400 NotPricedInCurrency (29, unpricedLines), not charged in another
 #       currency; POST /admin/products/republish-facts (202, async batch chain) restores copies that predate the facts and
 #       the product sells again
+#   A4li Integration · storefront visibility (ADR-0083, audit B4; StorefrontVisibilityCatalogTests, Phase2 +
+#       StorefrontVisibilityCheckoutTests, Phase3): an Active Public store's config is 200 + indexable; a Private/InviteOnly
+#       store is 404 on the public config, storefront-scoped search and product page and its unlock route, until an
+#       operator's preview link (then 200, not indexable); a Password store's config is 403 {storefrontId, name}, search
+#       404, a wrong password 401, the right one a token that opens config + search, an edit without a password keeps it
+#       and a NEW password revokes the token; a Preview store is 404 without its link and a Draft has none; checkout +
+#       /cart/summary refuse a private store as 21 (a password token is no key; a preview token is), a password store as
+#       403 31 without a token for its current password (old version, other store, forged key refused), a preview store
+#       without its token as 21; add-to-cart on a hidden store is 404 cartRefusal 9; Catalog projects visibility +
+#       access version + AsOf into Ordering, and republish-facts repairs a copy from before the fields
 #   A5  Integration · Identity auth: register no-enumeration, logout revocation,
 #       /me requires claims, wrong password rejected, reset revokes sessions;
 #       master-admin user mgmt (list / reset temp password / change email) (AdminUserManagementTests);
@@ -1083,6 +1102,11 @@
 #       dashboards, identical, enabled, and marks the running .NET services with their service.version;
 #       client-IP forwarding live (ADR-0081, e2e/client-ip-forwarding.spec.ts; skips without .run/gateway.log): a
 #       login through the storefront's server action reaches the gateway keyed on the browser's address, source=signed;
+#       storefront visibility (ADR-0083, audit B4; e2e/storefront-visibility.spec.ts, own stores taken live through the
+#       admin API): a Password store shows only its password page, a wrong password is refused, the right one sets an
+#       HttpOnly 3c_sfa_<id> cookie, opens the store and renders it noindex; a Private store and an unknown slug are 404;
+#       a Preview store is 404 until the operator's preview link opens it (noindex); the admin's Commerce ops offers a
+#       Preview link on a Preview row and shows the /preview/storefront link (e2e-admin/storefront-lifecycle.spec.ts)
 #   L20b Telemetry reaches the LGTM stack (observability audit P0-3/P1-1/P1-4): after the live journeys, Loki holds
 #       gateway logs (OTLP logs pipeline, service_name=gateway) and Tempo holds Npgsql DB spans
 #       (span.db.system.name=postgresql) and Admin traces (resource.service.name=admin, from L20's admin flows);
@@ -1467,6 +1491,11 @@ run_automated() {
   if dotnet test "$ROOT/3commerce.sln" --no-build \
       --filter 'Category!=Integration&FullyQualifiedName~SecurityHeadersTests' 2>&1 \
       | grep -q 'Failed: *0'; then pass "A3zz9 browser security headers + cookie policy"; else fail "A3zz9 browser security headers + cookie policy"; fi
+
+  stage "A3zz10 Storefront visibility (ADR-0083) — policy, access token, password hash, Ordering gate + projection, unlock rate window"
+  if dotnet test "$ROOT/3commerce.sln" --no-build \
+      --filter 'Category!=Integration&(FullyQualifiedName~StorefrontVisibilityTests|FullyQualifiedName~StorefrontVisibilityProjectionTests|FullyQualifiedName~CheckoutGateTests|FullyQualifiedName~RateLimitPolicyTests|FullyQualifiedName~GatewayAuthRateLimitTests)' 2>&1 \
+      | grep -q 'Failed: *0'; then pass "A3zz10 storefront visibility"; else fail "A3zz10 storefront visibility"; fi
 
   stage "A4–A6  Integration tests (Testcontainers — Docker required)"
   local out; out="$(dotnet test "$ROOT/tests/3commerce.IntegrationTests" --no-build --filter 'Category=Integration' 2>&1)"

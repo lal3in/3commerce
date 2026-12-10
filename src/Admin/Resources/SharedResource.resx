@@ -822,7 +822,7 @@
   <data name="Ops.ShipTo.Hint" xml:space="preserve"><value>none selected = ships worldwide</value></data>
   <data name="Ops.ShipTo.Selected" xml:space="preserve"><value>Allowed:</value></data>
   <data name="Ops.Field.Visibility" xml:space="preserve"><value>Visibility</value></data>
-  <data name="Ops.Field.Visibility.Tip" xml:space="preserve"><value>Who can see the storefront: Public (live) or Private (draft).</value></data>
+  <data name="Ops.Field.Visibility.Tip" xml:space="preserve"><value>Who can see and buy from the storefront. Public: anyone. Password: shoppers who enter the access password. Private and Invite only: nobody (404) — open it with a preview link. A Preview-state store is shown only through a preview link.</value></data>
   <data name="Ops.CreateStorefront" xml:space="preserve"><value>Create storefront</value></data>
   <data name="Ops.CreateStorefront.Tip" xml:space="preserve"><value>Create the storefront from the fields on the left.</value></data>
   <data name="Ops.TaxRegime.None" xml:space="preserve"><value>None</value></data>
@@ -2030,4 +2030,12 @@
   <data name="Ops.SellerEstablishment.None" xml:space="preserve"><value>— not bound —</value></data>
   <data name="Ops.SellerEstablishment.Unknown" xml:space="preserve"><value>not an establishment of the seller</value></data>
   <data name="Ops.SellerEstablishment.Hint" xml:space="preserve"><value>No seller establishments yet: designate the seller of record and add its establishments under Entities.</value></data>
+  <data name="Ops.Visibility.Hint" xml:space="preserve"><value>Visibility — Public: anyone can browse and buy. Password: shoppers enter the store's access password first (Catalog keeps only an Argon2id hash; changing it signs everyone out of the store). Private: hidden from everyone (404). Invite only: behaves like Private — there are no invitations yet. A store in Preview is hidden from shoppers whatever its visibility; use Preview link to open it. Only an Active, Public store can be indexed by search engines.</value></data>
+  <data name="Ops.Field.AccessPassword" xml:space="preserve"><value>Access password</value></data>
+  <data name="Ops.Field.AccessPassword.Tip" xml:space="preserve"><value>The password shoppers enter on this store's password page (at least 8 characters). Stored only as an Argon2id hash; a new password signs every shopper out of the store.</value></data>
+  <data name="Ops.Field.AccessPassword.Keep" xml:space="preserve"><value>Leave blank to keep the current password</value></data>
+  <data name="Ops.PreviewLink" xml:space="preserve"><value>Preview link</value></data>
+  <data name="Ops.PreviewLink.Tip" xml:space="preserve"><value>Create a link (valid 24 hours) that opens this store whatever its visibility — for checking a Preview or Private store before shoppers see it.</value></data>
+  <data name="Ops.PreviewLink.Ready" xml:space="preserve"><value>Preview link, valid until {0}:</value></data>
+  <data name="Ops.Status.PreviewLink" xml:space="preserve"><value>Preview link created.</value></data>
 </root>

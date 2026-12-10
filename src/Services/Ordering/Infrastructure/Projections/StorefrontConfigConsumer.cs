@@ -16,6 +16,12 @@ public sealed class StorefrontConfigConsumer(OrderingDbContext db) : IConsumer<S
             copy = new StorefrontTaxCopy { StorefrontId = m.StorefrontId, Currency = m.Currency };
             db.StorefrontTaxCopies.Add(copy);
         }
+        else if (IsStale(copy, m))
+        {
+            // Queue order is not publish order (outbox batches go out in parallel): an older snapshot must not
+            // overwrite a newer one — e.g. re-open a store an operator just made private (ADR-0083).
+            return;
+        }
 
         Apply(copy, m);
         await db.SaveChangesAsync(context.CancellationToken);
@@ -36,5 +42,16 @@ public sealed class StorefrontConfigConsumer(OrderingDbContext db) : IConsumer<S
         copy.DiscountBasisPoints = m.DiscountBps;
         copy.TaxJurisdiction = m.TaxJurisdiction ?? string.Empty;
         copy.SellerEstablishmentKey = m.SellerEstablishmentKey ?? string.Empty;
+        // ADR-0083: no visibility = a publisher older than the field → not public until a newer message says otherwise.
+        copy.Visibility = m.Visibility is { } v && Enum.IsDefined((StorefrontVisibility)v)
+            ? (StorefrontVisibility)v
+            : StorefrontVisibility.Private;
+        copy.IsPreview = m.IsPreview;
+        copy.AccessVersion = m.AccessVersion ?? string.Empty;
+        copy.ConfigAsOf = m.AsOf ?? copy.ConfigAsOf;
     }
+
+    /// <summary>True when the copy already holds a newer snapshot than <paramref name="m"/> (ties apply; a null AsOf applies as before).</summary>
+    public static bool IsStale(StorefrontTaxCopy copy, StorefrontConfigChanged m) =>
+        m.AsOf is { } incoming && copy.ConfigAsOf is { } held && incoming < held;
 }

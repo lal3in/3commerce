@@ -2,7 +2,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { ProductGrid } from "@/components/catalog/ProductGrid";
-import { listCategories, searchProducts, getStorefrontConfig, type StorefrontTaxRegime } from "@/lib/gateway";
+import { listCategories, searchProducts, getStorefrontGate, type StorefrontTaxRegime } from "@/lib/gateway";
+import { StorefrontPasswordGate } from "@/components/storefront/StorefrontPasswordGate";
 
 const RESERVED_ROUTES = new Set(["account", "api", "cart", "checkout", "login", "orders", "products", "register", "search"]);
 
@@ -22,12 +23,20 @@ export default async function LocalStorefrontPage({ params }: { params: Promise<
     notFound();
   }
 
+  // ADR-0083: a store this shopper may not see — unknown, private, invite-only, a preview without its link — is a 404,
+  // all alike; a password-protected one shows its password page (the layout does too once the slug cookie is pinned).
+  const gate = await getStorefrontGate({ slug });
+  if (gate.status === "hidden") {
+    notFound();
+  }
+  if (gate.status === "password") {
+    return <StorefrontPasswordGate storefrontId={gate.storefrontId} name={gate.name} />;
+  }
+  const config = gate.config;
+
   const [t, th, tc] = await Promise.all([getTranslations("storefrontLanding"), getTranslations("home"), getTranslations("categories")]);
-  const config = await getStorefrontConfig({ slug });
   const [featured, categories] = await Promise.all([
-    config
-      ? searchProducts({ pageSize: 8, currency: config.currency, storefrontId: config.id })
-      : Promise.resolve({ hits: [], total: 0 }),
+    searchProducts({ pageSize: 8, currency: config.currency, storefrontId: config.id }),
     listCategories(),
   ]);
 
@@ -38,9 +47,9 @@ export default async function LocalStorefrontPage({ params }: { params: Promise<
     return t("tax.withRate", { label, percent });
   };
 
-  const name = config?.name ?? storefront.replace(/-/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
-  const currency = config?.currency ?? t("configuredInAdmin");
-  const tax = config ? taxSummary(config.taxRegime, config.taxRateBasisPoints) : t("configuredInAdmin");
+  const name = config.name;
+  const currency = config.currency;
+  const tax = taxSummary(config.taxRegime, config.taxRateBasisPoints);
 
   return (
     <div className="space-y-10">

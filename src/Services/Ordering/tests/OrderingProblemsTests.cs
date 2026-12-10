@@ -15,7 +15,7 @@ public class OrderingProblemsTests
     public void CheckoutBlock_wire_values_are_stable()
     {
         Assert.Equal(
-            [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30],
+            [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31],
             Enum.GetValues<CheckoutBlock>().Select(b => (int)b));
         // ADR-0074 (checkout idempotency).
         Assert.Equal(22, (int)CheckoutBlock.InvalidIdempotencyKey);
@@ -29,6 +29,7 @@ public class OrderingProblemsTests
         Assert.Equal(28, (int)CheckoutBlock.ProductUnavailable);
         Assert.Equal(29, (int)CheckoutBlock.NotPricedInCurrency);
         Assert.Equal(30, (int)CheckoutBlock.ShippingQuoteCartChanged);
+        Assert.Equal(31, (int)CheckoutBlock.StorefrontAccessRequired); // ADR-0083
         Assert.Equal(3, (int)CheckoutBlock.CartEmpty);
         Assert.Equal(10, (int)CheckoutBlock.CouponRefused);
         Assert.Equal(15, (int)CheckoutBlock.PricesChanged);
@@ -42,7 +43,7 @@ public class OrderingProblemsTests
 
     [Fact]
     public void CartRefusal_wire_values_are_stable() =>
-        Assert.Equal([0, 1, 2, 3, 4, 5, 6, 7, 8], Enum.GetValues<CartRefusal>().Select(r => (int)r));
+        Assert.Equal([0, 1, 2, 3, 4, 5, 6, 7, 8, 9], Enum.GetValues<CartRefusal>().Select(r => (int)r));
 
     [Theory]
     [InlineData(CheckoutBlock.PricesChanged, StatusCodes.Status409Conflict)]
@@ -64,6 +65,7 @@ public class OrderingProblemsTests
     [InlineData(CheckoutBlock.ProductUnavailable, StatusCodes.Status400BadRequest)]
     [InlineData(CheckoutBlock.NotPricedInCurrency, StatusCodes.Status400BadRequest)]
     [InlineData(CheckoutBlock.ShippingQuoteCartChanged, StatusCodes.Status400BadRequest)]
+    [InlineData(CheckoutBlock.StorefrontAccessRequired, StatusCodes.Status403Forbidden)] // ADR-0083
     public void Checkout_refusal_status_follows_the_code(CheckoutBlock block, int status) =>
         Assert.Equal(status, OrderingProblems.StatusFor(block));
 

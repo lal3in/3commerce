@@ -33,4 +33,15 @@ public record StorefrontConfigChanged(
     // ISO 3166-2 subdivision ("AU", "US-CA") — and the key of the seller establishment (Entity) it sells
     // from. "" = not configured. Optional → an older message without them projects with "" (back-compatible).
     string TaxJurisdiction = "",
-    string SellerEstablishmentKey = "");
+    string SellerEstablishmentKey = "",
+    // ADR-0083 (audit B4): who may see and buy from the store — Catalog's StorefrontVisibility as a number (1 Private,
+    // 2 Password, 3 InviteOnly, 4 Public). NULL = a publisher older than the field: consumers must treat the store as
+    // not public (fail closed) until a newer message arrives.
+    int? Visibility = null,
+    // ADR-0083: the store is in Preview (IsLive covers Active AND Preview) — open only to an operator's preview token.
+    bool IsPreview = false,
+    // ADR-0083: the version a password access token must carry (a hash of the stored password hash; "" = no password).
+    string? AccessVersion = null,
+    // When Catalog read this snapshot (the store's UpdatedAt). A consumer keeps the newer copy; null = an older
+    // publisher, applied as before.
+    DateTimeOffset? AsOf = null);

@@ -62,8 +62,19 @@
                 <option value="4">@L["Ops.Visibility.Public"]</option>
             </select>
         </label>
+        @if (_newVisibility == 2)
+        {
+            @* ADR-0083: the access password shoppers enter on the store's password page (hashed by Catalog, never shown again). *@
+            <label>@L["Ops.Field.AccessPassword"]<br /><input id="sf-new-access-password" type="password" autocomplete="new-password" @bind="_newAccessPassword" style="padding:.4rem;" title="@L["Ops.Field.AccessPassword.Tip"]" /></label>
+        }
         <button @onclick="CreateStorefront" title="@L["Ops.CreateStorefront.Tip"]" style="padding:.45rem .8rem; background:#111827; color:#fff; border:0; border-radius:4px;">@L["Ops.CreateStorefront"]</button>
     </div>
+
+    <p style="color:#4b5563; font-size:.85rem; margin:.25rem 0 .75rem;" data-testid="visibility-hint">@L["Ops.Visibility.Hint"]</p>
+    @if (_previewLink is not null)
+    {
+        <p style="font-size:.85rem;" data-testid="preview-link">@L["Ops.PreviewLink.Ready", _previewLinkExpires ?? string.Empty] <a href="@_previewLink" target="_blank" rel="noopener noreferrer">@_previewLink</a></p>
+    }
 
     @if (_storefronts is null)
     {
@@ -108,6 +119,10 @@
                         @if (s.State is DraftState or PreviewState or ActiveState)
                         {
                             <button @onclick='() => Transition(s.Id, "pause")' title="@L["Ops.Pause.Tip"]">@L["Ops.Pause"]</button>
+                        }
+                        @if (s.State is PreviewState or ActiveState)
+                        {
+                            <button @onclick="() => PreviewLink(s)" title="@L["Ops.PreviewLink.Tip"]">@L["Ops.PreviewLink"]</button>
                         }
                         @if (s.State != ArchivedState)
                         {
@@ -168,6 +183,11 @@
             <label>@L["Ops.Field.TaxBps"]<br /><input type="number" @bind="_editTaxRateBasisPoints" style="padding:.4rem;" title="@L["Ops.Field.TaxBps.Tip"]" /></label>
             <label>@L["Ops.Field.Discount"]<br /><input type="number" min="0" max="100" step="0.01" @bind="_editDiscountPercent" style="padding:.4rem;" title="@L["Ops.Field.Discount.Tip"]" /></label>
             <label>@L["Ops.Field.Visibility"]<br /><select @bind="_editVisibility" style="padding:.4rem;" title="@L["Ops.Field.Visibility.Tip"]"><option value="1">@L["Ops.Visibility.Private"]</option><option value="2">@L["Ops.Visibility.Password"]</option><option value="3">@L["Ops.Visibility.InviteOnly"]</option><option value="4">@L["Ops.Visibility.Public"]</option></select></label>
+            @if (_editVisibility == 2)
+            {
+                @* ADR-0083: blank keeps the current password; a value replaces it (and signs every shopper out of the store). *@
+                <label>@L["Ops.Field.AccessPassword"]<br /><input id="sf-edit-access-password" type="password" autocomplete="new-password" @bind="_editAccessPassword" placeholder="@(_selectedStorefront?.HasAccessPassword == true ? L["Ops.Field.AccessPassword.Keep"] : string.Empty)" style="padding:.4rem;" title="@L["Ops.Field.AccessPassword.Tip"]" /></label>
+            }
             @* ADR-0063 P2: where this storefront's sales are taxed, and which seller establishment it sells from. *@
             <label>@L["Ops.Field.TaxJurisdiction"]<br /><input id="sf-tax-jurisdiction" @bind="_editTaxJurisdiction" placeholder="AU · DE · US-CA" style="padding:.4rem;" title="@L["Ops.Field.TaxJurisdiction.Tip"]" /></label>
             <label>@L["Ops.Field.SellerEstablishment"]<br />
@@ -385,6 +405,10 @@
     private string _tenantId = "00000000-0000-0000-0000-000000000001";
     private string _newStorefrontName = string.Empty;
     private int _newVisibility = 1;
+    private string _newAccessPassword = string.Empty;
+    private string _editAccessPassword = string.Empty;
+    private string? _previewLink;
+    private string? _previewLinkExpires;
     private string _newPublicUrl = "http://localhost:3000/au";
     private string _newCurrency = "AUD";
     private string _newReceivableAccount = string.Empty; // blank → auto-derived from the storefront id
@@ -463,7 +487,7 @@
     private async Task CreateStorefront()
     {
         _error = null;
-        var response = await Gateway.PostAsync("/api/catalog/admin/storefronts", new { tenantId = Guid.Parse(_tenantId), name = _newStorefrontName, visibility = _newVisibility, publicUrl = _newPublicUrl, currency = _newCurrency, taxRegime = _newTaxRegime, taxRateBasisPoints = _newTaxRateBasisPoints, discountBasisPoints = PercentToBps(_newDiscountPercent), receivableAccountCode = string.IsNullOrWhiteSpace(_newReceivableAccount) ? null : _newReceivableAccount });
+        var response = await Gateway.PostAsync("/api/catalog/admin/storefronts", new { tenantId = Guid.Parse(_tenantId), name = _newStorefrontName, visibility = _newVisibility, accessPassword = _newVisibility == 2 && !string.IsNullOrEmpty(_newAccessPassword) ? _newAccessPassword : null, publicUrl = _newPublicUrl, currency = _newCurrency, taxRegime = _newTaxRegime, taxRateBasisPoints = _newTaxRateBasisPoints, discountBasisPoints = PercentToBps(_newDiscountPercent), receivableAccountCode = string.IsNullOrWhiteSpace(_newReceivableAccount) ? null : _newReceivableAccount });
         // LoadStorefronts clears _error, so refresh FIRST then report the outcome (D3: errors were being wiped).
         await LoadStorefronts();
         if (await HandleMutation(response, L["Ops.Status.StorefrontCreated"]))
@@ -484,6 +508,7 @@
         _editTaxRateBasisPoints = storefront.TaxRateBasisPoints;
         _editDiscountPercent = storefront.DiscountBasisPoints / 100m;
         _editVisibility = storefront.Visibility;
+        _editAccessPassword = string.Empty;
         _editShipTo = storefront.ShipToCountries?.ToArray() ?? [];
         _editTaxJurisdiction = storefront.TaxJurisdiction ?? string.Empty;
         _editSellerEstablishmentKey = storefront.SellerEstablishmentKey ?? string.Empty;
@@ -583,7 +608,7 @@
         var selectedId = _selectedStorefront.Id;
         // Enums cross HTTP as numbers (platform invariant); the <select>s bind to int fields, so
         // visibility/taxRegime already serialize as numeric enum values here.
-        var response = await Gateway.PutAsync($"/api/catalog/admin/storefronts/{selectedId}", new { name = _editName, visibility = _editVisibility, publicUrl = _editPublicUrl, currency = _editCurrency, taxRegime = _editTaxRegime, taxRateBasisPoints = _editTaxRateBasisPoints, discountBasisPoints = PercentToBps(_editDiscountPercent), theme = BuildThemeDict(), costAssumptions = BuildCostAssumptionsDict(), shipToCountries = _editShipTo, taxJurisdiction = (_editTaxJurisdiction ?? string.Empty).Trim(), sellerEstablishmentKey = _editSellerEstablishmentKey ?? string.Empty });
+        var response = await Gateway.PutAsync($"/api/catalog/admin/storefronts/{selectedId}", new { name = _editName, visibility = _editVisibility, accessPassword = _editVisibility == 2 && !string.IsNullOrEmpty(_editAccessPassword) ? _editAccessPassword : null, publicUrl = _editPublicUrl, currency = _editCurrency, taxRegime = _editTaxRegime, taxRateBasisPoints = _editTaxRateBasisPoints, discountBasisPoints = PercentToBps(_editDiscountPercent), theme = BuildThemeDict(), costAssumptions = BuildCostAssumptionsDict(), shipToCountries = _editShipTo, taxJurisdiction = (_editTaxJurisdiction ?? string.Empty).Trim(), sellerEstablishmentKey = _editSellerEstablishmentKey ?? string.Empty });
         await LoadStorefronts();
         if (await HandleMutation(response, L["Ops.Status.SettingsUpdated"]))
         {
@@ -622,6 +647,30 @@
             // Show the concrete readiness blockers (e.g. "one canonical domain") next to the error.
             _transitionReadiness = await Gateway.GetAsync<ReadinessDto>($"/api/catalog/admin/storefronts/{id}/readiness");
         }
+    }
+
+    // ADR-0083: an expiring link that opens this Active or Preview store whatever its visibility (operators only). The
+    // storefront app's /preview/storefront route keeps the token in a cookie and lands on the store.
+    private async Task PreviewLink(StorefrontDto storefront)
+    {
+        _error = null;
+        _previewLink = null;
+        var response = await Gateway.PostAsync($"/api/catalog/admin/storefronts/{storefront.Id}/preview-link");
+        if (!await HandleMutation(response, L["Ops.Status.PreviewLink"]))
+        {
+            return;
+        }
+
+        var link = await response.Content.ReadFromJsonAsync<PreviewLinkDto>();
+        if (link is null)
+        {
+            return;
+        }
+
+        // The link goes to the storefront's own origin (from its public URL); without one, a relative path is all we have.
+        var origin = Uri.TryCreate(storefront.PublicUrl, UriKind.Absolute, out var publicUrl) ? publicUrl.GetLeftPart(UriPartial.Authority) : string.Empty;
+        _previewLink = origin + link.Path;
+        _previewLinkExpires = link.ExpiresAt.ToString("yyyy-MM-dd HH:mm 'UTC'", System.Globalization.CultureInfo.InvariantCulture);
     }
 
     private async Task AddDomain()
@@ -694,6 +743,7 @@
         _newTaxRateBasisPoints = 1000;
         _newDiscountPercent = 0;
         _newVisibility = 1;
+        _newAccessPassword = string.Empty;
     }
 
     private string TaxLabel(StorefrontDto s) => s.TaxRegime == 0 ? L["Ops.TaxRegime.None"] : $"{s.TaxRegime} · {s.TaxRateBasisPoints / 100m:0.##}%";
@@ -704,7 +754,8 @@
     // A percent entered in the UI (e.g. 8.25) → basis points (825), clamped to the domain's 0–100% range.
     private static int PercentToBps(decimal percent) => (int)Math.Round(Math.Clamp(percent, 0m, 100m) * 100m, MidpointRounding.AwayFromZero);
 
-    public sealed record StorefrontDto(Guid Id, Guid TenantId, string Name, int State, int Visibility, string PublicUrl, string Currency, int TaxRegime, int TaxRateBasisPoints, string ReceivableAccountCode, string RevenueAccountCode, string TaxAccountCode, Dictionary<string, string>? Theme, Dictionary<string, int>? CostAssumptions, List<StorefrontDomainDto> Domains, List<string>? ShipToCountries = null, int DiscountBasisPoints = 0, Guid? DuplicatedFromStorefrontId = null, string TaxJurisdiction = "", string SellerEstablishmentKey = "");
+    public sealed record StorefrontDto(Guid Id, Guid TenantId, string Name, int State, int Visibility, string PublicUrl, string Currency, int TaxRegime, int TaxRateBasisPoints, string ReceivableAccountCode, string RevenueAccountCode, string TaxAccountCode, Dictionary<string, string>? Theme, Dictionary<string, int>? CostAssumptions, List<StorefrontDomainDto> Domains, List<string>? ShipToCountries = null, int DiscountBasisPoints = 0, Guid? DuplicatedFromStorefrontId = null, string TaxJurisdiction = "", string SellerEstablishmentKey = "", bool HasAccessPassword = false);
+    public sealed record PreviewLinkDto(Guid StorefrontId, DateTimeOffset ExpiresAt, string Path);
     public sealed record SellerEstablishmentDto(Guid Id, string Key, string Label, string Jurisdiction);
     public sealed record SellerDto(Guid EntityId, string LegalName, List<SellerEstablishmentDto> Establishments);
     public sealed record StorefrontDomainDto(Guid Id, string Host, bool Canonical);

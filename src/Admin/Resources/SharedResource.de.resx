@@ -807,7 +807,7 @@
   <data name="Ops.Field.Discount" xml:space="preserve"><value>Rabatt %</value></data>
   <data name="Ops.Field.Discount.Tip" xml:space="preserve"><value>Storefront-weiter Rabatt als Prozentsatz (z. B. 10 = 10 %). Wird beim Checkout nur vom Zwischensumme der Artikel abgezogen — nie Versand, nie Steuer — und zusätzlich zu einem geltenden Angebots- oder Katalogpreis angewendet. 0 = kein Rabatt.</value></data>
   <data name="Ops.Field.Visibility" xml:space="preserve"><value>Sichtbarkeit</value></data>
-  <data name="Ops.Field.Visibility.Tip" xml:space="preserve"><value>Wer die Storefront sehen kann: Öffentlich (live) oder Privat (Entwurf).</value></data>
+  <data name="Ops.Field.Visibility.Tip" xml:space="preserve"><value>Wer den Shop sehen und dort kaufen kann. Öffentlich: alle. Passwort: wer das Zugangspasswort eingibt. Privat und Nur auf Einladung: niemand (404) – mit einem Vorschau-Link öffnen. Ein Shop im Status Vorschau ist nur über einen Vorschau-Link sichtbar.</value></data>
   <data name="Ops.CreateStorefront" xml:space="preserve"><value>Storefront erstellen</value></data>
   <data name="Ops.CreateStorefront.Tip" xml:space="preserve"><value>Erstellen Sie die Storefront aus den Feldern links.</value></data>
   <data name="Ops.TaxRegime.None" xml:space="preserve"><value>Keine</value></data>
@@ -1878,4 +1878,12 @@
   <data name="Ops.SellerEstablishment.None" xml:space="preserve"><value>— nicht gebunden —</value></data>
   <data name="Ops.SellerEstablishment.Unknown" xml:space="preserve"><value>keine Niederlassung des Verkäufers</value></data>
   <data name="Ops.SellerEstablishment.Hint" xml:space="preserve"><value>Noch keine Verkäufer-Niederlassungen: Legen Sie unter Entitäten den Verkäufer fest und fügen Sie seine Niederlassungen hinzu.</value></data>
+  <data name="Ops.Visibility.Hint" xml:space="preserve"><value>Sichtbarkeit – Öffentlich: alle können stöbern und kaufen. Passwort: Kunden geben zuerst das Zugangspasswort des Shops ein (Catalog speichert nur einen Argon2id-Hash; eine Änderung meldet alle vom Shop ab). Privat: für alle verborgen (404). Nur auf Einladung: verhält sich wie Privat – Einladungen gibt es noch nicht. Ein Shop im Status Vorschau ist für Kunden unabhängig von der Sichtbarkeit verborgen; mit Vorschau-Link öffnen. Nur ein aktiver, öffentlicher Shop darf von Suchmaschinen indexiert werden.</value></data>
+  <data name="Ops.Field.AccessPassword" xml:space="preserve"><value>Zugangspasswort</value></data>
+  <data name="Ops.Field.AccessPassword.Tip" xml:space="preserve"><value>Das Passwort, das Kunden auf der Passwortseite des Shops eingeben (mindestens 8 Zeichen). Nur als Argon2id-Hash gespeichert; ein neues Passwort meldet alle Kunden vom Shop ab.</value></data>
+  <data name="Ops.Field.AccessPassword.Keep" xml:space="preserve"><value>Leer lassen, um das aktuelle Passwort zu behalten</value></data>
+  <data name="Ops.PreviewLink" xml:space="preserve"><value>Vorschau-Link</value></data>
+  <data name="Ops.PreviewLink.Tip" xml:space="preserve"><value>Einen Link erstellen (24 Stunden gültig), der diesen Shop unabhängig von der Sichtbarkeit öffnet – um einen Vorschau- oder privaten Shop zu prüfen, bevor Kunden ihn sehen.</value></data>
+  <data name="Ops.PreviewLink.Ready" xml:space="preserve"><value>Vorschau-Link, gültig bis {0}:</value></data>
+  <data name="Ops.Status.PreviewLink" xml:space="preserve"><value>Vorschau-Link erstellt.</value></data>
 </root>

@@ -76,6 +76,22 @@
       "browse": "浏览已发布到本店铺的商品。"
     }
   },
+  "storefrontAccess": {
+    "title": "此商店受密码保护",
+    "intro": "{name} 仅对持有密码的顾客开放。请输入密码继续。",
+    "label": "商店密码",
+    "submit": "进入商店",
+    "submitting": "正在验证…",
+    "errors": {
+      "required": "请输入商店密码。",
+      "wrong": "密码不正确，请重试。",
+      "tooMany": "尝试次数过多。请等待一分钟后重试。",
+      "unavailable": "目前无法解锁此商店，请稍后重试。"
+    },
+    "tips": {
+      "password": "商店店主提供给你的密码。"
+    }
+  },
   "search": {
     "allProducts": "全部商品",
     "resultsFor": "“{query}”的搜索结果",

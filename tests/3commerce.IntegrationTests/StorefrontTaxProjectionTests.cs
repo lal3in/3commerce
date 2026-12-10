@@ -19,12 +19,12 @@ public class StorefrontTaxProjectionTests(Phase3Fixture fixture)
         var storefrontId = Guid.CreateVersion7();
         var tenantId = Guid.Parse("00000000-0000-0000-0000-000000000001");
 
-        await PublishAsync(new StorefrontConfigChanged(storefrontId, tenantId, "NZ Store", "NZD", 1_500, IsLive: true, TaxInclusive: true));
+        await PublishAsync(new StorefrontConfigChanged(storefrontId, tenantId, "NZ Store", "NZD", 1_500, IsLive: true, TaxInclusive: true, Visibility: 4));
         var created = await WaitForCopyAsync(storefrontId, c => c.TaxRateBasisPoints == 1_500 && c.IsLive && c.TaxInclusive);
         Assert.Equal("NZD", created.Currency);
 
         // Update: rate change + taken offline → same row updated, not duplicated.
-        await PublishAsync(new StorefrontConfigChanged(storefrontId, tenantId, "NZ Store", "NZD", 1_250, IsLive: false, TaxInclusive: false));
+        await PublishAsync(new StorefrontConfigChanged(storefrontId, tenantId, "NZ Store", "NZD", 1_250, IsLive: false, TaxInclusive: false, Visibility: 4));
         var updated = await WaitForCopyAsync(storefrontId, c => c.TaxRateBasisPoints == 1_250 && !c.IsLive && !c.TaxInclusive);
         Assert.Equal("NZD", updated.Currency);
     }
@@ -37,13 +37,13 @@ public class StorefrontTaxProjectionTests(Phase3Fixture fixture)
 
         // The storefront-wide discount (bps) must project onto the read copy so checkout can charge it.
         await PublishAsync(new StorefrontConfigChanged(
-            storefrontId, tenantId, "Discount Store", "NZD", 0, IsLive: true, DiscountBps: 1_500));
+            storefrontId, tenantId, "Discount Store", "NZD", 0, IsLive: true, DiscountBps: 1_500, Visibility: 4));
         var withDiscount = await WaitForCopyAsync(storefrontId, c => c.DiscountBasisPoints == 1_500);
         Assert.Equal(1_500, withDiscount.DiscountBasisPoints);
 
         // Lowering it to 0 (discount removed) also projects — the copy is not left stale with the old rate.
         await PublishAsync(new StorefrontConfigChanged(
-            storefrontId, tenantId, "Discount Store", "NZD", 0, IsLive: true, DiscountBps: 0));
+            storefrontId, tenantId, "Discount Store", "NZD", 0, IsLive: true, DiscountBps: 0, Visibility: 4));
         var cleared = await WaitForCopyAsync(storefrontId, c => c.DiscountBasisPoints == 0);
         Assert.Equal(0, cleared.DiscountBasisPoints);
     }
@@ -57,13 +57,13 @@ public class StorefrontTaxProjectionTests(Phase3Fixture fixture)
         // Regression guard: the allowlist must survive serialization end-to-end. A concrete string[]
         // (not IReadOnlyList) is what MassTransit's serializer materializes on the consumer.
         await PublishAsync(new StorefrontConfigChanged(
-            storefrontId, tenantId, "Ship Store", "NZD", 0, IsLive: true, ShipToCountries: ["AU", "NZ"]));
+            storefrontId, tenantId, "Ship Store", "NZD", 0, IsLive: true, ShipToCountries: ["AU", "NZ"], Visibility: 4));
         var withList = await WaitForCopyAsync(storefrontId, c => c.ShipToCountries.Count == 2);
         Assert.Equal(["AU", "NZ"], withList.ShipToCountries.OrderBy(c => c, StringComparer.Ordinal));
 
         // Clearing the list (worldwide) also projects — the copy is not left stale with the old codes.
         await PublishAsync(new StorefrontConfigChanged(
-            storefrontId, tenantId, "Ship Store", "NZD", 0, IsLive: true, ShipToCountries: []));
+            storefrontId, tenantId, "Ship Store", "NZD", 0, IsLive: true, ShipToCountries: [], Visibility: 4));
         var cleared = await WaitForCopyAsync(storefrontId, c => c.ShipToCountries.Count == 0);
         Assert.Empty(cleared.ShipToCountries);
     }

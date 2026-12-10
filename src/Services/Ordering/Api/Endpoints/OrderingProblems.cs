@@ -46,6 +46,7 @@ public static class OrderingProblems
         CheckoutBlock.PricesChanged or CheckoutBlock.CheckoutInProgress or CheckoutBlock.CheckoutClosed
             or CheckoutBlock.OutOfStock => StatusCodes.Status409Conflict,
         CheckoutBlock.PaymentNotAuthorized => StatusCodes.Status402PaymentRequired,
+        CheckoutBlock.StorefrontAccessRequired => StatusCodes.Status403Forbidden,
         CheckoutBlock.PaymentUnavailable or CheckoutBlock.ShippingUnavailable
             or CheckoutBlock.StockUnavailable => StatusCodes.Status503ServiceUnavailable,
         _ => StatusCodes.Status400BadRequest,
@@ -84,6 +85,7 @@ public static class OrderingProblems
         CheckoutBlock.ProductUnavailable => "A product in the cart is not for sale on this storefront.",
         CheckoutBlock.NotPricedInCurrency => "A product in the cart has no price in the cart's currency.",
         CheckoutBlock.ShippingQuoteCartChanged => "The cart changed since shipping was quoted.",
+        CheckoutBlock.StorefrontAccessRequired => "This storefront is password-protected.",
         _ => "The checkout was refused.",
     };
 
@@ -103,6 +105,7 @@ public static class OrderingProblems
         CartRefusal.ProductInactive => "The product is not for sale.",
         CartRefusal.ProductNotPublished => "The product is not sold on this storefront.",
         CartRefusal.ProductDeleted => "The product no longer exists.",
+        CartRefusal.StorefrontUnavailable => "This storefront is not available.",
         _ => "The cart change was refused.",
     };
 

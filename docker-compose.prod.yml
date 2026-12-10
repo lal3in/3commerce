@@ -40,9 +40,13 @@ services:
   catalog:
     environment:
       InternalAuth__PublicKey: ${INTERNAL_AUTH_PUBLIC_KEY:?run scripts/launch.sh --env prod}
+      # Storefront access tokens (ADR-0083): Catalog mints and verifies, Ordering verifies — one shared key. Outside
+      # Development the committed dev key is ignored, so prod gets its own.
+      StorefrontAccess__SigningKey: ${STOREFRONT_ACCESS_SIGNING_KEY:?run scripts/launch.sh --env prod}
   ordering:
     environment:
       InternalAuth__PublicKey: ${INTERNAL_AUTH_PUBLIC_KEY:?run scripts/launch.sh --env prod}
+      StorefrontAccess__SigningKey: ${STOREFRONT_ACCESS_SIGNING_KEY:?run scripts/launch.sh --env prod}
   payments:
     environment:
       InternalAuth__PublicKey: ${INTERNAL_AUTH_PUBLIC_KEY:?run scripts/launch.sh --env prod}

@@ -807,7 +807,7 @@
   <data name="Ops.Field.Discount" xml:space="preserve"><value>Remise %</value></data>
   <data name="Ops.Field.Discount.Tip" xml:space="preserve"><value>Remise applicable à toute la boutique en pourcentage (p. ex. 10 = 10 %). Déduite uniquement du sous-total des articles au paiement — jamais des frais de port ni des taxes — et appliquée en plus de toute offre ou de tout prix catalogue en vigueur. 0 = aucune remise.</value></data>
   <data name="Ops.Field.Visibility" xml:space="preserve"><value>Visibilité</value></data>
-  <data name="Ops.Field.Visibility.Tip" xml:space="preserve"><value>Qui peut voir la vitrine : Publique (en ligne) ou Privée (brouillon).</value></data>
+  <data name="Ops.Field.Visibility.Tip" xml:space="preserve"><value>Qui peut voir la vitrine et y acheter. Publique : tout le monde. Mot de passe : qui saisit le mot de passe d'accès. Privée et Sur invitation : personne (404) — ouvrez-la avec un lien d'aperçu. Une vitrine à l'état Aperçu n'est visible que par un lien d'aperçu.</value></data>
   <data name="Ops.CreateStorefront" xml:space="preserve"><value>Créer la vitrine</value></data>
   <data name="Ops.CreateStorefront.Tip" xml:space="preserve"><value>Créez la vitrine à partir des champs à gauche.</value></data>
   <data name="Ops.TaxRegime.None" xml:space="preserve"><value>Aucun</value></data>
@@ -1878,4 +1878,12 @@
   <data name="Ops.SellerEstablishment.None" xml:space="preserve"><value>— non rattaché —</value></data>
   <data name="Ops.SellerEstablishment.Unknown" xml:space="preserve"><value>pas un établissement du vendeur</value></data>
   <data name="Ops.SellerEstablishment.Hint" xml:space="preserve"><value>Aucun établissement : définissez le vendeur officiel et ajoutez ses établissements sous Entités.</value></data>
+  <data name="Ops.Visibility.Hint" xml:space="preserve"><value>Visibilité — Publique : tout le monde peut parcourir et acheter. Mot de passe : les clients saisissent d'abord le mot de passe d'accès de la vitrine (Catalog ne garde qu'un hachage Argon2id ; le changer déconnecte tout le monde de la vitrine). Privée : cachée à tous (404). Sur invitation : se comporte comme Privée — il n'y a pas encore d'invitations. Une vitrine en Aperçu est cachée aux clients quelle que soit sa visibilité ; utilisez Lien d'aperçu pour l'ouvrir. Seule une vitrine Active et Publique peut être indexée par les moteurs de recherche.</value></data>
+  <data name="Ops.Field.AccessPassword" xml:space="preserve"><value>Mot de passe d'accès</value></data>
+  <data name="Ops.Field.AccessPassword.Tip" xml:space="preserve"><value>Le mot de passe que les clients saisissent sur la page de mot de passe de la vitrine (8 caractères minimum). Conservé uniquement sous forme de hachage Argon2id ; un nouveau mot de passe déconnecte tous les clients de la vitrine.</value></data>
+  <data name="Ops.Field.AccessPassword.Keep" xml:space="preserve"><value>Laisser vide pour conserver le mot de passe actuel</value></data>
+  <data name="Ops.PreviewLink" xml:space="preserve"><value>Lien d'aperçu</value></data>
+  <data name="Ops.PreviewLink.Tip" xml:space="preserve"><value>Créer un lien (valable 24 heures) qui ouvre cette vitrine quelle que soit sa visibilité — pour vérifier une vitrine en Aperçu ou Privée avant que les clients la voient.</value></data>
+  <data name="Ops.PreviewLink.Ready" xml:space="preserve"><value>Lien d'aperçu, valable jusqu'au {0} :</value></data>
+  <data name="Ops.Status.PreviewLink" xml:space="preserve"><value>Lien d'aperçu créé.</value></data>
 </root>

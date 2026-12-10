@@ -261,7 +261,8 @@ public sealed class Phase3Fixture : IAsyncLifetime
     /// </summary>
     public async Task<Guid> SeedStorefrontAsync(
         string currency = "EUR", int taxRateBasisPoints = 0, bool taxInclusive = false, bool isLive = true, Guid? tenantId = null,
-        int discountBasisPoints = 0)
+        int discountBasisPoints = 0, StorefrontVisibility visibility = StorefrontVisibility.Public, bool isPreview = false,
+        string accessVersion = "")
     {
         var storefrontId = Guid.CreateVersion7();
         using var scope = Ordering.Services.CreateScope();
@@ -275,6 +276,9 @@ public sealed class Phase3Fixture : IAsyncLifetime
             TaxInclusive = taxInclusive,
             IsLive = isLive,
             DiscountBasisPoints = discountBasisPoints,
+            Visibility = visibility, // ADR-0083
+            IsPreview = isPreview,
+            AccessVersion = accessVersion,
         });
         await db.SaveChangesAsync();
         return storefrontId;

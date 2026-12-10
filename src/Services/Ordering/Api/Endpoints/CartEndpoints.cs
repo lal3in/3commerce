@@ -319,6 +319,13 @@ public static class CartEndpoints
         }
 
         var storefrontId = StorefrontContext.ChosenStorefrontId(http, request.StorefrontId, config);
+        // ADR-0083: a store this request may not see (Private / InviteOnly, Preview or Password without its token) is
+        // refused before anything else — 404 like an unknown store.
+        if (storefrontId is { } named && await StorefrontContext.IsHiddenAsync(http, named, StorefrontContext.TenantOf(http), db, ct))
+        {
+            return OrderingProblems.CartRefused(CartRefusal.StorefrontUnavailable, "This storefront is not available.");
+        }
+
         var status = await db.ProductStatusCopies.AsNoTracking().SingleOrDefaultAsync(s => s.ProductId == product.ProductId, ct);
         var publications = storefrontId is { } store
             ? await db.ProductPublicationCopies.AsNoTracking()

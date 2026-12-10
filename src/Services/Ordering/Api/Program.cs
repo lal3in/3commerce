@@ -67,6 +67,11 @@ builder.Services.AddServiceHealth<OrderingDbContext>();
 builder.Services.AddInternalClaimsAuth(builder.Configuration, builder.Environment);
 builder.Services.AddAuditRecorder("ordering");
 builder.Services.AddSingleton(TimeProvider.System);
+// Storefront visibility (ADR-0083): the access-token key shared with Catalog — checkout admits a password / preview-only
+// store only with its token.
+var storefrontAccessKey = new ThreeCommerce.Ordering.Api.Endpoints.StorefrontAccessKey(
+    ThreeCommerce.BuildingBlocks.Infrastructure.StorefrontAccess.StorefrontAccessToken.ResolveKey(builder.Configuration, builder.Environment));
+builder.Services.AddSingleton(storefrontAccessKey);
 builder.Services.AddScoped<CartService>();
 // Coupon redemption lifecycle (ADR-0052): reserve at checkout, confirm/release on the saga's terminal
 // transitions. Scoped so it shares the request/consumer DbContext (and therefore its transaction).
@@ -95,6 +100,12 @@ ThreeCommerce.Ordering.Api.Endpoints.CartEndpoints.StoreCurrency = builder.Confi
 builder.Services.AddCookieSecurity(builder.Configuration, builder.Environment);
 
 var app = builder.Build();
+
+if (storefrontAccessKey.Key is null)
+{
+    app.Logger.LogWarning(
+        "Storefront access tokens are off: set StorefrontAccess:SigningKey (shared with Catalog) — password stores and preview links can't check out (ADR-0083)");
+}
 
 app.UseApiProblemDetails();
 app.UseCookieSecurity();

@@ -807,7 +807,7 @@
   <data name="Ops.Field.Discount" xml:space="preserve"><value>折扣 %</value></data>
   <data name="Ops.Field.Discount.Tip" xml:space="preserve"><value>适用于整个店面的折扣百分比（例如 10 = 10%）。结账时仅从商品小计中扣除——不含运费、不含税——并在任何生效的优惠或目录价之上应用。0 = 无折扣。</value></data>
   <data name="Ops.Field.Visibility" xml:space="preserve"><value>可见性</value></data>
-  <data name="Ops.Field.Visibility.Tip" xml:space="preserve"><value>谁能看到店面：公开（已上线）或私密（草稿）。</value></data>
+  <data name="Ops.Field.Visibility.Tip" xml:space="preserve"><value>谁可以查看此店面并购买。公开：所有人。密码：输入访问密码的顾客。私密和仅限邀请：任何人都不可见（404）——可用预览链接打开。处于预览状态的店面只能通过预览链接查看。</value></data>
   <data name="Ops.CreateStorefront" xml:space="preserve"><value>创建店面</value></data>
   <data name="Ops.CreateStorefront.Tip" xml:space="preserve"><value>根据左侧字段创建店面。</value></data>
   <data name="Ops.TaxRegime.None" xml:space="preserve"><value>无</value></data>
@@ -1878,4 +1878,12 @@
   <data name="Ops.SellerEstablishment.None" xml:space="preserve"><value>— 未绑定 —</value></data>
   <data name="Ops.SellerEstablishment.Unknown" xml:space="preserve"><value>不是卖方的经营场所</value></data>
   <data name="Ops.SellerEstablishment.Hint" xml:space="preserve"><value>暂无卖方经营场所：请在“实体”中设定登记卖方并添加其经营场所。</value></data>
+  <data name="Ops.Visibility.Hint" xml:space="preserve"><value>可见性——公开：任何人都可以浏览和购买。密码：顾客需先输入店面的访问密码（Catalog 只保存 Argon2id 哈希；修改密码会让所有人退出该店面）。私密：对所有人隐藏（404）。仅限邀请：与私密相同——目前还没有邀请功能。处于预览状态的店面无论可见性如何都对顾客隐藏；请使用预览链接打开。只有已上线且公开的店面可被搜索引擎收录。</value></data>
+  <data name="Ops.Field.AccessPassword" xml:space="preserve"><value>访问密码</value></data>
+  <data name="Ops.Field.AccessPassword.Tip" xml:space="preserve"><value>顾客在店面密码页输入的密码（至少 8 个字符）。仅以 Argon2id 哈希保存；设置新密码会让所有顾客退出该店面。</value></data>
+  <data name="Ops.Field.AccessPassword.Keep" xml:space="preserve"><value>留空则保留当前密码</value></data>
+  <data name="Ops.PreviewLink" xml:space="preserve"><value>预览链接</value></data>
+  <data name="Ops.PreviewLink.Tip" xml:space="preserve"><value>创建一个链接（24 小时有效），无论可见性如何都能打开此店面——用于在顾客看到之前检查预览或私密店面。</value></data>
+  <data name="Ops.PreviewLink.Ready" xml:space="preserve"><value>预览链接，有效期至 {0}：</value></data>
+  <data name="Ops.Status.PreviewLink" xml:space="preserve"><value>已创建预览链接。</value></data>
 </root>

@@ -14,6 +14,7 @@ PRIV="$(openssl ecparam -name prime256v1 -genkey -noout 2>/dev/null | openssl pk
 PUB="$(printf '%s' "$PRIV" | openssl ec -pubout 2>/dev/null)"
 ADMIN="$(openssl rand -base64 24 | tr '+/' '-_' | tr -d '=')"
 CLIENT_IP="$(openssl rand -base64 32 | tr '+/' '-_' | tr -d '=')"   # ADR-0081: storefront/portals ↔ gateway client-IP HMAC
+SF_ACCESS="$(openssl rand -base64 32 | tr '+/' '-_' | tr -d '=')"   # ADR-0083: Catalog ↔ Ordering storefront access tokens
 b64() { printf '%s' "$1" | base64 | tr -d '\n'; }
 
 cat <<EOF
@@ -27,6 +28,7 @@ data:
   InternalAuth__PublicKey: $(b64 "$PUB")
   Identity__SeedAdmin__Password: $(b64 "$ADMIN")
   ClientIp__SigningKey: $(b64 "$CLIENT_IP")
+  StorefrontAccess__SigningKey: $(b64 "$SF_ACCESS")
 EOF
 
 echo "# admin password (store it): ${ADMIN}" >&2

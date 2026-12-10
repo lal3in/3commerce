@@ -152,6 +152,9 @@ public class OrderingDbContext(DbContextOptions<OrderingDbContext> options) : Db
             // ADR-0063 P2 projection; '' = not configured (also what pre-P2 rows get).
             tax.Property(t => t.TaxJurisdiction).HasMaxLength(6).HasDefaultValue(string.Empty);
             tax.Property(t => t.SellerEstablishmentKey).HasMaxLength(40).HasDefaultValue(string.Empty);
+            // ADR-0083: visibility as its number; rows from before the column are Private (fail closed — migration default)
+            // until Catalog re-publishes the store's config (republish-facts).
+            tax.Property(t => t.AccessVersion).HasMaxLength(64);
             tax.HasIndex(t => new { t.Currency, t.IsLive });
         });
 

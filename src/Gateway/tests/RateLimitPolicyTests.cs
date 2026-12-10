@@ -23,6 +23,10 @@ public class RateLimitPolicyTests
     [InlineData("/API/Identity/LOGIN", AuthRoute.Login)]
     [InlineData("//api//identity//login", AuthRoute.Login)]
     [InlineData("/api/identity/mfa//step-up", AuthRoute.MfaStepUp)]
+    // ADR-0083: the storefront password gate is guessable like a login, so it shares the tight window.
+    [InlineData("/api/catalog/storefronts/0193a8f0-0000-7000-8000-000000000001/access", AuthRoute.StorefrontUnlock)]
+    [InlineData("//API/Catalog/Storefronts/x//ACCESS", AuthRoute.StorefrontUnlock)]
+    [InlineData("/api/catalog/storefronts/public", AuthRoute.None)]
     // Everything else is the permissive window.
     [InlineData("/api/identity/me", AuthRoute.None)]
     [InlineData("/api/identity/mfa/status", AuthRoute.None)]

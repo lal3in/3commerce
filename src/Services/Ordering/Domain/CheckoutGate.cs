@@ -136,6 +136,13 @@ public enum CheckoutBlock
     /// cart: get shipping rates again. A quote recorded without any cart contents is refused the same way.
     /// </summary>
     ShippingQuoteCartChanged = 30,
+
+    /// <summary>
+    /// The storefront is password-protected and the request carries no valid access token for it (ADR-0083) — 403. The
+    /// shopper enters the store's password on the storefront first. (A Private, InviteOnly or Preview store without a
+    /// token answers <see cref="UnknownStorefront"/> instead, exactly like a store that does not exist.)
+    /// </summary>
+    StorefrontAccessRequired = 31,
 }
 
 /// <summary>
@@ -170,6 +177,12 @@ public enum CartRefusal
 
     /// <summary>The product was deleted from Catalog (404, ADR-0079).</summary>
     ProductDeleted = 8,
+
+    /// <summary>
+    /// The storefront the cart is filled on may not be shopped by this request (ADR-0083): Private / InviteOnly, Preview
+    /// without the operator's preview token, or Password without the shopper's access token (404 — like an unknown store).
+    /// </summary>
+    StorefrontUnavailable = 9,
 }
 
 /// <summary>
@@ -197,19 +210,54 @@ public static class CheckoutGate
     /// Why the chosen storefront cannot take this tenant's order, or <see cref="CheckoutBlock.None"/> (ADR-0072). THE
     /// one storefront-admission rule checkout and the cart preview share: the store must have a projected copy
     /// (<paramref name="storefront"/>), belong to <paramref name="tenantId"/> (the gateway's tenant — the copy lookup
-    /// is by id, so a foreign store's copy is found and must be refused here), sell in a currency, and be live. There
-    /// is no "no copy" fallback any more: an unknown store used to skip the currency, ship-to and live gates and charge
-    /// 0 % tax. Storefront VISIBILITY (Private / Password / InviteOnly / Preview token, audit B4) is meant to be
-    /// added here, once Ordering's copy carries it.
+    /// is by id, so a foreign store's copy is found and must be refused here), sell in a currency, be visible to this
+    /// request (<see cref="AccessRefusal"/>, ADR-0083) and be live. There is no "no copy" fallback any more: an unknown
+    /// store used to skip the currency, ship-to and live gates and charge 0 % tax.
+    /// <paramref name="previewProof"/> / <paramref name="passwordProof"/>: the request carries a valid preview / password
+    /// access token for this store (the API verifies the tokens; a password token counts only for the store's current
+    /// <see cref="StorefrontTaxCopy.AccessVersion"/>).
     /// </summary>
-    public static CheckoutBlock StorefrontRefusal(StorefrontTaxCopy? storefront, Guid tenantId)
+    public static CheckoutBlock StorefrontRefusal(StorefrontTaxCopy? storefront, Guid tenantId, bool previewProof, bool passwordProof)
     {
         if (storefront is null || storefront.TenantId != tenantId || string.IsNullOrWhiteSpace(storefront.Currency))
         {
             return CheckoutBlock.UnknownStorefront;
         }
 
+        var access = AccessRefusal(storefront, previewProof, passwordProof);
+        if (access != CheckoutBlock.None)
+        {
+            return access;
+        }
+
         return storefront.IsLive ? CheckoutBlock.None : CheckoutBlock.StorefrontNotOpen;
+    }
+
+    /// <summary>
+    /// Storefront visibility (ADR-0083, plan D5) — the same rule Catalog applies to what it shows: an operator's preview
+    /// token opens any store; a Preview store is otherwise closed; a Public store is open; a Password store needs the
+    /// shopper's access token (<see cref="CheckoutBlock.StorefrontAccessRequired"/>); a Private or InviteOnly store (there
+    /// is no invite model) is closed. A closed store answers <see cref="CheckoutBlock.UnknownStorefront"/> — the very
+    /// answer an unknown store gets, so an id never reveals that a hidden store exists.
+    /// </summary>
+    public static CheckoutBlock AccessRefusal(StorefrontTaxCopy storefront, bool previewProof, bool passwordProof)
+    {
+        if (previewProof)
+        {
+            return CheckoutBlock.None;
+        }
+
+        if (storefront.IsPreview)
+        {
+            return CheckoutBlock.UnknownStorefront;
+        }
+
+        return storefront.Visibility switch
+        {
+            StorefrontVisibility.Public => CheckoutBlock.None,
+            StorefrontVisibility.Password => passwordProof ? CheckoutBlock.None : CheckoutBlock.StorefrontAccessRequired,
+            _ => CheckoutBlock.UnknownStorefront,
+        };
     }
 
     /// <summary>The shopper-facing sentence for a <see cref="StorefrontRefusal"/> (or a missing store context).</summary>
@@ -217,6 +265,7 @@ public static class CheckoutGate
     {
         CheckoutBlock.StorefrontRequired => "A storefront is required to check out — no store context was resolved.",
         CheckoutBlock.StorefrontNotOpen => "This storefront is not currently open for orders.",
+        CheckoutBlock.StorefrontAccessRequired => "This storefront is password-protected — enter its password to shop here.",
         _ => "This storefront is not available for checkout.",
     };
 

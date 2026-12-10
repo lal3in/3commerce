@@ -50,10 +50,22 @@ builder.Services.AddScoped<ISearchProvider, PostgresSearchProvider>();
 builder.Services.AddScoped<ProductTypeShippingPolicyService>();
 builder.Services.AddScoped<ProductFactsRepublisher>();
 builder.Services.AddSingleton(TimeProvider.System);
+// Storefront visibility (ADR-0083): access passwords (Argon2id) + the access-token key shared with Ordering.
+builder.Services.AddSingleton<ThreeCommerce.Catalog.Infrastructure.Security.StorefrontPasswordHasher>();
+var storefrontAccess = StorefrontAccessSettings.From(builder.Configuration, builder.Environment);
+builder.Services.AddSingleton(storefrontAccess);
 builder.Services.AddSingleton<IObjectStore>(_ => new LocalFileObjectStore(
     builder.Configuration["Storage:RootPath"] ?? Path.Combine(builder.Environment.ContentRootPath, "object-store")));
 
 var app = builder.Build();
+
+if (storefrontAccess.Key is null)
+{
+    // Not fatal, and safe: no access token is minted or accepted, so password-protected and preview-only stores stay
+    // closed. Logged so a deployment without the key is visible.
+    app.Logger.LogWarning(
+        "Storefront access tokens are off: set StorefrontAccess:SigningKey (shared with Ordering) — password stores and preview links won't open (ADR-0083)");
+}
 
 app.UseApiProblemDetails();
 if (app.Environment.IsDevelopment())

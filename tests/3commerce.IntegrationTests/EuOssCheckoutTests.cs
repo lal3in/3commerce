@@ -349,7 +349,7 @@ public class EuOssCheckoutTests(Phase3Fixture fixture)
         var storefrontId = Guid.CreateVersion7();
         await fixture.PublishAsync(new StorefrontConfigChanged(
             storefrontId, tenantId, $"EU store {jurisdiction}", "EUR", taxBps, IsLive: true, TaxInclusive: inclusive,
-            DiscountBps: 0, TaxJurisdiction: jurisdiction));
+            DiscountBps: 0, TaxJurisdiction: jurisdiction, Visibility: 4));
         await Eventually.UntilAsync(
             async () =>
             {
