@@ -483,7 +483,7 @@
         "tags": [
           "RMA"
         ],
-        "summary": "Admin-opened RMA for a whole order: auto-approved instant refund (default), or a Requested RMA the operator walks through the lifecycle when AutoApprove=false. The instant refund requires the payment.refund permission (403 without it).",
+        "summary": "Admin-opened RMA for a whole order: auto-approved instant refund (default), or a Requested RMA the operator walks through the lifecycle when AutoApprove=false. The instant refund requires the payment.refund permission (403 without it). Needs a fresh MFA step-up (403 step_up_required, ADR-0085).",
         "requestBody": {
           "content": {
             "application/json": {
@@ -519,7 +519,7 @@
             }
           },
           "403": {
-            "description": "Forbidden — the caller lacks payment.refund (errorCode permission_denied)",
+            "description": "Forbidden — `errorCode: step_up_required` (no second-factor verification in the last 10 minutes; the Admin asks for a code and retries) or `mfa_enrollment_required` (ADR-0085)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -591,7 +591,7 @@
             "description": "Not Found"
           },
           "403": {
-            "description": "Forbidden — the caller lacks payment.refund (errorCode permission_denied)",
+            "description": "Forbidden — `errorCode: step_up_required` (no second-factor verification in the last 10 minutes; the Admin asks for a code and retries) or `mfa_enrollment_required` (ADR-0085)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -611,7 +611,7 @@
             }
           }
         },
-        "summary": "Approve a Requested RMA (optionally requiring the goods back first) — it ends in a refund, so it requires the payment.refund permission (403 without it)."
+        "summary": "Approve a Requested RMA (optionally requiring the goods back first) — it ends in a refund, so it requires the payment.refund permission (403 without it). Needs a fresh MFA step-up (403 step_up_required, ADR-0085)."
       }
     },
     "/admin/rmas/{id}/deny": {
