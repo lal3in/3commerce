@@ -8,6 +8,8 @@
 #   --fresh  Wipe the local DB volume first (dev-down --clean), so you always get a truly clean start:
 #            empty Postgres -> latest migrations -> fresh seed, on latest-built code. Use it whenever
 #            state has drifted (e.g. a demo run mutated data) or you just want a guaranteed-clean env.
+# Exit: 0 = "Up."; 3 = up but something NOT READY; otherwise the seed's failure — 5 = the catalog import (--seed)
+#       never landed, 1/4 = the demo seed (dev-dummy-data.sh) failed a required step / had unexpected failures.
 # Maintain: services + migrations derive from lib/services.sh, the infra set from lib/infra.sh (auto) — nothing to edit here.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -136,15 +138,21 @@ case "$DATA_PROFILE" in
   catalog)
     j=$(mktemp)
     curl -s -c "$j" -X POST http://localhost:8080/api/identity/login -H 'content-type: application/json' -d '{"email":"admin@3commerce.local","password":"dev-admin-password-1"}' -o /dev/null
-    # The import runs inside the request, and the gateway gives a request 30 s (ActivityTimeout). Right after a
-    # cold start (JIT, EF model build, every service warming up) it takes 12–18 s, occasionally over 30 s: the
-    # gateway then answers 504 and the aborted request CANCELS the import (catalog logs 499, the run never
-    # completes). It is an idempotent upsert, so retry it — warm, it takes ~7 s.
+    # The import runs inside the request. The gateway gives this one route 5 minutes (its own `catalog-import`
+    # cluster; every other request gets 30 s) and a re-import that changes nothing writes and publishes nothing, so
+    # it lands in seconds even on a 10k-product DB. A cold service can still refuse it: retry with a back-off, and
+    # if it never lands say so and FAIL (exit non-zero below) — it used to continue silently to "Up." with an empty
+    # or stale catalog (audit C6).
     for attempt in 1 2 3; do
-      code="$(curl -s -b "$j" -X POST http://localhost:8080/api/catalog/admin/import-runs -o /dev/null -w '%{http_code}')"
+      code="$(curl -s -m 330 -b "$j" -X POST http://localhost:8080/api/catalog/admin/import-runs -o /dev/null -w '%{http_code}')"
       echo "seed import: $code (attempt $attempt)"
       [[ "$code" == 2* ]] && break
+      (( attempt < 3 )) && sleep $((attempt * 10))
     done
+    if [[ "$code" != 2* ]]; then
+      echo "!! catalog import FAILED after 3 attempts (last HTTP $code) — see .run/catalog.log" >&2
+      SEED_RC=5
+    fi
     # ADR-0079: Ordering sells only products whose status + publications it has heard of. Re-publish those facts for
     # data that predates them (idempotent; a no-op change for a fresh DB) so an upgraded dev DB keeps selling.
     echo "republish product facts: $(curl -s -b "$j" -X POST http://localhost:8080/api/catalog/admin/products/republish-facts -o /dev/null -w '%{http_code}')"
@@ -204,7 +212,7 @@ if (( ${#NOT_READY[@]} )); then
   exit 3
 fi
 if (( SEED_RC != 0 )); then
-  echo "Up, but the demo seed FAILED (exit $SEED_RC): see the !! lines above and .run/dev-dummy-data/summary.jsonl. Stop with: scripts/dev-down.sh"
+  echo "Up, but the seed FAILED (exit $SEED_RC): see the !! lines above (and .run/dev-dummy-data/summary.jsonl for the demo seed). Stop with: scripts/dev-down.sh"
   exit "$SEED_RC"
 fi
 echo "Up. Stop with: scripts/dev-down.sh"

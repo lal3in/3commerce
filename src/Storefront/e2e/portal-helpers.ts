@@ -1,4 +1,5 @@
 import { request as pwRequest } from "@playwright/test";
+import { cartLine, ensureSellableStock } from "../e2e-support/stock";
 
 /** Shared plumbing for the dev-infra/observability portal specs (CI-safe skip guards +
  *  real-traffic generator). Kept out of the spec files so importing it never re-registers tests. */
@@ -73,6 +74,8 @@ export async function driveCheckout(): Promise<CheckoutDrive> {
       data: { productId: products[0].id, quantity: 1, currency: store.currency },
     });
     if (!add.ok()) throw new Error(`add to cart → ${add.status()}: ${await add.text()}`);
+    // Checkout holds the warehouse stock it buys (ADR-0078): never depend on what earlier runs left (audit C6).
+    await ensureSellableStock([cartLine(await add.json(), products[0].id)]);
 
     // Ship to a destination the store serves (empty allowlist = worldwide).
     const country = store.shipToCountries[0] ?? "AU";

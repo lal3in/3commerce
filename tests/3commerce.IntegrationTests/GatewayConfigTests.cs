@@ -4,6 +4,14 @@ namespace ThreeCommerce.IntegrationTests;
 
 public sealed class GatewayConfigTests
 {
+    // Every cluster gets the 30 s activity timeout, except the named long-running admin operations (ADR-0087): the
+    // sample catalog import runs inside its request and can take longer on a 10k-product DB, so its single route has a
+    // cluster of its own with a longer limit instead of raising every catalog request's.
+    private static readonly Dictionary<string, string> LongRunningClusters = new() { ["catalog-import"] = "00:05:00" };
+
+    private static string ExpectedActivityTimeout(string cluster) =>
+        LongRunningClusters.TryGetValue(cluster, out var timeout) ? timeout : "00:00:30";
+
     [Fact]
     public void Gateway_clusters_have_production_health_load_balancing_and_timeout_policy()
     {
@@ -21,8 +29,29 @@ public sealed class GatewayConfigTests
             Assert.Equal("00:00:10", activeHealth.GetProperty("Interval").GetString());
             Assert.Equal("00:00:03", activeHealth.GetProperty("Timeout").GetString());
 
-            Assert.Equal("00:00:30", cluster.Value.GetProperty("HttpRequest").GetProperty("ActivityTimeout").GetString());
+            Assert.Equal(ExpectedActivityTimeout(cluster.Name), cluster.Value.GetProperty("HttpRequest").GetProperty("ActivityTimeout").GetString());
         }
+    }
+
+    // The long timeout reaches exactly one operation: POST /api/catalog/admin/import-runs, on the catalog service.
+    [Fact]
+    public void Only_the_catalog_import_route_uses_the_long_running_cluster()
+    {
+        using var json = LoadGatewayJson("appsettings.json");
+        var proxy = json.RootElement.GetProperty("ReverseProxy");
+        var routes = proxy.GetProperty("Routes").EnumerateObject()
+            .Where(r => LongRunningClusters.ContainsKey(r.Value.GetProperty("ClusterId").GetString()!))
+            .ToList();
+
+        var route = Assert.Single(routes);
+        Assert.Equal("catalog-import", route.Value.GetProperty("ClusterId").GetString());
+        Assert.Equal("/api/catalog/admin/import-runs", route.Value.GetProperty("Match").GetProperty("Path").GetString());
+        Assert.Equal(new[] { "POST" }, route.Value.GetProperty("Match").GetProperty("Methods").EnumerateArray().Select(m => m.GetString() ?? "").ToArray());
+
+        var clusters = proxy.GetProperty("Clusters");
+        Assert.Equal(
+            clusters.GetProperty("catalog").GetProperty("Destinations").GetRawText(),
+            clusters.GetProperty("catalog-import").GetProperty("Destinations").GetRawText());
     }
 
     [Fact]
@@ -39,7 +68,7 @@ public sealed class GatewayConfigTests
         {
             Assert.Equal("PowerOfTwoChoices", cluster.Value.GetProperty("LoadBalancingPolicy").GetString());
             Assert.Equal("/health/ready", cluster.Value.GetProperty("HealthCheck").GetProperty("Active").GetProperty("Path").GetString());
-            Assert.Equal("00:00:30", cluster.Value.GetProperty("HttpRequest").GetProperty("ActivityTimeout").GetString());
+            Assert.Equal(ExpectedActivityTimeout(cluster.Name), cluster.Value.GetProperty("HttpRequest").GetProperty("ActivityTimeout").GetString());
         }
     }
 

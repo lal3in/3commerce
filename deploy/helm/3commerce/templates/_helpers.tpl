@@ -9,9 +9,11 @@ helm.sh/chart: {{ .Chart.Name }}-{{ .Chart.Version }}
 {{- .root.Values.image.repoPrefix }}/{{ .name }}:{{ .root.Values.image.tag }}
 {{- end -}}
 
-{{- /* DB connection string for a service (dev creds from init SQL) */ -}}
+{{- /* DB connection string for a service (dev creds from init SQL) — the migrate initContainer's. The app pods read
+       theirs from appsettings.Container.json (USE_CONTAINER_CONFIG). Both carry the per-service pool budget
+       (Maximum Pool Size=16, ADR-0087): 14 DBs x 16 = 224 of max_connections=300 (infra.yaml). */ -}}
 {{- define "3commerce.conn" -}}
-Host=postgres;Port=5432;Database={{ . }}_db;Username={{ . }}_svc;Password={{ . }}_dev
+Host=postgres;Port=5432;Database={{ . }}_db;Username={{ . }}_svc;Password={{ . }}_dev;Maximum Pool Size=16
 {{- end -}}
 
 {{- /* Release identity (ADR-0064): the deployment environment on every OTel resource. Takes the root context. */ -}}

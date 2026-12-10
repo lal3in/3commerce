@@ -82,7 +82,7 @@ public sealed class SampleDataImporter(
             .Where(p => p.TenantId == _tenantId)
             .ToDictionaryAsync(p => p.Slug, ct);
 
-        int read = 0, accepted = 0, rejected = 0, pendingInBatch = 0;
+        int read = 0, accepted = 0, rejected = 0, unchanged = 0, pendingInBatch = 0;
         var rejections = new List<string>();
 
         for (var i = 0; i < _targetRows; i++)
@@ -145,36 +145,19 @@ public sealed class SampleDataImporter(
 
             if (existingBySlug.TryGetValue(slug, out var existing))
             {
-                existing.Title = title;
-                existing.Brand = brand;
-                existing.Description = description;
-                existing.ProductType = productType;
-                existing.CategoryId = category.Id;
-                existing.Attributes = attributes;
-                existing.ImageUrls = images;
-                existing.UpdatedAt = DateTimeOffset.UtcNow;
-                for (var v = 0; v < existing.Variants.Count; v++)
+                // Incremental (audit C6): a row that matches what is stored is left alone — no write, no ProductUpserted.
+                // Re-importing the unchanged 10k-row sample used to rewrite and re-announce every product (10k outbox
+                // messages fanned out to every read model), which pushed the request past the gateway's timeout on a
+                // long-lived dev DB; the aborted request then cancelled the import half-way.
+                if (!ApplyRow(existing, title, brand, description, productType, category.Id, attributes, images, basePrice))
                 {
-                    var vv = existing.Variants[v];
-                    vv.PriceMinor = basePrice + v * 500;
-                    // Reconcile in place (update matching currency rows, add missing) — Clear()+re-add
-                    // churned ~30k delete/insert pairs per re-import and blew up with
-                    // DbUpdateConcurrencyException, making the importer non-idempotent (rev_11).
-                    foreach (var pr in DemoPrices(vv.Id, vv.PriceMinor))
-                    {
-                        var row = vv.Prices.FirstOrDefault(p => p.Currency == pr.Currency);
-                        if (row is null)
-                        {
-                            vv.Prices.Add(pr);
-                        }
-                        else
-                        {
-                            row.PriceMinor = pr.PriceMinor;
-                        }
-                    }
+                    unchanged++;
                 }
-
-                await PublishUpsertedAsync(existing, ct);
+                else
+                {
+                    existing.UpdatedAt = DateTimeOffset.UtcNow;
+                    await PublishUpsertedAsync(existing, ct);
+                }
             }
             else
             {
@@ -234,8 +217,8 @@ public sealed class SampleDataImporter(
         run.CompletedAt = DateTimeOffset.UtcNow;
         await db.SaveChangesAsync(ct);
 
-        logger.LogInformation("Import {Run}: read={Read} accepted={Accepted} rejected={Rejected}",
-            run.Id, read, accepted, rejected);
+        logger.LogInformation("Import {Run}: read={Read} accepted={Accepted} (unchanged={Unchanged}) rejected={Rejected}",
+            run.Id, read, accepted, unchanged, rejected);
 
         return new ImportRunResult(run.Id, read, accepted, rejected, rejections);
     }
@@ -272,24 +255,90 @@ public sealed class SampleDataImporter(
             PriceMinor = (long)Math.Round(baseMinor * c.Factor),
         });
 
-    private async Task<List<Category>> EnsureCategoriesAsync(CancellationToken ct)
+    /// <summary>
+    /// Bring a stored product in line with its import row. Returns whether anything changed (only then is it written and
+    /// re-announced). The row owns title, brand, description, type, category, attributes, images and the per-variant
+    /// prices; everything else (status, publications, stock, operator-added data) is never touched by a re-import.
+    /// </summary>
+    public static bool ApplyRow(
+        Product existing, string title, string brand, string description, ProductType productType, Guid categoryId,
+        Dictionary<string, string> attributes, List<string> images, long basePrice)
     {
-        var existing = await db.Categories.Where(c => c.TenantId == _tenantId).ToListAsync(ct);
-        if (existing.Count > 0)
+        var changed = false;
+        if (existing.Title != title) { existing.Title = title; changed = true; }
+        if (existing.Brand != brand) { existing.Brand = brand; changed = true; }
+        if (existing.Description != description) { existing.Description = description; changed = true; }
+        if (existing.ProductType != productType) { existing.ProductType = productType; changed = true; }
+        if (existing.CategoryId != categoryId) { existing.CategoryId = categoryId; changed = true; }
+        if (existing.Attributes.Count != attributes.Count
+            || attributes.Any(a => !existing.Attributes.TryGetValue(a.Key, out var v) || v != a.Value))
         {
-            return existing;
+            existing.Attributes = attributes;
+            changed = true;
         }
 
-        var categories = CategoryNames.Select(name => new Category
+        if (!existing.ImageUrls.SequenceEqual(images))
         {
-            Id = Guid.CreateVersion7(),
-            TenantId = _tenantId,
-            Name = name,
-            Slug = Slugify(name),
-        }).ToList();
-        db.Categories.AddRange(categories);
-        await db.SaveChangesAsync(ct);
-        return categories;
+            existing.ImageUrls = images;
+            changed = true;
+        }
+
+        for (var v = 0; v < existing.Variants.Count; v++)
+        {
+            var vv = existing.Variants[v];
+            var price = basePrice + v * 500;
+            if (vv.PriceMinor != price)
+            {
+                vv.PriceMinor = price;
+                changed = true;
+            }
+
+            // Reconcile in place (update matching currency rows, add missing) — Clear()+re-add churned ~30k
+            // delete/insert pairs per re-import and blew up with DbUpdateConcurrencyException, making the importer
+            // non-idempotent (rev_11).
+            foreach (var pr in DemoPrices(vv.Id, price))
+            {
+                var row = vv.Prices.FirstOrDefault(p => p.Currency == pr.Currency);
+                if (row is null)
+                {
+                    vv.Prices.Add(pr);
+                    changed = true;
+                }
+                else if (row.PriceMinor != pr.PriceMinor)
+                {
+                    row.PriceMinor = pr.PriceMinor;
+                    changed = true;
+                }
+            }
+        }
+
+        return changed;
+    }
+
+    /// <summary>
+    /// The importer's own categories, in a STABLE order (by id), creating any that are missing. A row picks its category
+    /// by index into this list, so the order must be the same on every run — it used to be the first run's creation
+    /// order and later the table's unordered read, so a re-import could move products between categories; and an
+    /// operator-made category is never mixed into the pick (audit C6).
+    /// </summary>
+    private async Task<List<Category>> EnsureCategoriesAsync(CancellationToken ct)
+    {
+        var slugs = CategoryNames.Select(Slugify).ToList();
+        var existing = await db.Categories.Where(c => c.TenantId == _tenantId && slugs.Contains(c.Slug)).ToListAsync(ct);
+        var missing = CategoryNames.Where(name => existing.All(c => c.Slug != Slugify(name))).ToList();
+        if (missing.Count > 0)
+        {
+            db.Categories.AddRange(missing.Select(name => new Category
+            {
+                Id = Guid.CreateVersion7(),
+                TenantId = _tenantId,
+                Name = name,
+                Slug = Slugify(name),
+            }));
+            await db.SaveChangesAsync(ct);
+        }
+
+        return await db.Categories.Where(c => c.TenantId == _tenantId && slugs.Contains(c.Slug)).OrderBy(c => c.Id).ToListAsync(ct);
     }
 
     private static void Reject(List<string> rejections, string reason)
