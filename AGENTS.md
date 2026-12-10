@@ -201,7 +201,7 @@ compose-smoke failure was a NuGet **cache-mount race**, not a code bug. Match th
 │   ├── reviews/                   # point-in-time reviews: prd-vs-implementation.md, observability-capability-audit.md (owns the obs_* tracker rows)
 │   ├── ops/                       # secrets.md (BL-11 dev secrets, rotation, per-deploy provider credentials)
 │   ├── security/                  # asvs-l1-audit.md
-│   └── runbooks/                  # mvp-walkthrough.md, messaging observability/security runbooks, observability.md (collector/LGTM/alerts, ADR-0065), order-confirmed-backfill.md (ADR-0060 operator tool)
+│   └── runbooks/                  # mvp-walkthrough.md, messaging observability/security runbooks, observability.md (collector/LGTM/alerts, ADR-0065), order-confirmed-backfill.md (ADR-0060 operator tool), backup-restore.md (backup/restore/DR, RPO/RTO, restore drill — ADR-0086)
 ├── docker-compose.yml             # containerized full stack (ADR-0021, launch.sh): every app image + migrator + RabbitMQ + Kafka/Kafka UI + the observability services bare-run borrows
 ├── docker-compose.db.yml          # the containerized stack's external Postgres (own lifecycle; launch.sh --fresh resets it)
 ├── docker-compose.prod.yml        # prod-mode overlay for launch.sh --env prod (rotated ES256 keypair, BL-11)
@@ -211,7 +211,7 @@ compose-smoke failure was a NuGet **cache-mount race**, not a code bug. Match th
 ├── docker-compose.pgbouncer.yml   # Optional PgBouncer runtime-pooling overlay (ADR-0032)
 ├── infra/                         # postgres/init-databases.sql (service DBs + roles + extensions) · pgadmin/ (servers.json + pgpass for the dev pgAdmin)
 ├── deploy/                        # helm/ (3commerce chart + observability/ = self-hosted LGTM + GlitchTip + Pyroscope install set, ADR-0065/0067/0068), migrator/ (EF bundles), observability/ (dev collector + LGTM configs, Grafana dashboards + alert rules, glitchtip/ = dev error-inbox entrypoint + bootstrap + DSNs), pgbouncer/
-├── scripts/                       # bring-up/diagnostics/regression/dev dummy-data scripts + release flow (pr-merge-on-green.sh, promote.sh)
+├── scripts/                       # bring-up/diagnostics/regression/dev dummy-data scripts + release flow (pr-merge-on-green.sh, promote.sh) + db-backup.sh / db-restore.sh / backup-drill.sh (ADR-0086; Helm CronJob `backup.enabled` in deploy/helm/3commerce/templates/backup.yaml, chart copy of db-backup.sh in files/ pinned by e2e A9)
 │   ├── lib/services.sh            # THE service list (name:path:port) — everything else derives from it
 │   ├── lib/infra.sh               # THE local infra set (all-or-nothing): infra_up / infra_down / infra_state — dev-up, dev-down, e2e-verify, doctor, host-check
 │   ├── lib/release.sh             # release identity (ADR-0064): release_revision (HEAD SHA + -dirty) / release_version — what builds + images are stamped with

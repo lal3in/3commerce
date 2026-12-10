@@ -237,6 +237,9 @@ jobs:
           helm lint deploy/helm/3commerce -f deploy/helm/3commerce/values-prod.yaml
           helm template 3commerce deploy/helm/3commerce -f deploy/helm/3commerce/values-prod.yaml | kubeconform -strict -summary
           helm template 3commerce deploy/helm/3commerce -f deploy/helm/3commerce/values-dev.yaml --set observability.enabled=true | kubeconform -strict -summary
+          # Scheduled DB backups (audit C1) render only with backup.enabled: schema-check both targets (S3 on prod values, PVC on dev).
+          helm template 3commerce deploy/helm/3commerce -f deploy/helm/3commerce/values-prod.yaml --set backup.enabled=true --set backup.s3.bucket=ci | kubeconform -strict -summary
+          helm template 3commerce deploy/helm/3commerce -f deploy/helm/3commerce/values-dev.yaml --set backup.enabled=true --set backup.target=pvc | kubeconform -strict -summary
       - uses: helm/kind-action@v1
         with:
           cluster_name: 3c

@@ -276,6 +276,10 @@ storefront `:3000`, admin `:5200`, supplier portal `:5300`). The catalog comes u
 Imports screen. Full details (fresh/reuse, dev/prod, Helm/k8s) are in
 [Deployment](./deployment.md).
 
+## Backup and restore
+
+`scripts/db-backup.sh` dumps every service database (plus roles) into `backups/<timestamp>/` with checksums; `scripts/db-restore.sh <dir>` restores into a stopped stack, keeping per-service ownership and RLS. Both work against the bare-run infra container. Full procedure, RPO/RTO and the restore drill: [runbook](../runbooks/backup-restore.md).
+
 ## Teardown
 
 ```bash

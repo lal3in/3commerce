@@ -1010,6 +1010,10 @@
 #       inside dangerouslySetInnerHTML; the live half (hostile product page, window.__xss undefined) runs in browser-e2e
 #   A8  No vulnerable NuGet packages
 #   A8b No high/critical vulnerabilities in the storefront production deps (pnpm audit --prod --audit-level high, ADR-0070)
+#   A9  Backup/restore drill on throwaway Postgres containers (scripts/backup-drill.sh; audit C1, ADR-0086): db-backup.sh a seeded
+#       server (real init-databases.sql roles/DBs, a 200-row ledger, RLS FORCE, grants) -> db-restore.sh into an EMPTY server; row counts,
+#       trial balance 0, owners, grants, RLS and migration head equal; a corrupted backup is refused; --keep N prunes; the Helm chart's
+#       files/db-backup.sh + init-databases.sql copies equal scripts/ + infra/ (skipped, not failed, when docker is unavailable)
 #
 # Live full-stack (only with --live; exercises the gateway + storefront paths the
 # in-process integration tests do not):
@@ -1612,6 +1616,20 @@ run_automated() {
     pass "A8b no high/critical storefront vulnerabilities (production deps)"
   else
     fail "A8b storefront vulnerabilities found (pnpm audit)"; tail -30 /tmp/3c-pnpm-audit.log
+  fi
+
+  stage "A9  Backup/restore drill (throwaway Postgres containers)"
+  if cmp -s "$ROOT/scripts/db-backup.sh" "$ROOT/deploy/helm/3commerce/files/db-backup.sh" \
+     && cmp -s "$ROOT/infra/postgres/init-databases.sql" "$ROOT/deploy/helm/3commerce/files/init-databases.sql"; then
+    pass "A9 Helm chart copies of db-backup.sh + init-databases.sql match the sources"
+  else
+    fail "A9 deploy/helm/3commerce/files/{db-backup.sh,init-databases.sql} drifted — cp scripts/db-backup.sh infra/postgres/init-databases.sql into the chart files/"
+  fi
+  if docker info >/dev/null 2>&1; then
+    if "$ROOT/scripts/backup-drill.sh" >/tmp/3c-backup-drill.log 2>&1; then pass "A9 $(tail -1 /tmp/3c-backup-drill.log)"
+    else fail "A9 backup/restore drill"; tail -20 /tmp/3c-backup-drill.log; fi
+  else
+    echo "  SKIP A9 drill (docker not available)"
   fi
 }
 

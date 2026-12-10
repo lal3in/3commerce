@@ -1,0 +1,137 @@
+{{- /* Scheduled logical backups (audit C1, docs/runbooks/backup-restore.md). OFF by default (backup.enabled).
+       Step 1 (initContainer, the postgres image): files/db-backup.sh --direct dumps every service DB + roles into /backup.
+       Step 2 (main container): target `s3` uploads the new directory to any S3-compatible endpoint (AWS S3, MinIO, R2,
+       Ceph, GCS interop, ...) with the aws CLI — endpoint + bucket from values, credentials from a Secret; target `pvc`
+       keeps it on a PersistentVolumeClaim (the script prunes to backup.keep). No vendor-specific API. */ -}}
+{{- if .Values.backup.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: db-backup-scripts
+  labels:
+    {{- include "3commerce.labels" . | nindent 4 }}
+data:
+  db-backup.sh: |
+{{ .Files.Get "files/db-backup.sh" | indent 4 }}
+  init-databases.sql: |
+{{ .Files.Get "files/init-databases.sql" | indent 4 }}
+{{- if and (eq .Values.backup.target "pvc") (not .Values.backup.pvc.existingClaim) }}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: db-backups
+  labels:
+    {{- include "3commerce.labels" . | nindent 4 }}
+spec:
+  accessModes: ["ReadWriteOnce"]
+  {{- with .Values.backup.pvc.storageClass }}
+  storageClassName: {{ . | quote }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.backup.pvc.size }}
+{{- end }}
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: db-backup
+  labels:
+    app: db-backup
+    {{- include "3commerce.labels" . | nindent 4 }}
+spec:
+  schedule: {{ .Values.backup.schedule | quote }}
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: {{ .Values.backup.deadlineSeconds }}
+      template:
+        metadata:
+          labels:
+            app: db-backup
+        spec:
+          restartPolicy: Never
+          initContainers:
+            - name: dump
+              image: {{ .Values.postgres.image }}
+              command: ["bash", "/scripts/db-backup.sh", "--direct", "--out", "/backup", "--keep", {{ .Values.backup.keep | quote }}, "--no-objects"]
+              env:
+                - name: PGHOST
+                  value: {{ .Values.backup.postgres.host | quote }}
+                - name: PGUSER
+                  value: {{ .Values.backup.postgres.user | quote }}
+                - name: PGPASSWORD
+                  {{- if .Values.backup.postgres.passwordSecret }}
+                  valueFrom:
+                    secretKeyRef:
+                      name: {{ .Values.backup.postgres.passwordSecret }}
+                      key: {{ .Values.backup.postgres.passwordKey }}
+                  {{- else }}
+                  value: {{ .Values.postgres.password | quote }}
+                  {{- end }}
+                - name: GIT_SHA
+                  value: {{ .Values.image.tag | quote }}
+              volumeMounts:
+                - name: scripts
+                  mountPath: /scripts
+                - name: backup
+                  mountPath: /backup
+          containers:
+            {{- if eq .Values.backup.target "s3" }}
+            - name: upload
+              image: {{ .Values.backup.s3.image }}
+              command: ["sh", "-c"]
+              args:
+                - |
+                  set -eu
+                  d="$(ls -1 /backup | sort | tail -1)"
+                  aws s3 cp --recursive --only-show-errors ${S3_ENDPOINT:+--endpoint-url "$S3_ENDPOINT"} "/backup/$d" "s3://$S3_BUCKET/${S3_PREFIX:+$S3_PREFIX/}$d/"
+                  echo "uploaded $d to s3://$S3_BUCKET/${S3_PREFIX:+$S3_PREFIX/}$d/"
+              env:
+                - name: S3_ENDPOINT
+                  value: {{ .Values.backup.s3.endpoint | quote }}
+                - name: S3_BUCKET
+                  value: {{ .Values.backup.s3.bucket | quote }}
+                - name: S3_PREFIX
+                  value: {{ .Values.backup.s3.prefix | quote }}
+                - name: AWS_DEFAULT_REGION
+                  value: {{ .Values.backup.s3.region | quote }}
+                {{- if .Values.backup.s3.secretName }}
+                - name: AWS_ACCESS_KEY_ID
+                  valueFrom:
+                    secretKeyRef:
+                      name: {{ .Values.backup.s3.secretName }}
+                      key: AWS_ACCESS_KEY_ID
+                - name: AWS_SECRET_ACCESS_KEY
+                  valueFrom:
+                    secretKeyRef:
+                      name: {{ .Values.backup.s3.secretName }}
+                      key: AWS_SECRET_ACCESS_KEY
+                {{- end }}
+              volumeMounts:
+                - name: backup
+                  mountPath: /backup
+            {{- else }}
+            - name: done
+              image: {{ .Values.postgres.image }}
+              command: ["sh", "-c", "ls -1 /backup | sort | tail -3"]
+              volumeMounts:
+                - name: backup
+                  mountPath: /backup
+            {{- end }}
+          volumes:
+            - name: scripts
+              configMap:
+                name: db-backup-scripts
+            - name: backup
+              {{- if eq .Values.backup.target "pvc" }}
+              persistentVolumeClaim:
+                claimName: {{ .Values.backup.pvc.existingClaim | default "db-backups" }}
+              {{- else }}
+              emptyDir: {}
+              {{- end }}
+{{- end }}
