@@ -5,10 +5,18 @@ environment: Development            # ASPNETCORE_ENVIRONMENT (Development = comm
 # "test" (--set deploymentEnvironment=test). Rendered into OTEL_RESOURCE_ATTRIBUTES, which wins over the mapping.
 deploymentEnvironment: dev
 
+# Images (audit C2, owner decision D6: images are BUILT in CI but not pushed anywhere yet — the registry is chosen when a
+# cluster exists). ref = [{registry}/]{repoPrefix}/{name}:{tag}, or @{digest} when image.digests.<name> is set.
+# Dev/kind: tag `local` (images built + `kind load`ed). Anything but Development REQUIRES an explicit tag — the release
+# commit SHA that scripts/build-images.sh / release.sh stamp (ADR-0064): `--set image.tag=<sha>`; the render fails on
+# `local`/empty (values-prod.yaml leaves it empty on purpose).
 image:
-  repoPrefix: 3commerce             # image = {repoPrefix}/{name}:{tag}; for kind, build+`kind load` these
+  registry: ""                      # e.g. ghcr.io/<owner> — empty = the node's local/default registry
+  repoPrefix: 3commerce
   tag: local
+  digests: {}                       # optional per-image pin, e.g. { gateway: "sha256:..." }; wins over the tag
   pullPolicy: IfNotPresent
+  pullSecrets: []                   # names of docker-registry Secrets for a private registry
 
 resources:
   limits:
@@ -74,6 +82,14 @@ postgres:
   externalHost: ""
   image: postgres:18
   password: postgres_dev            # local/kind only
+  # Audit C2: the in-cluster Postgres keeps its data on emptyDir (gone when the pod reschedules) unless persistence is
+  # on. Production should use an EXTERNAL / managed Postgres (deploy=false + externalHost — values-prod.yaml requires
+  # it); in-cluster in prod = persistence.enabled=true.
+  persistence:
+    enabled: false
+    existingClaim: ""               # empty = the chart creates `postgres-data`
+    size: 20Gi
+    storageClass: ""
 
 # Scheduled logical DB backups (audit C1; docs/runbooks/backup-restore.md). OFF by default. A CronJob runs
 # files/db-backup.sh (pg_dump -Fc of every service DB + roles) against postgres.host, then either uploads the
@@ -104,6 +120,23 @@ backup:
 
 rabbitmq:
   image: rabbitmq:4-management
+  persistence:                      # durable queues/messages survive a pod reschedule (audit C2)
+    enabled: false
+    existingClaim: ""               # empty = the chart creates `rabbitmq-data`
+    size: 5Gi
+    storageClass: ""
+
+# Attachment object store (audit C2, ADR-0086 gap): Catalog and Support write uploads through LocalFileObjectStore under
+# Storage:RootPath. Without persistence that is the container filesystem — uploads die with the pod. When enabled each of
+# these services mounts its own PVC at /data/object-store (Deployment strategy Recreate: ReadWriteOnce). Back it up with
+# CSI VolumeSnapshots or db-backup.sh --objects (docs/runbooks/backup-restore.md); the launch alternative is a
+# bucket-backed IObjectStore (not built yet).
+objectStore:
+  persistence:
+    enabled: false
+    size: 10Gi
+    storageClass: ""
+  services: [catalog, support]
 
 # Optional in-cluster pgAdmin DB portal (mirrors the local docker-compose one), pre-connected to the
 # Postgres instance so all service DBs appear under one server. OFF by default — flip per environment
@@ -217,6 +250,11 @@ kafka:
   enabled: false         # enables EventStreaming config for apps; core workflows do not depend on Kafka
   deploy: false          # dev/kind only. Production should prefer managed Kafka and externalBootstrapServers.
   image: bitnami/kafka:3.9
+  persistence:           # in-cluster Kafka only (audit C2)
+    enabled: false
+    existingClaim: ""    # empty = the chart creates `kafka-data`
+    size: 10Gi
+    storageClass: ""
   externalBootstrapServers: ""
   bootstrapServers: kafka:9092
   ui:

@@ -15,6 +15,7 @@ spec:
       labels:
         app: gateway
     spec:
+      {{- include "3commerce.pullSecrets" . | nindent 6 }}
       containers:
         - name: gateway
           image: {{ include "3commerce.image" (dict "root" . "name" "gateway") }}

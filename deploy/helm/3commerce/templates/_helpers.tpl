@@ -4,9 +4,61 @@ app.kubernetes.io/managed-by: {{ .Release.Service }}
 helm.sh/chart: {{ .Chart.Name }}-{{ .Chart.Version }}
 {{- end -}}
 
-{{- /* image ref: takes a dict {root, name} */ -}}
+{{- /* image ref (audit C2): takes a dict {root, name}. [{registry}/]{repoPrefix}/{name}:{tag}, or ...@{digest} when
+       image.digests.<name> is set (a digest wins over the tag). Outside Development the tag must be an explicit release
+       tag (the commit SHA of ADR-0064): `local`/empty fails the render, so a prod install can never run unpinned local
+       images. A digest for the image satisfies the guard. */ -}}
 {{- define "3commerce.image" -}}
-{{- .root.Values.image.repoPrefix }}/{{ .name }}:{{ .root.Values.image.tag }}
+{{- $v := .root.Values.image -}}
+{{- $digest := index (default dict $v.digests) .name | default "" -}}
+{{- if and (ne .root.Values.environment "Development") (not $digest) (or (empty $v.tag) (eq (toString $v.tag) "local")) -}}
+{{- fail (printf "image.tag is %q: outside Development the release tag (the commit SHA, ADR-0064) is required — helm upgrade --install ... --set image.tag=<sha> (or pin image.digests.%s)" (toString $v.tag) .name) -}}
+{{- end -}}
+{{- $base := printf "%s/%s" $v.repoPrefix .name -}}
+{{- if $v.registry -}}{{- $base = printf "%s/%s" (trimSuffix "/" $v.registry) $base -}}{{- end -}}
+{{- if $digest -}}{{ $base }}@{{ $digest }}{{- else -}}{{ $base }}:{{ $v.tag }}{{- end -}}
+{{- end -}}
+
+{{- /* imagePullSecrets for pods running our own images (registry credentials, audit C2). Empty by default. Root context. */ -}}
+{{- define "3commerce.pullSecrets" -}}
+{{- with .Values.image.pullSecrets }}
+imagePullSecrets:
+{{- range . }}
+  - name: {{ if kindIs "map" . }}{{ .name }}{{ else }}{{ . }}{{ end }}
+{{- end }}
+{{- end }}
+{{- end -}}
+
+{{- /* Data volume for a stateful pod (audit C2): the PVC when `persistence.enabled`, else emptyDir (dev/kind only —
+       data dies with the pod). Takes {p: <persistence values>, claim: <default claim name>}. */ -}}
+{{- define "3commerce.dataVolume" -}}
+{{- if .p.enabled }}
+persistentVolumeClaim:
+  claimName: {{ default .claim .p.existingClaim }}
+{{- else }}
+emptyDir: {}
+{{- end }}
+{{- end -}}
+
+{{- /* The PVC itself (skipped when `existingClaim` names one). Takes {root, p, claim}. */ -}}
+{{- define "3commerce.dataPvc" -}}
+{{- if and .p.enabled (not .p.existingClaim) }}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ .claim }}
+  labels:
+    {{- include "3commerce.labels" .root | nindent 4 }}
+spec:
+  accessModes: ["ReadWriteOnce"]
+  {{- with .p.storageClass }}
+  storageClassName: {{ . | quote }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .p.size }}
+{{- end }}
 {{- end -}}
 
 {{- /* DB connection string for a service (dev creds from init SQL) — the migrate initContainer's. The app pods read

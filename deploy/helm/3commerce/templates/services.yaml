@@ -1,4 +1,9 @@
 {{- range $svc := .Values.services }}
+{{- $objects := and $.Values.objectStore.persistence.enabled (has $svc $.Values.objectStore.services) }}
+{{- if $objects }}
+{{- include "3commerce.dataPvc" (dict "root" $ "p" $.Values.objectStore.persistence "claim" (printf "%s-objects" $svc)) }}
+---
+{{- end }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -8,6 +13,10 @@ metadata:
     {{- include "3commerce.labels" $ | nindent 4 }}
 spec:
   replicas: 1
+  {{- if $objects }}
+  strategy:
+    type: Recreate        # ReadWriteOnce object-store volume
+  {{- end }}
   selector:
     matchLabels:
       app: {{ $svc }}
@@ -16,6 +25,7 @@ spec:
       labels:
         app: {{ $svc }}
     spec:
+      {{- include "3commerce.pullSecrets" $ | nindent 6 }}
       # Apply this service's schema before the app starts. The migrator image carries all
       # bundles; we run only this DB's. EF takes a migration lock and is idempotent; the
       # initContainer retries (pod restart) until Postgres is reachable.
@@ -38,6 +48,10 @@ spec:
               value: "true"
             - name: ASPNETCORE_ENVIRONMENT
               value: {{ $.Values.environment | quote }}
+            {{- if $objects }}
+            - name: Storage__RootPath
+              value: /data/object-store
+            {{- end }}
             {{- include "3commerce.otelResourceEnv" $ | nindent 12 }}
             {{- if and (ne $.Values.environment "Development") $.Values.secret.name }}
             - name: InternalAuth__PublicKey
@@ -93,6 +107,11 @@ spec:
                   name: {{ $.Values.kafka.saslSecret.name }}
                   key: SaslPassword
             {{- end }}
+          {{- if $objects }}
+          volumeMounts:
+            - name: object-store
+              mountPath: /data/object-store
+          {{- end }}
           readinessProbe:
             httpGet:
               path: /health/ready
@@ -103,6 +122,12 @@ spec:
             failureThreshold: 30
           resources:
             {{- toYaml $.Values.resources | nindent 12 }}
+      {{- if $objects }}
+      volumes:
+        - name: object-store
+          persistentVolumeClaim:
+            claimName: {{ printf "%s-objects" $svc }}
+      {{- end }}
 ---
 apiVersion: v1
 kind: Service

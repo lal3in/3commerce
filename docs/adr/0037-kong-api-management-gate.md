@@ -53,6 +53,6 @@ Negative:
 No infrastructure is added by this ADR. Existing validation remains:
 
 ```bash
-helm template 3commerce deploy/helm/3commerce -f deploy/helm/3commerce/values-prod.yaml >/tmp/3commerce-prod-rendered.yaml
+helm template 3commerce deploy/helm/3commerce -f deploy/helm/3commerce/values-prod.yaml --set image.tag=render --set postgres.externalHost=pg >/tmp/3commerce-prod-rendered.yaml
 scripts/e2e-verify.sh
 ```

@@ -5,6 +5,26 @@ environment: Production
 deploymentEnvironment: prod   # a release-candidate (test) install: --set deploymentEnvironment=test
 secret:
   name: 3commerce-secrets
+# Images (audit C2): the release commit SHA is REQUIRED — the render fails on `local`/empty (ADR-0064 stamps it):
+#   helm upgrade --install 3commerce deploy/helm/3commerce -f values-prod.yaml \
+#     --set image.tag=<sha> --set image.registry=<registry/owner> --set postgres.externalHost=<host>
+# (private registry: --set 'image.pullSecrets[0]=<docker-registry Secret>'). No registry is chosen yet (owner D6).
+image:
+  tag: ""
+  pullPolicy: IfNotPresent
+# Postgres is EXTERNAL in prod (managed instance, PITR/WAL archiving): the chart renders only an ExternalName
+# `postgres` Service and FAILS without externalHost. In-cluster instead: --set postgres.deploy=true
+# --set postgres.persistence.enabled=true (+ storageClass/size) and use backup.enabled.
+postgres:
+  deploy: false
+  externalHost: ""
+# RabbitMQ keeps its queues on a PVC; attachments (Catalog, Support) on per-service PVCs (set storageClass for the cluster).
+rabbitmq:
+  persistence:
+    enabled: true
+objectStore:
+  persistence:
+    enabled: true
 # Admin allowlist fails closed outside Development (ADR-0084): port-forward only (loopback). Replace with the
 # operators' IPs/CIDRs when an ingress fronts the admin (docs/ops/secrets.md).
 admin:

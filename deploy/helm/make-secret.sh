@@ -4,7 +4,8 @@
 # Helm deploy (satisfies the BL-11 DevSecretGuard). base64 `data` preserves PEM newlines.
 #
 #   deploy/helm/make-secret.sh | kubectl apply -f -
-#   helm install 3commerce deploy/helm/3commerce -f deploy/helm/3commerce/values-prod.yaml
+#   helm install 3commerce deploy/helm/3commerce -f deploy/helm/3commerce/values-prod.yaml \
+#     --set image.tag=<sha> --set postgres.externalHost=<host>   (docs/ops/helm-deploy.md)
 #
 set -euo pipefail
 NAME="${1:-3commerce-secrets}"

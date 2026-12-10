@@ -64,7 +64,7 @@ Design/config validation for now:
 
 ```bash
 docker compose config
-helm template 3commerce deploy/helm/3commerce -f deploy/helm/3commerce/values-prod.yaml >/tmp/3commerce-prod-rendered.yaml
+helm template 3commerce deploy/helm/3commerce -f deploy/helm/3commerce/values-prod.yaml --set image.tag=render --set postgres.externalHost=pg >/tmp/3commerce-prod-rendered.yaml
 ```
 
 No CDC publications or replication slots are enabled by this ADR.
