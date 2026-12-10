@@ -638,6 +638,20 @@ Ledger postings (Payments):
   cluster updates; set to 0 in dev). The `profiler` stage must stay byte-identical across the 17 .NET Dockerfiles
   (`ProfilingTests`) and the image must never set `CORECLR_ENABLE_PROFILING` itself.
 
+- **Alert on a counter's first event with `m - (m offset W or m * 0)`, not `increase()`** (ADR-0089). An OTel counter
+  series is born at its first increment — value 1 — and every restart is a new series (new `service_instance_id`).
+  `increase()`/`rate()` need two samples of the same series, so the FIRST orphan refund / stock shortfall / failed refund
+  after a restart never shows. Also: an alert whose metric can be missing must not be `noDataState: OK` unless something
+  else alerts on the source being gone (`tc-rabbitmq-down`, `tc-postgres-down` alert on no data) — that is how the
+  `_error` queue rule sat inert in production for months (audit ops 13). `scripts/check-alert-rules.sh` proves each
+  rule's query runs and its source exists on the live stack.
+- **Mimir's active-series ceiling is a restart budget.** Each process start mints a new `service_instance_id`, so every
+  restart adds a full set of series that stays in Mimir's head for ~2 h. At the default `max_global_series_per_user`
+  (150k) a day of dev restarts filled it and Mimir silently dropped every NEW series — all freshly restarted services
+  and the collector's heartbeat — for ~50 min ("OTel collector down" while the collector was fine, 2026-12-10). Now
+  300k (dev, in-chart, prod values). When metrics vanish only for recently restarted things, check
+  `curl -s localhost:9009/metrics | grep cortex_discarded_samples_total` first.
+
 ## Gateway (the public origin)
 
 - **A `.RequireStepUp(...)` endpoint answers 400 before 403 for a malformed body (ADR-0085).** Minimal-API request
