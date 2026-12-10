@@ -75,6 +75,33 @@ postgres:
   image: postgres:18
   password: postgres_dev            # local/kind only
 
+# Scheduled logical DB backups (audit C1; docs/runbooks/backup-restore.md). OFF by default. A CronJob runs
+# files/db-backup.sh (pg_dump -Fc of every service DB + roles) against postgres.host, then either uploads the
+# directory to ANY S3-compatible bucket (target: s3) or leaves it on a PVC (target: pvc). Restore is manual and
+# drilled (scripts/db-restore.sh) — see the runbook. NOT a substitute for managed-Postgres PITR/WAL archiving.
+backup:
+  enabled: false
+  schedule: "17 2 * * *"     # daily 02:17 UTC
+  keep: 7                    # newest N kept on the PVC target (S3: use a bucket lifecycle rule)
+  deadlineSeconds: 3600
+  target: s3                 # s3 | pvc
+  postgres:
+    host: postgres
+    user: postgres           # needs superuser: pg_dumpall --globals-only + every service DB
+    passwordSecret: ""       # Secret name holding the superuser password; empty = postgres.password (dev only)
+    passwordKey: PGPASSWORD
+  s3:
+    image: amazon/aws-cli:2.17.0   # only the S3 *protocol* is used; any S3-compatible store works
+    endpoint: ""             # e.g. https://minio.example:9000 / https://<acct>.r2.cloudflarestorage.com; empty = AWS
+    bucket: ""
+    prefix: 3commerce/db
+    region: us-east-1
+    secretName: ""           # Secret with AWS_ACCESS_KEY_ID + AWS_SECRET_ACCESS_KEY
+  pvc:
+    existingClaim: ""        # empty = the chart creates `db-backups`
+    size: 20Gi
+    storageClass: ""
+
 rabbitmq:
   image: rabbitmq:4-management
 

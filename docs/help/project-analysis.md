@@ -208,7 +208,7 @@ Suppliers on one side to Admins, Tech buyers, and Compliance reviewers on the ot
 | Tax strategy | Jurisdiction-specific inclusive/exclusive handling and reporting. | Tax seams and storefront config exist; formal tax review needed. |
 | Supplier contracts | Real catalog feeds, dropship/warehouse decisions, carrier credentials. | Supplier/dropship/carrier models exist; contracts/credentials pending. |
 | Security review | External validation before production handling of real customer/payment-adjacent flows. | ASVS self-audit and tests exist; external pen test pending. |
-| Managed production platform | Cloud cluster, secrets manager, backup/restore, monitoring, incident process. | Compose/Helm/kind proven; managed target pending. |
+| Managed production platform | Cloud cluster, secrets manager, backup/restore, monitoring, incident process. | Compose/Helm/kind proven; backup/restore scripted + drilled (ADR-0086, RPO 24 h, no PITR yet); managed target pending. |
 | Legal/commercial docs | Terms, privacy, cookies/consent, returns, supplier terms, SLA/AUP. | Not code; required before selling as live service. |
 
 ## Final verdict
