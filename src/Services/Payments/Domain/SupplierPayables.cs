@@ -34,6 +34,18 @@ public class SupplierBankAccount
     public DateTimeOffset? ApprovedAt { get; private set; }
 
     /// <summary>
+    /// The operator who created the account (internal-claims <c>sub</c>). Four-eyes (audit D1, ADR-0091): they can never
+    /// approve it. Null on rows created before it was recorded.
+    /// </summary>
+    public Guid? CreatedBy { get; private set; }
+
+    /// <summary>
+    /// The operator who last edited the account's details. Four-eyes (audit D1, ADR-0091): they can never approve it — a
+    /// re-keyed account is re-verified by someone else. Null until the first edit (and on rows edited before it was recorded).
+    /// </summary>
+    public Guid? LastEditedBy { get; private set; }
+
+    /// <summary>
     /// Creates a pending-approval bank account from masked display values plus a vault token reference.
     /// Raw bank details never enter this service; the setters are private so the only post-creation
     /// change path is <see cref="UpdateDetails"/> (which re-triggers approval on identity changes).
@@ -46,9 +58,11 @@ public class SupplierBankAccount
         string routingNumberMasked,
         string accountNumberMasked,
         string accountTokenRef,
-        DateTimeOffset now) => new()
+        DateTimeOffset now,
+        Guid createdBy) => new()
         {
             Id = Guid.CreateVersion7(),
+            CreatedBy = createdBy,
             TenantId = tenantId,
             SupplierEntityId = supplierEntityId,
             AccountName = accountName.Trim(),
@@ -65,7 +79,9 @@ public class SupplierBankAccount
     /// approved or rejected account is reset to PendingApproval and must be re-approved. Archived
     /// accounts are immutable. Raw bank details are never accepted or stored.
     /// </summary>
-    public void UpdateDetails(string accountName, string bankCountry, string routingNumberMasked, string accountNumberMasked, string accountTokenRef)
+    public void UpdateDetails(
+        string accountName, string bankCountry, string routingNumberMasked, string accountNumberMasked, string accountTokenRef,
+        Guid editedBy)
     {
         if (State == SupplierBankAccountState.Archived)
         {
@@ -88,6 +104,7 @@ public class SupplierBankAccount
             !string.Equals(AccountNumberMasked, normalizedAccount, StringComparison.Ordinal) ||
             !string.Equals(AccountTokenRef, normalizedToken, StringComparison.Ordinal);
 
+        LastEditedBy = editedBy;
         AccountName = accountName.Trim();
         BankCountry = normalizedCountry;
         RoutingNumberMasked = normalizedRouting;
@@ -102,11 +119,22 @@ public class SupplierBankAccount
         }
     }
 
-    public void Approve(string reason, DateTimeOffset now)
+    /// <summary>
+    /// Approves a pending account. Four-eyes (audit D1, ADR-0091): the approver must be neither the operator who created
+    /// it nor the one who last edited it (<see cref="FourEyesViolationException"/>), so one person can never both point
+    /// supplier money at a bank account and verify it.
+    /// </summary>
+    public void Approve(Guid approvedBy, string reason, DateTimeOffset now)
     {
         if (State != SupplierBankAccountState.PendingApproval)
         {
             throw new SupplierPayableRuleException("Only pending bank accounts can be approved.");
+        }
+
+        if (approvedBy == CreatedBy || approvedBy == LastEditedBy)
+        {
+            throw new FourEyesViolationException(
+                "A bank account must be approved by someone other than the operator who created or last edited it.");
         }
 
         if (string.IsNullOrWhiteSpace(reason))
@@ -290,3 +318,6 @@ public class SupplierPayable
 }
 
 public sealed class SupplierPayableRuleException(string message) : Exception(message);
+
+/// <summary>A payout bank account's approval by its own creator or last editor (four-eyes, audit D1, ADR-0091).</summary>
+public sealed class FourEyesViolationException(string message) : Exception(message);

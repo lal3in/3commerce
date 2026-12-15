@@ -1,7 +1,6 @@
 using System.Globalization;
 using MassTransit;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using ThreeCommerce.BuildingBlocks.Contracts.Payments;
 using ThreeCommerce.BuildingBlocks.Contracts.Reference;
@@ -28,7 +27,6 @@ public sealed class CancelledOrderPayments(
     PaymentsDbContext db,
     IPublishEndpoint publisher,
     IAuditRecorder audit,
-    IConfiguration configuration,
     ILogger<CancelledOrderPayments> logger)
 {
     /// <summary>Who asks for the automatic refund, on <see cref="RefundRequested.RequestedBy"/> and the audit entry.</summary>
@@ -64,14 +62,15 @@ public sealed class CancelledOrderPayments(
 
         // The whole payment goes back, so no line attribution: an amount-only Cancellation refund (ADR-0063 P5).
         await publisher.Publish(
-            new RefundRequested(refundId, payment.OrderId, amount, reason, RequestedBy, Kind: RefundKind.Cancellation),
+            new RefundRequested(
+                refundId, payment.OrderId, amount, reason, RequestedBy, Kind: RefundKind.Cancellation, TenantId: payment.TenantId),
             ct);
 
-        // No tenant reaches Payments with a payment yet (audit WP D1 binds it), so the entry lands under the host default
-        // tenant — like the admin refund endpoint's. The summary is ids and money only: no shopper data in the audit store.
+        // Recorded under the payment's own tenant (ADR-0091), so that tenant's operators see it on their audit timeline. The
+        // summary is ids and money only: no shopper data in the audit store.
         await audit.RecordAsync(
             AuditCategories.Mutation(
-                CheckoutSettlement.HostDefaultTenantId(configuration), actorId: null, actorRole: "system", "Payment", payment.Id.ToString(),
+                payment.TenantId, actorId: null, actorRole: "system", "Payment", payment.Id.ToString(),
                 AuditAction,
                 string.Create(
                     CultureInfo.InvariantCulture,

@@ -157,6 +157,7 @@ public class PaymentsDbContext(DbContextOptions<PaymentsDbContext> options) : Db
             s.Property(x => x.RevenueAccountCode).HasMaxLength(80);
             s.Property(x => x.TaxAccountCode).HasMaxLength(80);
             s.Property(x => x.TaxJurisdiction).HasMaxLength(6).HasDefaultValue(string.Empty);
+            s.HasIndex(x => x.TenantId); // the admin ledger's storefront → tenant attribution (ADR-0091)
         });
 
         // ADR-0063 § 16, OSS threshold crossing: Ordering's running-total rows, keyed like the source so a redelivery counts
@@ -184,6 +185,8 @@ public class PaymentsDbContext(DbContextOptions<PaymentsDbContext> options) : Db
             p.Property(x => x.ChargeReference).HasMaxLength(200);
             p.HasIndex(x => x.SubscriptionId);
             p.HasIndex(x => x.PaymentIntentId);
+            // Admin reads and refunds are bound to the payment's tenant (audit D1, ADR-0091).
+            p.HasIndex(x => new { x.TenantId, x.StorefrontId });
             p.Property(x => x.Currency).HasMaxLength(3);
 
             // Numeric enum on the wire and at rest (platform invariant); legacy rows backfill to
@@ -224,7 +227,11 @@ public class PaymentsDbContext(DbContextOptions<PaymentsDbContext> options) : Db
             m.Property(x => x.ProviderPaymentMethodId).HasMaxLength(255);
         });
 
-        modelBuilder.Entity<Refund>(r => r.HasIndex(x => x.OrderId));
+        modelBuilder.Entity<Refund>(r =>
+        {
+            r.HasIndex(x => x.OrderId);
+            r.HasIndex(x => x.TenantId); // the refunded payment's tenant (ADR-0091)
+        });
 
         modelBuilder.Entity<PaymentAccount>(account =>
         {

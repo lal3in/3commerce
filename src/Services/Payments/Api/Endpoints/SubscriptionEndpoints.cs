@@ -152,17 +152,29 @@ public static class SubscriptionEndpoints
         return TypedResults.Ok(list.Select(ToDto).ToList());
     }
 
-    private static async Task<Ok<List<SubscriptionDto>>> List(
-        Guid? tenantId, string? email, SubscriptionService subscriptions, IConfiguration config, CancellationToken ct)
+    // The operator endpoints act for the caller's own tenant; a named ?tenantId only when the caller may act for it (audit D1,
+    // ADR-0091: 403 tenant_forbidden otherwise). Another tenant's subscription is simply not found in the acting tenant.
+    private static async Task<Results<Ok<List<SubscriptionDto>>, ProblemHttpResult>> List(
+        Guid? tenantId, string? email, ClaimsPrincipal user, SubscriptionService subscriptions, CancellationToken ct)
     {
-        var list = await subscriptions.ListAsync(tenantId ?? DefaultTenantId(config), email, ct);
+        if (AdminTenant.Resolve(user, tenantId, out var tenant) is { } forbidden)
+        {
+            return forbidden;
+        }
+
+        var list = await subscriptions.ListAsync(tenant, email, ct);
         return TypedResults.Ok(list.Select(ToDto).ToList());
     }
 
-    private static async Task<Results<Ok<SubscriptionDetailDto>, NotFound>> Detail(
-        Guid id, Guid? tenantId, SubscriptionService subscriptions, PaymentsDbContext db, IConfiguration config, CancellationToken ct)
+    private static async Task<Results<Ok<SubscriptionDetailDto>, NotFound, ProblemHttpResult>> Detail(
+        Guid id, Guid? tenantId, ClaimsPrincipal user, SubscriptionService subscriptions, PaymentsDbContext db, CancellationToken ct)
     {
-        var subscription = await subscriptions.GetAsync(tenantId ?? DefaultTenantId(config), id, ct);
+        if (AdminTenant.Resolve(user, tenantId, out var tenant) is { } forbidden)
+        {
+            return forbidden;
+        }
+
+        var subscription = await subscriptions.GetAsync(tenant, id, ct);
         if (subscription is null)
         {
             return TypedResults.NotFound();
@@ -171,16 +183,21 @@ public static class SubscriptionEndpoints
         // Each settled renewal's own payment (renewal_usage_refund_path): its chargeReference is what POST /admin/refunds
         // names to refund that period; period 1 was paid by the order (refund it by orderId).
         var charges = await db.Payments.AsNoTracking()
-            .Where(p => p.SubscriptionId == subscription.Id && p.Kind == PaymentKind.Renewal)
+            .Where(p => p.SubscriptionId == subscription.Id && p.Kind == PaymentKind.Renewal && p.TenantId == subscription.TenantId)
             .ToDictionaryAsync(p => p.ChargeReference!, ct);
         return TypedResults.Ok(ToDetailDto(subscription, charges));
     }
 
-    private static async Task<Results<Ok<SubscriptionDto>, NotFound>> Renew(
-        Guid id, Guid? tenantId, SubscriptionService subscriptions, PaymentsDbContext db, IConfiguration config,
+    private static async Task<Results<Ok<SubscriptionDto>, NotFound, ProblemHttpResult>> Renew(
+        Guid id, Guid? tenantId, SubscriptionService subscriptions, PaymentsDbContext db,
         IAuditRecorder audit, ClaimsPrincipal user, CancellationToken ct)
     {
-        var subscription = await subscriptions.RenewAsync(tenantId ?? DefaultTenantId(config), id, ct);
+        if (AdminTenant.Resolve(user, tenantId, out var tenant) is { } forbidden)
+        {
+            return forbidden;
+        }
+
+        var subscription = await subscriptions.RenewAsync(tenant, id, ct);
         if (subscription is null)
         {
             return TypedResults.NotFound();
@@ -196,11 +213,16 @@ public static class SubscriptionEndpoints
         return TypedResults.Ok(ToDto(subscription));
     }
 
-    private static async Task<Results<Ok<SubscriptionDto>, NotFound>> Cancel(
-        Guid id, Guid? tenantId, SubscriptionService subscriptions, PaymentsDbContext db, IConfiguration config,
+    private static async Task<Results<Ok<SubscriptionDto>, NotFound, ProblemHttpResult>> Cancel(
+        Guid id, Guid? tenantId, SubscriptionService subscriptions, PaymentsDbContext db,
         IAuditRecorder audit, ClaimsPrincipal user, CancellationToken ct)
     {
-        var subscription = await subscriptions.CancelAsync(tenantId ?? DefaultTenantId(config), id, ct);
+        if (AdminTenant.Resolve(user, tenantId, out var tenant) is { } forbidden)
+        {
+            return forbidden;
+        }
+
+        var subscription = await subscriptions.CancelAsync(tenant, id, ct);
         if (subscription is null)
         {
             return TypedResults.NotFound();

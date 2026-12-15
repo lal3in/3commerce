@@ -23,6 +23,9 @@ namespace ThreeCommerce.BuildingBlocks.Contracts.Payments;
 /// <param name="Lines">The order lines refunded, or null for an amount-only refund.</param>
 /// <param name="ShippingMinor">The part of the amount that refunds shipping; null when not attributed.</param>
 /// <param name="Kind">Why the money goes back; null when not stated (a pre-P5 request).</param>
+/// <param name="TenantId">APPENDED (audit D1, ADR-0091): the tenant of the payment being refunded. When set, Payments refunds
+/// only a payment of that tenant (the admin endpoint and the orphan refund set it); null — Support's RMA path, or a request
+/// from before the field — matches the payment by order / charge alone.</param>
 public record RefundRequested(
     Guid RefundId,
     Guid OrderId,
@@ -32,7 +35,8 @@ public record RefundRequested(
     string? ChargeReference = null,
     IReadOnlyList<RefundLine>? Lines = null,
     long? ShippingMinor = null,
-    RefundKind? Kind = null);
+    RefundKind? Kind = null,
+    Guid? TenantId = null);
 
 /// <summary>
 /// One order line a refund gives money back for (ADR-0063 § 6.2). <paramref name="LineId"/> is the order line's id as

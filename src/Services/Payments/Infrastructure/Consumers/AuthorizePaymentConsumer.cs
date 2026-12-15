@@ -79,6 +79,7 @@ public sealed class AuthorizePaymentConsumer(
             var pending = new Payment
             {
                 Id = Guid.CreateVersion7(),
+                TenantId = tenantId, // the order's tenant: every admin read / refund of this payment is bound to it (ADR-0091)
                 OrderId = msg.OrderId,
                 StorefrontId = msg.StorefrontId, // per-storefront ledger attribution (phase 2)
                 PaymentIntentId = string.Empty, // written once the provider answers (ADR-0075)

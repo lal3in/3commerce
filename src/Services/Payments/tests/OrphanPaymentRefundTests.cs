@@ -363,7 +363,7 @@ public class OrphanPaymentRefundTests
                 db, publisher, new NoDedupe(), TimeProvider.System, new ListLogger<PaymentEventProcessor>(),
                 new SubscriptionService(db, new SingleProviderRegistry(rail), modes, TimeProvider.System, new ListLogger<SubscriptionService>(), publisher),
                 UsageBilling.For(db, rail, TimeProvider.System, publisher),
-                new CancelledOrderPayments(db, publisher, Audit, PaymentTestSupport.Config(), new ListLogger<CancelledOrderPayments>()));
+                new CancelledOrderPayments(db, publisher, Audit, new ListLogger<CancelledOrderPayments>()));
             await processor.ProcessAsync(ev, default);
             return publisher.Published.Where(m => m is not AuditEntryRecorded).ToList();
         }

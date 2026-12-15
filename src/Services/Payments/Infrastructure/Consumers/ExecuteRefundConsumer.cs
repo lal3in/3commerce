@@ -34,9 +34,12 @@ public sealed class ExecuteRefundConsumer(
 
         // The order's checkout payment, or — when the request names one — a renewal / usage charge's own payment
         // (renewal_usage_refund_path). A named charge must belong to the order the request names, if it names one.
+        // A request that names its tenant (the admin endpoint, the orphan refund — ADR-0091) reaches only that tenant's
+        // payment; one without (Support's RMA path, a request from before the field) is matched by order / charge alone.
+        var payments = msg.TenantId is { } tenantId ? db.Payments.Where(p => p.TenantId == tenantId) : db.Payments;
         var payment = string.IsNullOrWhiteSpace(msg.ChargeReference)
-            ? await db.Payments.SingleOrDefaultAsync(p => p.OrderId == msg.OrderId && p.Kind == PaymentKind.Order, context.CancellationToken)
-            : await db.Payments.SingleOrDefaultAsync(
+            ? await payments.SingleOrDefaultAsync(p => p.OrderId == msg.OrderId && p.Kind == PaymentKind.Order, context.CancellationToken)
+            : await payments.SingleOrDefaultAsync(
                 p => p.ChargeReference == msg.ChargeReference && (msg.OrderId == Guid.Empty || p.OrderId == msg.OrderId),
                 context.CancellationToken);
         if (payment is null || payment.Status is PaymentStatus.Pending or PaymentStatus.Failed)
@@ -82,6 +85,7 @@ public sealed class ExecuteRefundConsumer(
         db.Refunds.Add(new Refund
         {
             Id = msg.RefundId,
+            TenantId = payment.TenantId,
             OrderId = payment.OrderId,
             PaymentIntentId = payment.PaymentIntentId,
             AmountMinor = msg.AmountMinor,

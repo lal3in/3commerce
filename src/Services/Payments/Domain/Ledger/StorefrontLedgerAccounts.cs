@@ -15,6 +15,13 @@ namespace ThreeCommerce.Payments.Domain.Ledger;
 public sealed class StorefrontLedgerAccounts
 {
     public Guid StorefrontId { get; set; }
+
+    /// <summary>
+    /// The tenant that owns the storefront, projected from the same event (audit D1, ADR-0091). The admin ledger reads
+    /// attribute a store's postings (its <c>store-{id}</c> account codes) to this tenant. Null on a projection written
+    /// before the column that no payment account could attribute (migration <c>PaymentTenantBinding</c>).
+    /// </summary>
+    public Guid? TenantId { get; set; }
     public required string ReceivableAccountCode { get; set; }
     public required string RevenueAccountCode { get; set; }
     public required string TaxAccountCode { get; set; }

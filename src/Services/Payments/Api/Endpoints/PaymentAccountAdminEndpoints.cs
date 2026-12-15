@@ -45,24 +45,37 @@ public static class PaymentAccountAdminEndpoints
         return app;
     }
 
-    private static async Task<Ok<List<PaymentAccountDto>>> List(Guid tenantId, PaymentsDbContext db, CancellationToken ct)
+    // The tenant is the caller's own; a named one (the Admin console's tenant field) only when the caller may act for it
+    // (ADR-0091). An account of another tenant, loaded by id, is not found.
+    private static async Task<Results<Ok<List<PaymentAccountDto>>, ProblemHttpResult>> List(
+        Guid? tenantId, ClaimsPrincipal user, PaymentsDbContext db, CancellationToken ct)
     {
+        if (AdminTenant.Resolve(user, tenantId, out var tenant) is { } forbidden)
+        {
+            return forbidden;
+        }
+
         var accounts = await db.PaymentAccounts.AsNoTracking()
-            .Where(a => a.TenantId == tenantId)
+            .Where(a => a.TenantId == tenant)
             .OrderBy(a => a.Name)
             .Select(a => ToDto(a))
             .ToListAsync(ct);
         return TypedResults.Ok(accounts);
     }
 
-    private static async Task<Results<Created<PaymentAccountDto>, Conflict<string>>> Create(
+    private static async Task<Results<Created<PaymentAccountDto>, Conflict<string>, ProblemHttpResult>> Create(
         CreatePaymentAccountRequest request, PaymentsDbContext db, IAuditRecorder audit, ClaimsPrincipal user, CancellationToken ct)
     {
+        if (AdminTenant.Resolve(user, request.TenantId, out var tenant) is { } forbidden)
+        {
+            return forbidden;
+        }
+
         PaymentAccount account;
         try
         {
             account = PaymentAccount.Create(
-                request.TenantId, request.StorefrontId, request.Name, request.Provider, request.Mode,
+                tenant, request.StorefrontId, request.Name, request.Provider, request.Mode,
                 request.IsDefaultForStorefront, request.ExternalAccountRef, DateTimeOffset.UtcNow);
         }
         catch (PaymentAccountRuleException ex)
@@ -81,7 +94,7 @@ public static class PaymentAccountAdminEndpoints
         Guid id, UpdatePaymentAccountRequest request, PaymentsDbContext db, IAuditRecorder audit, ClaimsPrincipal user, CancellationToken ct)
     {
         var account = await db.PaymentAccounts.SingleOrDefaultAsync(a => a.Id == id, ct);
-        if (account is null)
+        if (account is null || !AdminTenant.Owns(user, account.TenantId))
         {
             return TypedResults.NotFound();
         }
@@ -107,7 +120,7 @@ public static class PaymentAccountAdminEndpoints
         Guid id, PaymentsDbContext db, IAuditRecorder audit, ClaimsPrincipal user, CancellationToken ct)
     {
         var target = await db.PaymentAccounts.SingleOrDefaultAsync(a => a.Id == id, ct);
-        if (target is null)
+        if (target is null || !AdminTenant.Owns(user, target.TenantId))
         {
             return TypedResults.NotFound();
         }
@@ -137,10 +150,12 @@ public static class PaymentAccountAdminEndpoints
     }
 
     private static async Task<Results<Ok<PaymentAccountReadiness>, NotFound>> Readiness(
-        Guid id, PaymentsDbContext db, CancellationToken ct)
+        Guid id, ClaimsPrincipal user, PaymentsDbContext db, CancellationToken ct)
     {
         var account = await db.PaymentAccounts.AsNoTracking().SingleOrDefaultAsync(a => a.Id == id, ct);
-        return account is null ? TypedResults.NotFound() : TypedResults.Ok(account.CheckReadiness());
+        return account is null || !AdminTenant.Owns(user, account.TenantId)
+            ? TypedResults.NotFound()
+            : TypedResults.Ok(account.CheckReadiness());
     }
 
     private static async Task<Results<Ok<PaymentAccountDto>, NotFound, Conflict<string>>> Transition(
@@ -148,7 +163,7 @@ public static class PaymentAccountAdminEndpoints
         Action<PaymentAccount> action, CancellationToken ct, Func<PaymentAccount, CancellationToken, Task>? postAction = null)
     {
         var account = await db.PaymentAccounts.SingleOrDefaultAsync(a => a.Id == id, ct);
-        if (account is null)
+        if (account is null || !AdminTenant.Owns(user, account.TenantId))
         {
             return TypedResults.NotFound();
         }
