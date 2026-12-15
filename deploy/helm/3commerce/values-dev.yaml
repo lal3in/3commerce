@@ -5,6 +5,15 @@ deploymentEnvironment: dev
 secret:
   name: ""
 
+# kind-deploy runs on a 2-core CI runner: keep the scheduling floor tiny so every pod fits (limits as before, 512Mi).
+resources:
+  requests:
+    cpu: 20m
+    memory: 96Mi
+  limits:
+    memory: 512Mi
+serviceResources: null   # no per-service overrides on kind
+
 # kind-deploy runs on a 2-core CI runner. Deploying all 13 services saturates Postgres + RabbitMQ
 # (concurrent migrate init-containers thundering-herd Postgres; health probes time out), so this overlay
 # deploys the proven 7-service baseline that PR #11 deployed green — enough to prove the Helm chart, the

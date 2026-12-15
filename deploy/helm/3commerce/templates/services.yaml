@@ -12,10 +12,20 @@ metadata:
     app: {{ $svc }}
     {{- include "3commerce.labels" $ | nindent 4 }}
 spec:
-  replicas: 1
+  {{- $rootName := dict "root" $ "name" $svc }}
+  {{- if and $objects (gt (int (include "3commerce.replicaCount" $rootName)) 1) }}
+  {{- fail (printf "replicas.%s > 1 is not possible with objectStore.persistence (a ReadWriteOnce volume) — use a bucket-backed object store first" $svc) }}
+  {{- end }}
+  {{ include "3commerce.replicasLine" $rootName }}
   {{- if $objects }}
   strategy:
     type: Recreate        # ReadWriteOnce object-store volume
+  {{- else }}
+  strategy:
+    type: RollingUpdate   # scheduled jobs are single-flight by a Postgres advisory lock (ADR-0090), so overlap is safe
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
   {{- end }}
   selector:
     matchLabels:
@@ -36,7 +46,15 @@ spec:
           command:
             - /bundles/efbundle-{{ $svc }}
             - --connection
-            - {{ include "3commerce.conn" $svc | quote }}
+            - {{ include "3commerce.conn" (dict "root" $ "svc" $svc) | quote }}
+          {{- if $.Values.database.passwordsSecret }}
+          env:
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $.Values.database.passwordsSecret }}
+                  key: {{ $svc }}
+          {{- end }}
       containers:
         - name: {{ $svc }}
           image: {{ include "3commerce.image" (dict "root" $ "name" $svc) }}
@@ -52,6 +70,7 @@ spec:
             - name: Storage__RootPath
               value: /data/object-store
             {{- end }}
+            {{- include "3commerce.dbEnv" (dict "root" $ "svc" $svc) | nindent 12 }}
             {{- include "3commerce.otelResourceEnv" $ | nindent 12 }}
             {{- if and (ne $.Values.environment "Development") $.Values.secret.name }}
             - name: InternalAuth__PublicKey
@@ -112,16 +131,9 @@ spec:
             - name: object-store
               mountPath: /data/object-store
           {{- end }}
-          readinessProbe:
-            httpGet:
-              path: /health/ready
-              port: 8080
-            timeoutSeconds: 6
-            initialDelaySeconds: 10
-            periodSeconds: 5
-            failureThreshold: 30
+          {{- include "3commerce.probes" (dict "root" $ "live" "/health/live" "ready" "/health/ready" "port" 8080) | nindent 10 }}
           resources:
-            {{- toYaml $.Values.resources | nindent 12 }}
+            {{- include "3commerce.resources" $rootName | nindent 12 }}
       {{- if $objects }}
       volumes:
         - name: object-store

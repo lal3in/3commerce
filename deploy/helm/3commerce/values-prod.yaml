@@ -12,6 +12,10 @@ secret:
 image:
   tag: ""
   pullPolicy: IfNotPresent
+# Per-service DB role passwords (audit C4): `deploy/helm/make-secret.sh --db | kubectl apply -f -` creates this Secret and
+# prints the ALTER ROLE statements to run on the database; the render fails when the name is emptied.
+database:
+  passwordsSecret: 3commerce-db-passwords
 # Postgres is EXTERNAL in prod (managed instance, PITR/WAL archiving): the chart renders only an ExternalName
 # `postgres` Service and FAILS without externalHost. In-cluster instead: --set postgres.deploy=true
 # --set postgres.persistence.enabled=true (+ storageClass/size) and use backup.enabled.

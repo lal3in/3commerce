@@ -7,8 +7,17 @@
 #   helm install 3commerce deploy/helm/3commerce -f deploy/helm/3commerce/values-prod.yaml \
 #     --set image.tag=<sha> --set postgres.externalHost=<host>   (docs/ops/helm-deploy.md)
 #
+#   deploy/helm/make-secret.sh --db [name]   ALSO emits the per-service DB role passwords Secret (audit C4,
+#     3commerce-db-passwords, key = service name) and the matching ALTER ROLE statements: written to $DB_ROLES_SQL
+#     (mode 600) when set, else printed on stderr. Run them on the database (the roles come from
+#     infra/postgres/init-databases.sql or your managed-DB provisioning) BEFORE the helm install/upgrade.
+#     values-prod.yaml requires this Secret (database.passwordsSecret) — the render fails without it.
 set -euo pipefail
+WITH_DB=0
+if [ "${1:-}" = "--db" ]; then WITH_DB=1; shift; fi
 NAME="${1:-3commerce-secrets}"
+DB_SECRET="${DB_SECRET_NAME:-3commerce-db-passwords}"
+SERVICES="identity catalog entity ordering payments fulfillment support marketing pricing audit workflow entitlement usage"
 command -v openssl >/dev/null 2>&1 || { echo "openssl required" >&2; exit 1; }
 
 PRIV="$(openssl ecparam -name prime256v1 -genkey -noout 2>/dev/null | openssl pkcs8 -topk8 -nocrypt 2>/dev/null)"
@@ -35,3 +44,21 @@ data:
 EOF
 
 echo "# admin password (store it): ${ADMIN}" >&2
+
+if [ "$WITH_DB" = 1 ]; then
+  SQL=""
+  echo "---"
+  printf 'apiVersion: v1\nkind: Secret\nmetadata:\n  name: %s\ntype: Opaque\ndata:\n' "$DB_SECRET"
+  for svc in $SERVICES; do
+    PW="$(openssl rand -hex 24)"   # hex only: it sits inside a ';'-separated connection string
+    printf '  %s: %s\n' "$svc" "$(b64 "$PW")"
+    SQL+="ALTER ROLE ${svc}_svc PASSWORD '${PW}';"$'\n'
+  done
+  if [ -n "${DB_ROLES_SQL:-}" ]; then
+    ( umask 077; printf '%s' "$SQL" >"$DB_ROLES_SQL" )
+    echo "# role passwords SQL written to ${DB_ROLES_SQL} (mode 600) — run it on the database, then delete it" >&2
+  else
+    echo "# --- run on the database (then discard) ---" >&2
+    printf '%s' "$SQL" >&2
+  fi
+fi

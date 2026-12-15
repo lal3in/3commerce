@@ -247,6 +247,20 @@ jobs:
           # A registry prefix + pull secret + in-cluster Postgres/RabbitMQ/Kafka/object-store PVCs render and validate too.
           helm template 3commerce deploy/helm/3commerce -f deploy/helm/3commerce/values-prod.yaml --set image.tag=0123456789abcdef --set image.registry=registry.example/3c --set 'image.pullSecrets[0]=regcred' --set postgres.deploy=true --set postgres.persistence.enabled=true --set kafka.deploy=true --set kafka.persistence.enabled=true | kubeconform -strict -summary
           helm template 3commerce deploy/helm/3commerce -f deploy/helm/3commerce/values-dev.yaml --set observability.enabled=true | kubeconform -strict -summary
+          # Real DB credentials + pod hardening (audit C4, ADR-0090): prod REQUIRES the per-service DB password Secret (the committed
+          # _dev passwords must never run outside Development), carries startup/liveness/readiness probes + requests/limits on every
+          # service, renders PodDisruptionBudgets/HPAs only when asked, and refuses >1 replica on an object-store volume.
+          if helm template 3commerce deploy/helm/3commerce $PROD --set database.passwordsSecret= >/dev/null 2>&1; then echo "::error::values-prod rendered without database.passwordsSecret"; exit 1; fi
+          helm template 3commerce deploy/helm/3commerce $PROD > /tmp/prod.yaml
+          if grep -q '_dev;' /tmp/prod.yaml; then echo "::error::values-prod renders a committed _dev DB password"; exit 1; fi
+          [ "$(grep -c 'name: DB_PASSWORD' /tmp/prod.yaml)" -ge 26 ] || { echo "::error::prod services must read DB_PASSWORD from the Secret (app + migrate, 13 services)"; exit 1; }
+          [ "$(grep -c 'startupProbe:' /tmp/prod.yaml)" -ge 17 ] && [ "$(grep -c 'livenessProbe:' /tmp/prod.yaml)" -ge 17 ] || { echo "::error::probes missing on a prod Deployment"; exit 1; }
+          [ "$(grep -c 'cpu: 100m' /tmp/prod.yaml)" -ge 1 ] || { echo "::error::cpu requests missing"; exit 1; }
+          if grep -q 'kind: PodDisruptionBudget\|kind: HorizontalPodAutoscaler' /tmp/prod.yaml; then echo "::error::PDB/HPA rendered at replicas 1 / autoscaling off"; exit 1; fi
+          helm template 3commerce deploy/helm/3commerce $PROD --set replicas.gateway=2 --set replicas.ordering=2 --set autoscaling.enabled=true --set 'autoscaling.targets={gateway,payments}' > /tmp/scaled.yaml
+          kubeconform -strict -summary < /tmp/scaled.yaml
+          [ "$(grep -c 'kind: PodDisruptionBudget' /tmp/scaled.yaml)" = 3 ] && [ "$(grep -c 'kind: HorizontalPodAutoscaler' /tmp/scaled.yaml)" = 2 ] || { echo "::error::expected 3 PDBs (gateway, ordering, payments) + 2 HPAs"; exit 1; }
+          if helm template 3commerce deploy/helm/3commerce $PROD --set replicas.catalog=2 >/dev/null 2>&1; then echo "::error::catalog scaled past 1 on a ReadWriteOnce object store"; exit 1; fi
           # Scheduled DB backups (audit C1) render only with backup.enabled: schema-check both targets (S3 on prod values, PVC on dev).
           helm template 3commerce deploy/helm/3commerce $PROD --set backup.enabled=true --set backup.s3.bucket=ci | kubeconform -strict -summary
           helm template 3commerce deploy/helm/3commerce -f deploy/helm/3commerce/values-dev.yaml --set backup.enabled=true --set backup.target=pvc | kubeconform -strict -summary
