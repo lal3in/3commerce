@@ -19,7 +19,7 @@
          sweep job — MassTransit.Quartz (and its in-memory scheduler) was removed with it.
          Shared scheduling (mt6_3) uses STANDALONE host-scoped DI Quartz — NOT MassTransit.Quartz, whose
          global scheduler bus observer breaks across host create/dispose when wired into every service. -->
-    <PackageVersion Include="Quartz.Extensions.Hosting" Version="3.18.1" />
+    <PackageVersion Include="Quartz.Extensions.Hosting" Version="4.10.0" />
     <!-- Data -->
     <PackageVersion Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.2" />
     <PackageVersion Include="Microsoft.EntityFrameworkCore.Design" Version="$(EfCoreVersion)" />
@@ -47,17 +47,17 @@
          Npgsql (10.0.3 = the Npgsql the EF provider resolves). Stable, and it sees EVERY command — EF, raw SQL,
          the MassTransit outbox/inbox, Quartz — where the EF Core instrumentation is still beta, sees only EF and
          would double-count each command. -->
-    <PackageVersion Include="Npgsql.OpenTelemetry" Version="10.0.3" />
+    <PackageVersion Include="Npgsql.OpenTelemetry" Version="11.0.0" />
     <!-- Valkey spans (audit P2-4): beta upstream, so it is OFF unless Telemetry:Redis:Tracing=true. Pinned to the
          beta built against OpenTelemetry $(OtelVersion) (later betas require a newer OTel API). -->
     <PackageVersion Include="OpenTelemetry.Instrumentation.StackExchangeRedis" Version="1.16.0-beta.1" />
-    <PackageVersion Include="StackExchange.Redis" Version="2.8.16" />
+    <PackageVersion Include="StackExchange.Redis" Version="3.5.0" />
     <!-- Web -->
     <PackageVersion Include="Microsoft.AspNetCore.OpenApi" Version="10.0.9" />
     <!-- Pin transitive Microsoft.OpenApi off the vulnerable 2.0.0 (GHSA-v5pm-xwqc-g5wc / NU1903); 2.9.0 is same-major, API-compatible. -->
-    <PackageVersion Include="Microsoft.OpenApi" Version="2.9.0" />
+    <PackageVersion Include="Microsoft.OpenApi" Version="3.11.1" />
     <!-- Payments (ADR-0014) -->
-    <PackageVersion Include="Stripe.net" Version="48.4.0" />
+    <PackageVersion Include="Stripe.net" Version="53.2.1" />
     <!-- Auth (ADR-0012: vetted crypto only) -->
     <PackageVersion Include="Konscious.Security.Cryptography.Argon2" Version="1.3.1" />
     <PackageVersion Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.9" />
@@ -65,13 +65,13 @@
     <!-- Pin transitive Microsoft.Bcl.Cryptography (pulled by Microsoft.IdentityModel.Tokens) off 10.0.2 (GHSA-jhxf-6qff-p2jg /
          CVE-2026-128145, .NET DoS, published 2026-12-10; patched 10.0.16, same major). Referenced where it resolves:
          Gateway, Gateway.Tests, IntegrationTests. -->
-    <PackageVersion Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.Bcl.Cryptography" Version="11.0.1" />
     <!-- Hosting -->
     <PackageVersion Include="Microsoft.Extensions.Hosting" Version="$(EfCoreVersion)" />
     <!-- Testing -->
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.6.0" />
     <PackageVersion Include="xunit" Version="2.9.3" />
-    <PackageVersion Include="xunit.runner.visualstudio" Version="3.1.5" />
+    <PackageVersion Include="xunit.runner.visualstudio" Version="4.0.2" />
     <PackageVersion Include="Microsoft.AspNetCore.Mvc.Testing" Version="10.0.9" />
     <PackageVersion Include="Microsoft.EntityFrameworkCore.InMemory" Version="$(EfCoreVersion)" />
     <PackageVersion Include="Testcontainers.PostgreSql" Version="4.12.0" />
