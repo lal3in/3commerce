@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 # Build context must be the repo root (central package management lives there):
 #   docker build -f src/Gateway/Dockerfile .
-FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+FROM mcr.microsoft.com/dotnet/sdk:11.0 AS build
 WORKDIR /src
 COPY . .
 # Release identity (ADR-0064): GIT_SHA (an env var here) -> SourceRevisionId via Directory.Build.props and
@@ -15,7 +15,7 @@ RUN --mount=type=cache,target=/root/.nuget/packages,sharing=locked dotnet publis
 # every .NET Dockerfile and its output is copied right above the app, so the layer is shared by all images. The image
 # only CARRIES the profiler: it loads only when the deployment sets CORECLR_ENABLE_PROFILING=1 + LD_PRELOAD (Helm
 # profiling.enabled, deploy/.env.dev).
-FROM mcr.microsoft.com/dotnet/sdk:10.0 AS profiler
+FROM mcr.microsoft.com/dotnet/sdk:11.0 AS profiler
 ARG TARGETARCH
 RUN set -eu; \
     case "${TARGETARCH:-amd64}" in \
@@ -30,7 +30,7 @@ RUN set -eu; \
     mkdir -p /pyroscope && tar xzf /tmp/pyroscope.tgz -C /pyroscope && rm /tmp/pyroscope.tgz; \
     strip --strip-debug /pyroscope/Pyroscope.Profiler.Native.so
 
-FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
+FROM mcr.microsoft.com/dotnet/aspnet:11.0 AS runtime
 RUN apt-get update && apt-get install -y --no-install-recommends curl && rm -rf /var/lib/apt/lists/*
 COPY --from=profiler /pyroscope /pyroscope
 ENV CORECLR_PROFILER={BD1A650D-AC5D-4896-B64F-D6FA25D6B26A} \
