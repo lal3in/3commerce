@@ -217,10 +217,13 @@ compose-smoke failure was a NuGet **cache-mount race**, not a code bug. Match th
 │   ├── lib/release.sh             # release identity (ADR-0064): release_revision (HEAD SHA + -dirty) / release_version — what builds + images are stamped with
 │   ├── lib/glitchtip.sh           # the dev GlitchTip error inbox (ADR-0067): glitchtip_dsn backend|storefront (SENTRY_DSN for bare-run), glitchtip_api
 │   ├── lib/hosts.sh · procs.sh · preflight.sh · volumes.sh  # host-check targets · process hygiene (run-all/dev-up/dev-down) · Docker-VM memory preflight · dev/containerized volume keep-set + cleanup
+│   ├── lib/net.sh · prod-secrets.sh  # bounded + retried git/gh calls for promote/pr-merge (audit C5) · launch.sh --env prod's saved key set (deploy/.secrets.prod, git-ignored)
+│   ├── tests/release-tooling.sh   # hermetic release-script checks (fake gh + bare origin + slow ssh): promote gate semantics, hang guards, prod key set — e2e-verify A9b + CI build-test
 │   ├── lib/client-ip.sh           # the storefront's client-IP signing key (ADR-0081): the committed dev key for dev-up / e2e-verify / launch.sh dev
 │   └── screenshots/               # screenshot-history CLI + index builder (shots.cjs, lib.cjs)
 ├── test-artifacts/screenshots/    # GITIGNORED screenshot history: runs/<runId>/…, INDEX.md, index.json
-├── .github/workflows/ci.yml      # jobs: changes, build-test (build/format/unit), integration, browser-e2e (Playwright), docker matrix, compose-smoke, kind-deploy (+ kubeconform of the Helm chart dev/prod values)
+├── .github/workflows/ci.yml      # jobs: changes, build-test (build/format/unit + release-tooling), integration, browser-e2e (Playwright), docker matrix, compose-smoke, kind-deploy (+ kubeconform of the Helm chart dev/prod values); PR concurrency, contents:read token, job timeouts, SHA-pinned actions (ADR-0058 amendment)
+├── .github/dependabot.yml        # weekly grouped bumps: NuGet (no MassTransit majors), storefront pnpm, actions, Dockerfile base images
 ├── 3commerce.sln                  # every project (63 incl. tests); Directory.Build.props / Directory.Packages.props (CPM)
 ├── src/
 │   ├── BuildingBlocks/

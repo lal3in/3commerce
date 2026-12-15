@@ -74,7 +74,7 @@
               <tr><td><code>--fresh</code></td><td><code>docker compose down -v</code> first — drops the Postgres volume so init SQL re-runs, migrations re-apply, catalog is empty: a brand-new deployment.</td></tr>
               <tr><td><code>--reuse</code></td><td>keep existing data; just (re)launch (default).</td></tr>
               <tr><td><code>--env dev</code></td><td>committed dev ES256 keys, admin auto-seeded (default).</td></tr>
-              <tr><td><code>--env prod</code></td><td>mint a fresh keypair, inject it, and <strong>enforce the BL-11 secret gate</strong> (<code>DevSecretGuard</code> refuses the committed dev key outside <code>Development</code>). Notifications refuses to boot on its logging-only email sender unless you opt in: <code>NOTIFICATIONS_ALLOW_LOGGING_SENDER=true scripts/launch.sh --env prod</code>.</td></tr>
+              <tr><td><code>--env prod</code></td><td>inject the prod key set (ES256 keypair, admin password, client-IP, storefront-access and MFA keys — minted once into the git-ignored <code>deploy/.secrets.prod</code>, <strong>reused on <code>--reuse</code></strong>, re-minted on <code>--fresh</code>; rotate with <code>scripts/rotate-secrets.sh --launch-env</code>) and <strong>enforce the BL-11 secret gate</strong> (<code>DevSecretGuard</code> refuses the committed dev key outside <code>Development</code>). Notifications refuses to boot on its logging-only email sender unless you opt in: <code>NOTIFICATIONS_ALLOW_LOGGING_SENDER=true scripts/launch.sh --env prod</code>.</td></tr>
             </tbody>
           </table>
         </div>

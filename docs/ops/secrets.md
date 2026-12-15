@@ -81,6 +81,36 @@ ready-to-paste environment variables (it writes nothing). Then:
    a reverse proxy or ingress, list that proxy in `ForwardedHeaders:KnownProxies` / `KnownNetworks` (ADR-0081), or every
    request is judged by the proxy's own address. A malformed entry stops the start.
 
+## The containerized prod stack (`scripts/launch.sh --env prod`)
+
+`launch.sh --env prod` generates its own key set — ES256 keypair, admin password, client-IP key, storefront-access key,
+MFA key — and keeps it in **`deploy/.secrets.prod`** (`PROD_SECRETS_FILE` overrides; mode 600, git-ignored and excluded
+from every Docker build context; `scripts/lib/prod-secrets.sh`, audit C5):
+
+| Launch | Keys |
+|---|---|
+| first `--env prod` launch (no file yet) | minted and saved (a warning names the risk if the Postgres volume already holds MFA-enrolled users) |
+| `--reuse` (the default) | **loaded from the file**, so sessions, enrolled MFA and password-store/preview links survive the relaunch |
+| `--fresh` | minted and saved; the database is dropped too, so nothing sealed with the old keys remains |
+| a damaged file (a key missing, an unreadable keypair) | the launch **refuses**: restore it, or start over with `--fresh`. It is never silently re-minted |
+
+Before audit C5 every launch minted a new set: every session ended, and Identity could no longer open TOTP secrets
+sealed with the previous `Mfa__SecretKey` (ADR-0085), which meant MFA re-enrolment for everyone.
+
+**Back the file up with the database.** Losing it is like losing the MFA key: every enrolled user re-enrols.
+
+**Rotating it** (keeps the data):
+
+```bash
+scripts/rotate-secrets.sh --launch-env                       # new keys; old MFA key kept as MFA_PREVIOUS_SECRET_KEYS; old file → .bak
+scripts/launch.sh --reuse --env prod                         # sessions end; Identity re-seals every TOTP secret (log event 4125 MfaSecretsSealed)
+scripts/rotate-secrets.sh --launch-env --drop-previous-mfa   # once 4125 is logged
+scripts/launch.sh --reuse --env prod
+```
+
+`docker-compose.prod.yml` passes `MFA_PREVIOUS_SECRET_KEYS` to Identity as `Mfa__PreviousSecretKeys`. Delete the `.bak`
+copy once the relaunch is healthy.
+
 ## Verifying the gate
 
 With a non-Development environment and the dev key still in place, startup fails fast:

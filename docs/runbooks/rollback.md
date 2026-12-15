@@ -44,9 +44,13 @@ scripts/build-images.sh                           # bounded builder, stamps GIT_
 scripts/launch.sh --reuse --env prod              # --reuse keeps the Postgres volume; NEVER --fresh (it drops the data)
 ```
 
-`launch.sh --env prod` mints a **new** ES256 keypair, client-IP key, storefront-access key and MFA key on every run (BL-11): every
-session ends, and **Identity cannot open TOTP secrets sealed with the previous `Mfa__SecretKey`** — export the old
-`MFA_SECRET_KEY` first if you need MFA to keep working, or plan for re-enrolment. Bare-run dev: `git switch` + `scripts/run-all.sh stop && start`.
+`launch.sh --env prod --reuse` **reuses** the saved key set in `deploy/.secrets.prod` (ES256 keypair, admin password,
+client-IP, storefront-access and MFA keys; audit C5): sessions, enrolled MFA and signed links survive the rollback. Keep
+that file (mode 600, git-ignored) — it is not in git, so `git switch` doesn't touch it — and back it up with the database:
+without it the next launch mints a new set, every session ends and **Identity cannot open TOTP secrets sealed with the
+lost `Mfa__SecretKey`** (everyone re-enrols MFA). A release that predates audit C5 has no such file and mints keys on
+every run; launch it with the current `scripts/launch.sh` if you can, or plan for re-enrolment. Rotating is deliberate:
+`scripts/rotate-secrets.sh --launch-env` (docs/ops/secrets.md). Bare-run dev: `git switch` + `scripts/run-all.sh stop && start`.
 
 ## 3. Git (ADR-0058)
 

@@ -1035,6 +1035,13 @@
 #       server (real init-databases.sql roles/DBs, a 200-row ledger, RLS FORCE, grants) -> db-restore.sh into an EMPTY server; row counts,
 #       trial balance 0, owners, grants, RLS and migration head equal; a corrupted backup is refused; --keep N prunes; the Helm chart's
 #       files/db-backup.sh + init-databases.sql copies equal scripts/ + infra/ (skipped, not failed, when docker is unavailable)
+#   A9b Release tooling, hermetic (scripts/tests/release-tooling.sh; audit C5, ADR-0058 amendment; also CI build-test): fake gh +
+#       throwaway bare origin + fake slow ssh. promote.sh: a skipped heavy gate inherits only from the last commit it RAN on
+#       (green), through commits with changes=success; red/neutral/foreign-app/unbounded/no-run → refused; a stalled fetch or
+#       push is killed (NET_TIMEOUT) and retried, a push that landed but stalled is detected by re-fetching the stage; a gh 502
+#       is retried. pr-merge-on-green.sh: a merge reported failed but MERGED → exit 0. launch.sh --env prod's key set: minted
+#       once (mode 600), reused on --reuse, re-minted on --fresh, damaged file refused; rotate-secrets.sh --launch-env keeps the
+#       old MFA key as previous, --drop-previous-mfa finishes; the file is git- and docker-ignored
 #
 # Live full-stack (only with --live; exercises the gateway + storefront paths the
 # in-process integration tests do not):
@@ -1667,6 +1674,10 @@ run_automated() {
   else
     echo "  SKIP A9 drill (docker not available)"
   fi
+
+  stage "A9b Release tooling (promote gates, git/gh hang guards, prod key set — hermetic)"
+  if "$ROOT/scripts/tests/release-tooling.sh" >/tmp/3c-release-tooling.log 2>&1; then pass "A9b $(tail -1 /tmp/3c-release-tooling.log)"
+  else fail "A9b release tooling"; grep -E 'FAIL|\|' /tmp/3c-release-tooling.log | tail -30; fi
 }
 
 # ── Live full-stack smoke ────────────────────────────────────────────────────
