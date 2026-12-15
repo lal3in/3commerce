@@ -68,7 +68,8 @@ builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<PaymentEventProcessor>();
 builder.Services.AddScoped<CancelledOrderPayments>(); // orphan payments (cancelled orders): book, then refund (ADR-0076)
 // payments_webhook_unmatched_total{outcome} / payments_webhook_unmatched_backlog — webhooks that overtook their
-// payment intent (ADR-0075); the unmatched-webhook alerts are audit WP C3.
+// payment intent (ADR-0075) — plus payment/refund outcomes and the ledger trial balance (PaymentOutcomeMetrics), all on
+// the 3commerce.payments meter; the alert rules are ADR-0089.
 builder.Services.ConfigureOpenTelemetryMeterProvider(metrics => metrics.AddMeter(PaymentWebhookMetrics.MeterName));
 builder.Services.AddScoped<WebhookSecretService>();
 builder.Services.AddScoped<WebhookRegistrationService>();
@@ -86,7 +87,9 @@ if (builder.Configuration.GetValue("Scheduling:Enabled", true))
     builder.Services.AddScheduledJobs(builder.Configuration, "payments", jobs => jobs
         .Add<DailyJournalScheduledJob>("daily-journal", "0 0 2 * * ?")
         .Add<SubscriptionAutoRenewJob>("subscription-auto-renew", "0 0/15 * * * ?")
-        .Add<UsageChargeRetryJob>("usage-charge-retry", "0 30 * * * ?"));
+        .Add<UsageChargeRetryJob>("usage-charge-retry", "0 30 * * * ?")
+        // payments_ledger_imbalance_minor{currency}: the trial balance behind the "Ledger out of balance" alert (ADR-0089).
+        .Add<LedgerTrialBalanceJob>(LedgerTrialBalanceJob.JobName, LedgerTrialBalanceJob.Cron));
 }
 builder.Services.AddSingleton<IXeroClient, LoggingXeroClient>();
 builder.Services.AddScoped<DailyJournalJob>();

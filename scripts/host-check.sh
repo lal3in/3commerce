@@ -40,6 +40,7 @@ run_on() { # run_on "<transport>|<detail>" "<remote shell>"
 
 # ── the probe: one self-contained snippet that runs on the target and reports everything ─────────
 probe() {
+RULES_WANT=$(grep -cE '^      - uid: tc-' deploy/observability/grafana/provisioning/alerting/rules.yml 2>/dev/null || echo '?')  # ADR-0089
 cat <<PROBE
 set +e
 osr="\$(uname -s)"
@@ -72,13 +73,14 @@ echo "── observability ──"
 # alerts = the Grafana-provisioned alert rules (count; 0 = provisioning failed — see the grafana container log);
 # glitchtip = the error inbox (ADR-0067; dev infra :8000 — in k8s it is the separate glitchtip release, port-forward it).
 # pyroscope = continuous profiling (ADR-0068; dev :4040 — in k8s the pyroscope release in the observability namespace).
-for x in 9090:prometheus:/-/healthy 3001:grafana:/api/health 13133:otel:/ 8027:faro:/ 3100:loki:/ready 3200:tempo:/ready 9009:mimir:/ready 8000:glitchtip:/_health/ 4040:pyroscope:/ready; do
+# pg-exporter = postgres-exporter (ADR-0089; dev :9187, the Postgres alerts' source — in k8s the postgres-exporter Deployment).
+for x in 9090:prometheus:/-/healthy 3001:grafana:/api/health 13133:otel:/ 8027:faro:/ 3100:loki:/ready 3200:tempo:/ready 9009:mimir:/ready 8000:glitchtip:/_health/ 4040:pyroscope:/ready 9187:pg-exporter:/metrics; do
   pt=\${x%%:*}; nm=\$(echo "\$x"|cut -d: -f2); pa=\${x##*:}
   cc=\$(curl -s -o /dev/null -w '%{http_code}' -m2 http://localhost:\$pt\$pa 2>/dev/null); { [ "\$cc" = 000 ] || [ -z "\$cc" ]; } && cc=down
   printf '  %-11s %s\n' "\$nm" "\$cc"
 done
 ar=\$(curl -fs -m3 -u "admin:\${GRAFANA_ADMIN_PASSWORD:-admin}" http://localhost:3001/api/v1/provisioning/alert-rules 2>/dev/null)
-[ -n "\$ar" ] && printf '  %-11s %s provisioned rule(s)\n' alerts "\$(echo "\$ar" | grep -o '"uid":"tc-[a-z0-9-]*"' | wc -l | tr -d ' ')"; true
+[ -n "\$ar" ] && printf '  %-11s %s provisioned rule(s) (rules.yml has $RULES_WANT)\n' alerts "\$(echo "\$ar" | grep -o '"uid":"tc-[a-z0-9-]*"' | wc -l | tr -d ' ')"; true
 
 echo "── compose ──"
 docker compose ls 2>/dev/null | tail -n +2 | sed 's/^/  /' || echo "  (not a compose host)"

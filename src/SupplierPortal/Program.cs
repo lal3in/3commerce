@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Localization;
 using Microsoft.Extensions.Options;
+using ThreeCommerce.BuildingBlocks.Observability;
 using ThreeCommerce.BuildingBlocks.Observability.Blazor;
 using ThreeCommerce.BuildingBlocks.Observability.ClientIp;
 using ThreeCommerce.BuildingBlocks.Observability.WebSecurity;
@@ -32,6 +33,8 @@ builder.Services.Configure<RequestLocalizationOptions>(options =>
 // Traces/metrics/logs with the ADR-0064 release identity (audit P1-4) + circuit lifecycle logs with tenant/user ids.
 // Light helper: no MassTransit/EF. Supplier actions become one trace portal → gateway → services.
 builder.AddBlazorServerTelemetry("supplier-portal");
+// Heartbeat gauge service_health_ready (no checks here: always 1 while the process runs) — the "Service down" alert (ADR-0089).
+builder.Services.AddHealthMetrics();
 
 builder.Services.AddRazorComponents().AddInteractiveServerComponents();
 // The cookie carries the Identity session token and never outlives it: re-checked against Identity per request

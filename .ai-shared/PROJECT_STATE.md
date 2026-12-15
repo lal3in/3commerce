@@ -65,8 +65,9 @@ Last updated: 2026-11-27 (`develop` = `test` = `main` = `6c290572`, #354 — eve
   self-hosted LGTM backend + collector, Faro receiver, 12-month security logs, email alerting, tail
   sampling (ADR-0065); .NET DB/messaging/runtime instrumentation, Blazor portals, Kafka traceparent;
   anonymous storefront RUM via the `/rum` relay + SSR tracing (ADR-0066); GlitchTip error inbox
-  (ADR-0067); Pyroscope continuous profiling (ADR-0068); deploy markers + SLO dashboard (ADR-0069) —
-  all on by default in the dev infra set. Alert recipient lives in `deploy/observability/alerting.env`
+  (ADR-0067); Pyroscope continuous profiling (ADR-0068); deploy markers + SLO dashboard (ADR-0069);
+  25 alert rules covering outages + money (services, Postgres, RabbitMQ, disk, outbox, checkout, webhooks, payments,
+  ledger) with hard memory caps on Loki/Tempo/Mimir/collector (ADR-0089) — all on by default in the dev infra set. Alert recipient lives in `deploy/observability/alerting.env`
   (placeholder `test@test.com` until the owner names the real address).
 - **Tooling + release flow**: feature → `develop` → `test` → `main` with fast-forward promotions
   (ADR-0058, `scripts/promote.sh`, `scripts/pr-merge-on-green.sh`); all-or-nothing local infra

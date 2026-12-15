@@ -4,6 +4,7 @@ using MassTransit.Middleware.Outbox;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -92,6 +93,9 @@ public static class MassTransitExtensions
         });
 
         services.UseReadCommittedOutboxDelivery<TDbContext>();
+        // messaging_outbox_pending / messaging_outbox_oldest_age_seconds — the "Outbox backlog" alert (ADR-0089).
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddHostedService<OutboxBacklogSampler<TDbContext>>();
         return services;
     }
 

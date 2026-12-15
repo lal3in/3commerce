@@ -103,15 +103,18 @@ docker compose --profile observability up -d otel-collector loki tempo mimir pro
   Prometheus scrape target. Redacts secrets/emails, drops background noise, and labels authentication /
   permission-denied logs `log_category=security` (kept 12 months; other logs 30 days).
 - **Grafana** (`:3001`, admin/admin by default — change `GRAFANA_ADMIN_PASSWORD`) provisions the datasources,
-  dashboards and **alert rules** (5xx > 1 %, p95 latency, `_error` queues, error-log spikes, Valkey, collector
-  heartbeat). Alerts go by email to `ALERT_EMAIL_TO`, set in `deploy/observability/alerting.env` (placeholder `test@test.com`);
+  dashboards and **25 alert rules** (5xx > 1 %, p95 latency, `_error` queues, error-log spikes, Valkey, collector
+  heartbeat; since ADR-0089 also service down/not ready, Postgres down + connections, RabbitMQ down + alarms, disk,
+  outbox backlog, stuck checkouts, unmatched webhooks, orphan refunds, stock shortfalls, payment/refund failures and
+  ledger imbalance — `scripts/check-alert-rules.sh` proves they evaluate). Alerts go by email to `ALERT_EMAIL_TO`, set in `deploy/observability/alerting.env` (placeholder `test@test.com`);
   enable sending with `GRAFANA_SMTP_ENABLED=true GRAFANA_SMTP_HOST=host:port GRAFANA_SMTP_USER=…
   GRAFANA_SMTP_PASSWORD=… GRAFANA_SMTP_FROM=…` in your shell before `dev-up.sh`.
 
 **Production (Helm, ADR-0065):** install the self-hosted LGTM set first —
 `S3_ENDPOINT=… S3_REGION=… deploy/helm/observability/install-lgtm.sh` (upstream Loki/Tempo/Mimir on object
 storage + Grafana with the same dashboards and alert rules; needs the Secrets `lgtm-object-storage`,
-`grafana-admin`, `grafana-alerting` — see the script header). `values-prod.yaml` turns on the chart's
+`grafana-admin`, `grafana-alerting` — see the script header) — plus, in the app namespace, `postgres-exporter`
+(a `pg_monitor` role's password for the Postgres alerts, ADR-0089). `values-prod.yaml` turns on the chart's
 collector with `observability.backend=external` and tail sampling (errors, > 800 ms, checkout/payment
 routes, 15 % of the rest). `--template` renders the four charts for review without a cluster. Operating
 it: [`docs/runbooks/observability.md`](../runbooks/observability.md).
@@ -264,7 +267,7 @@ The seeded dev admin is `admin@3commerce.local` / `dev-admin-password-1` (Develo
 | `Payments:WebhookBaseUrl` | Payments | `http://localhost:8080` | Public base URL used when a payment account is activated: the provider webhook endpoint is (re)registered at `{base}/webhooks/{provider}` and its signing secret rotated in. Set to the real public gateway URL per environment. |
 | `Mfa:PlatformMinimum` | Identity | `0` (none) | Platform-wide MFA floor for operator accounts. |
 | `Publishing:PreviewSecret` | Marketing | `dev-preview-secret` (code fallback) | Signs publishing preview links — rotate outside dev. |
-| `Scheduling:Enabled` | Payments, Usage, Marketing | `true` | Quartz schedulers + the Scheduled-Job Manager control surface (`/admin/jobs/*`). Jobs: `daily-journal` (Payments), `subscription-auto-renew` (Payments, every 15 min — renews due subs per storefront at that storefront's configured daily time, default 12:00:00, set via `PUT /api/payments/admin/billing-schedules/{storefrontId}`), `usage-charge-retry` (Payments, hourly — dunning retries of declined usage charges, days 1/3/7), `usage-period-close` (Usage — daily period close + prepaid auto-load safety-net sweep), `scheduled-publish` (Marketing). Operators can run-now / pause / edit each job's cron from Mission Control (overrides persist). Integration tests turn it off. |
+| `Scheduling:Enabled` | Payments, Usage, Marketing | `true` | Quartz schedulers + the Scheduled-Job Manager control surface (`/admin/jobs/*`). Jobs: `daily-journal` (Payments), `ledger-trial-balance` (Payments, every 5 min — the ledger imbalance metric, ADR-0089), `subscription-auto-renew` (Payments, every 15 min — renews due subs per storefront at that storefront's configured daily time, default 12:00:00, set via `PUT /api/payments/admin/billing-schedules/{storefrontId}`), `usage-charge-retry` (Payments, hourly — dunning retries of declined usage charges, days 1/3/7), `usage-period-close` (Usage — daily period close + prepaid auto-load safety-net sweep), `scheduled-publish` (Marketing). Operators can run-now / pause / edit each job's cron from Mission Control (overrides persist). Integration tests turn it off. |
 | `Quartz:MisfirePolicy` | Any Quartz-scheduled service | `DoNothing` | How a trigger recovers after a missed fire time (e.g. downtime): `DoNothing` (skip to the next scheduled fire) or `FireAndProceed` (run once immediately, then resume). |
 | `Quartz:MaxJobRetries` | Any Quartz-scheduled service | `0` | In-process bounded retries for a failing job before the run is recorded failed. `0` = no retry (fail on first error). |
 | `Quartz:RetryDelaySeconds` | Any Quartz-scheduled service | `5` | Delay between bounded retries. |

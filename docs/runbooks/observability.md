@@ -1,4 +1,4 @@
-# Observability runbook — collector, LGTM backends, alerts (ADR-0065)
+# Observability runbook — collector, LGTM backends, alerts (ADR-0065, ADR-0089)
 
 What runs where, how to check it, and what to do when an alert email arrives. Decisions: ADR-0065 (Q1–Q8),
 ADR-0029 (SLOs), ADR-0064 (release identity). Messaging-specific operations: `messaging-observability.md`.
@@ -21,8 +21,9 @@ Tenant: production backends are multi-tenant; everything is written and read wit
 ## Health checks
 
 ```bash
-scripts/doctor.sh                 # local: collector, Faro receiver, Grafana, alert rules (expect 8), GlitchTip + issues, Pyroscope + profiled services
+scripts/doctor.sh                 # local: collector, Faro receiver, Grafana, alert rules (expected = rules.yml, 25), GlitchTip + issues, Pyroscope, postgres-exporter
 scripts/host-check.sh local       # + Loki/Tempo/Mimir /ready, Prometheus, alert rule count
+scripts/check-alert-rules.sh      # every rule provisioned, none in evaluation error, every query runs, source metrics present (e2e-verify L20e)
 curl -s localhost:13133/          # collector: {"status":"Server available", …}
 curl -s -o /dev/null -w '%{http_code}\n' localhost:8027/   # Faro receiver: 405 (GET) = listening
 curl -s -u admin:admin localhost:3001/api/v1/provisioning/alert-rules | grep -o '"uid":"tc-[^"]*"'
@@ -36,13 +37,17 @@ Production: `kubectl -n <app-ns> get pods -l app=otel-collector`, `kubectl -n ob
    No bucket lifecycle rule shorter than the retention — the backends expire data themselves.
 2. Secrets in `observability`: `lgtm-object-storage` (`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`; skip with
    workload identity), `grafana-admin` (`admin-user`, `admin-password`), `grafana-alerting` (`ALERT_EMAIL_TO`,
-   `GF_SMTP_HOST`, `GF_SMTP_USER`, `GF_SMTP_PASSWORD`, `GF_SMTP_FROM_ADDRESS`).
+   `GF_SMTP_HOST`, `GF_SMTP_USER`, `GF_SMTP_PASSWORD`, `GF_SMTP_FROM_ADDRESS`). In the APP namespace, for the Postgres
+   alerts (ADR-0089): a `pg_monitor` role on the managed Postgres (`CREATE ROLE postgres_exporter LOGIN PASSWORD '…' IN
+   ROLE pg_monitor;`) and `kubectl create secret generic postgres-exporter --from-literal=PGPASSWORD='…'` — values-prod
+   points `observability.postgresExporter` at it (the render fails without a Secret name for an external Postgres).
 3. Review: `deploy/helm/observability/install-lgtm.sh --template` (renders to `.run/lgtm-rendered/`).
 4. Install: `S3_ENDPOINT=… S3_REGION=… deploy/helm/observability/install-lgtm.sh`.
 5. App: `helm upgrade --install 3commerce deploy/helm/3commerce -f deploy/helm/3commerce/values-prod.yaml`
    (`observability.enabled=true`, `backend=external`, tail sampling on). Set
    `observability.collector.clusterName` and add a cloud detector to `resourceDetectors` per cluster.
-6. Verify: Grafana → Alerting lists 8 rules in folder *3commerce alerts*; Explore → Loki
+6. Verify: Grafana → Alerting lists 25 rules in folder *3commerce alerts*, none in *Error*, and *Postgres down* /
+   *RabbitMQ down* are Normal (they alert on NO data — a missing scrape is loud); Explore → Loki
    `{service_name="identity"}` returns logs; `{log_category="security"}` returns auth logs once any are written.
 
 Changing the alert recipient: edit `ALERT_EMAIL_TO` in `deploy/observability/alerting.env` (one file for dev and prod;
@@ -101,10 +106,133 @@ rate limiting fails open/closed per partition (ADR-0044). Check the Valkey conta
 the *Redis overview* dashboard.
 
 ### OTel collector down
-No collector heartbeat for 5 min: **no telemetry is being stored**. Dev: `docker logs 3commerce-otel-collector`
-(a config error stops it at boot — validate as above). Prod: `kubectl logs deploy/otel-collector`; an OOM restart
-means raise `observability.collector.resources.limits.memory` (memory_limiter keeps 80 % of it). If the collector
-is up but this fires, Mimir is not accepting writes (check the `mimir-distributor` and Kafka pods).
+No collector heartbeat **stored** for 5 min: **telemetry is being lost**. Two causes:
+1. **The collector is down.** Dev: `docker logs 3commerce-otel-collector` (a config error stops it at boot — validate
+   as above). Prod: `kubectl logs deploy/otel-collector`; an OOM restart means raise
+   `observability.collector.resources.limits.memory` (memory_limiter keeps 80 % of it; dev caps it at 512M).
+2. **The collector is up but Mimir refuses its samples.** First check
+   `curl -s localhost:9009/metrics | grep cortex_discarded_samples_total` (prod: the distributor pods' `/metrics`).
+   `reason="per_user_series_limit"` = the tenant's active-series ceiling is full and EVERY new series is dropped — and
+   every restart of anything mints new series (a new `service_instance_id`), so it is exactly the freshly restarted
+   collector and services that vanish. That was the 2026-12-10 "flap" (ADR-0089): ~50 min without OTLP metrics until
+   head compaction freed series. The ceiling is `max_global_series_per_user` (300k: `deploy/observability/mimir.yaml`,
+   `values-mimir.yaml`, the in-chart Mimir); raise it if `cortex_ingester_active_series` sits near it. Other reasons
+   (`rate_limited`, `out_of_order`) point at the ingestion limits. In prod also check the `mimir-distributor` and Kafka pods.
+
+A query that FAILS (Mimir down or still starting) is not this alert: every rule has `execErrState: Error`, so Grafana
+raises its own *DatasourceError* alert, named after the rule, instead.
+
+### Outbox backlog
+The oldest message in a service's transactional outbox has waited > 5 min for the broker (`messaging_outbox_oldest_age_seconds`,
+sampled every 30 s from `<schema>."OutboxMessage"`; `messaging_outbox_pending` is the count). The service committed the
+write but its event has not left: projections, sagas and emails downstream are stalled. In order: *RabbitMQ down* /
+*RabbitMQ resource alarm* firing? The service's log (`.run/<svc>.log`, `kubectl logs`) for `BusOutboxDeliveryService`
+errors — a message the broker refuses blocks its batch. A burst (a catalog import) shows a high count but a low age.
+
+### Service down
+A service that reported in the last day has sent no readiness heartbeat (`service_health_ready`, every 30 s from every
+.NET process — the 13 services, Notifications, gateway, Admin, SupplierPortal) for 3 min. Dev: `scripts/doctor.sh`
+(lists the down service + its last error lines from `.run/<svc>.log`). Prod: `kubectl get pods`, `kubectl describe pod`
+(CrashLoopBackOff / OOMKilled / ImagePullBackOff), `kubectl logs --previous`. Gated on a collector that has been up for
+10 min, so a fresh bring-up does not fire while the services are still starting. A service retired on purpose clears after
+a day; silence it until then. The storefront (Node) is not covered by this rule — its outages show as 5xx at the gateway.
+
+### Service not ready
+A service runs but one of its readiness checks fails (`service_health_check_ready{check}` 0 — the checks `/health/ready`
+runs: `database`, the MassTransit bus `masstransit-bus`); `/health/ready` answers 503 and Kubernetes takes it out of its
+Service. `database` → see *Postgres down* / *Postgres connections*; the bus check → *RabbitMQ down*.
+
+### Postgres down
+`pg_up` 0 from postgres-exporter (dev: the infra `portals` set, `:9187`; Kubernetes: the `postgres-exporter` Deployment).
+**No data also alerts**: the exporter or its scrape is missing, and without it the connection rule is blind. Dev:
+`docker logs 3commerce-postgres`, `scripts/doctor.sh`. Prod: the managed instance's console (failover, storage full,
+maintenance); `kubectl logs deploy/postgres-exporter` for authentication errors (the `postgres-exporter` Secret / its
+`pg_monitor` role).
+
+### Postgres connections above 80 percent
+Σ backends (`pg_stat_database_numbackends`) ÷ `max_connections` (300) > 80 % for 5 min; at 100 % every new connection
+fails with `53300`. Budget (ADR-0087): 14 DBs × `Maximum Pool Size=16` = 224, the rest for GlitchTip, pgAdmin,
+migrations and psql. Who holds them: `SELECT datname, usename, state, count(*) FROM pg_stat_activity GROUP BY 1,2,3
+ORDER BY 4 DESC;`. More replicas of a service multiply its pool — re-check the sum (`ConnectionPoolBudgetTests`) or put
+PgBouncer in front (ADR-0032).
+
+### RabbitMQ down
+The collector's scrape of the broker's `rabbitmq_prometheus` endpoint (`rabbitmq:15692`, in-process in the broker)
+fails: the broker is down or unreachable. **No data also alerts**: without this scrape the *_error queue* rule is inert
+(audit ops 13 — it was, in production, until ADR-0089 added the scrape to the Helm collector). Dev:
+`docker logs 3commerce-rabbitmq`; prod: `kubectl logs deploy/rabbitmq`. Services keep their writes in the outbox
+meanwhile (*Outbox backlog* follows); nothing is lost while their databases are up.
+
+### RabbitMQ resource alarm
+The broker set its free-disk or memory watermark alarm (`rabbitmq_alarms_*_watermark` 1) and **blocks every publishing
+connection** until it clears. Disk: free space on the broker's volume (*Disk almost full*; `rabbitmq-diagnostics
+status`). Memory: a queue with millions of messages and no consumer (RabbitMQ UI → Queues, sort by messages).
+
+### Disk almost full
+The collector's root filesystem is > 85 % used (`system_filesystem_utilization_ratio`, hostmetrics). In dev that is the Docker
+data disk inside the Colima VM, which every named volume shares (Postgres, RabbitMQ, Loki, Mimir, Tempo):
+`docker system df`, then prune build cache/images (`docker builder prune`) — never `docker volume prune` (it deletes
+the databases). In Kubernetes it is the disk of the node the collector runs on; the PVCs (Postgres in-cluster, RabbitMQ,
+object store) are watched by the cloud provider's volume metrics, not by this rule.
+
+### Checkout sagas stuck
+Checkout sagas whose expiry was sent 10+ min ago and that still have not moved (`ordering_checkout_stuck_sagas`, from
+the one-minute expiry sweep — ADR-0073). Their stock and payment intent stay held. The Ordering log names them (Warning,
+"stuck"); look for the `checkout-state` queue's consumer and its `_error` queue. The sweep re-sends the expiry each run.
+
+### Checkout attempts without a saga
+`AwaitingPayment` attempts past their window + grace with no saga (`ordering_checkout_orphan_attempts`, ADR-0073). They
+are never cancelled automatically: the saga may have finished with a paid order whose `CheckoutCompleted` is still
+parked (an `_error` queue). Check the `_error` queues first, then the order ids in the Ordering log (Warning).
+
+### Payment webhook never matched
+A provider webhook gave up on finding its payment intent (`payments_webhook_unmatched_total{outcome="accepted"}` — the
+24 h retry window ran out — or `expired` — the provider stopped redelivering; ADR-0075). It may be a captured payment no
+order knows about. Find the event in the Payments log (Error, event id + intent id), look the intent up at the provider,
+and reconcile: refund it there, or attach it to its order by hand.
+
+### Payment webhooks waiting for their payment
+Webhooks parked > 1 h waiting for their intent (`payments_webhook_unmatched_backlog`). Normally an early webhook
+resolves within seconds of the authorization committing; an hour means the authorization never landed (an `authorize-payment`
+`_error` queue?). Left alone they become *Payment webhook never matched*.
+
+### Payment for a cancelled order refunded
+A payment succeeded for an order that was already cancelled; it was booked and refunded in full automatically
+(`payments_orphan_payment_refunded_total{trigger}`, ADR-0076, D1). Nothing to fix in the books — but each one is a
+customer who saw a charge and a refund. `late_success`: the success webhook found the order cancelled (a slow 3-D Secure);
+`order_cancelled`: the cancel arrived after the money moved. A burst points at checkout timeouts that are too short.
+
+### Order on hold for a stock shortfall
+A confirmed order could not be allocated in full (`fulfillment_stock_shortfall_total`, ADR-0078, D3) and is on hold —
+never shipped short. Restock the warehouse (the hold re-runs allocation on release) or refund the missing lines.
+
+### Payment failure rate above 50 percent
+More than half of the last 30 min's order payments failed (min. 5; `payments_payment_outcome_total{outcome}`). Declines
+are normal one by one; most of them failing points at the provider account (keys, mode, account disabled), a broken
+checkout form, or card testing (many small declines from few IPs — rate limits, ADR-0081). Check the provider dashboard
+and the Payments log for the decline codes.
+
+### Refund failed
+A refund was refused (`payments_refund_outcome_total{outcome="failed",reason}`): `provider_declined` (the provider said
+no — insufficient balance, a disputed charge), `no_captured_payment` / `amount_exceeds_remaining` (the request does not
+fit the payment). The refund saga ended Failed and the customer still waits. Fix the cause, then refund again from Admin.
+
+### Ledger out of balance
+The trial balance (Σ debits − Σ credits per currency, job `ledger-trial-balance` every 5 min →
+`payments_ledger_imbalance_minor{currency}`) is not 0. Every entry is held balanced by the deferred trigger
+`trg_ledger_balance`, so this means the guarantee was bypassed: the trigger dropped or disabled, a line written by hand,
+a partial restore. **Stop the Xero sync** (the nightly journal would carry the error), then find the entry:
+`SELECT "EntryId", sum("DebitMinor") - sum("CreditMinor") FROM payments."JournalLines" GROUP BY 1 HAVING sum("DebitMinor") <> sum("CreditMinor");`
+and correct it with a reversing entry — never an UPDATE (the ledger is append-only).
+
+### Not alerted, and why
+- **Kafka down** — the Kafka lane is not wired in production (`values-prod.yaml` `kafka.enabled: false`) and its future is
+  WP E11's decision (fix the lane or label it unwired); an alert waits for that.
+- **Certificate expiry** — no TLS terminates inside the stack (dev is plain HTTP; production TLS is the ingress
+  controller's/cert-manager's, which renew and expose `certmanager_certificate_expiration_timestamp_seconds` there).
+- **Error-budget burn** — the *SLOs* dashboard shows the 1 h / 6 h burn rates (ADR-0069); the 5-minute 5xx alert pages first.
+- **The containerized launch** (`launch.sh`) has no postgres-exporter or Valkey exporter; started with the observability
+  profile its *Postgres down* rule shows NoData → Alerting.
 
 ## Logs missing or late in Loki (429 / 400 from the collector)
 
@@ -130,6 +258,21 @@ Query memory (2026-11-30): in that VM Loki idles ~1 GB and an all-streams `count
 repeated, that OOM-killed Loki (exit 137) and every Loki panel in Grafana answered 400 for the 30–40 s restart. Dev bounds:
 `GOMEMLIMIT=1GiB` on the container, `querier.max_concurrent: 2`, `ingester.wal.replay_memory_ceiling: 256MB`. Check
 `docker inspect 3commerce-loki --format '{{.RestartCount}}'` / `docker events --filter event=oom` when panels flicker to "No data".
+
+**Hard memory caps (ADR-0089).** `GOMEMLIMIT` is soft — Loki's cgroup still peaked at 2.4 GiB (mostly page cache) — so the
+heavy observability containers have a hard compose limit; a runaway query now kills only that container
+(`restart: unless-stopped` brings it back), never its neighbours in the 10 GiB VM:
+
+| Container | Hard limit | GOMEMLIMIT | Measured peak (2026-12-10) |
+|---|---|---|---|
+| Loki | 1536M | 1GiB | cgroup 2.4 GiB, Go heap ≤ 1 GB |
+| Tempo | 1536M | 1GiB | 851 MiB |
+| Mimir | 2G | 1536MiB | 629 MiB at the old 150k-series ceiling |
+| OTel collector | 512M | — (memory_limiter 80 %) | 173 MiB |
+| Pyroscope, GlitchTip | 512M | — | 125 / 186 MiB |
+
+Prometheus and Grafana stay uncapped (≤ 400 MiB). `docker stats` or `colima ssh -- cat /sys/fs/cgroup/docker/<id>/memory.peak`
+to re-measure; a container that restarts with exit 137 hit its cap.
 
 ## Security logs (12-month stream)
 

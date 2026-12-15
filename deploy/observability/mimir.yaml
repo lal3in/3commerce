@@ -56,3 +56,10 @@ limits:
   # Exemplar storage is off by default — enable it so the trace_id exemplars the Tempo metrics
   # generator sends (send_exemplars) are retained and Grafana can link metric → trace.
   max_global_exemplars_per_user: 100000
+  # Active-series ceiling (Mimir's default is 150k). Every service restart mints a new service.instance.id, so a
+  # restart creates a new set of series and the old set stays in the head until compaction (~2 h). A day of dev
+  # restarts (10 per service on 2026-12-10) filled 150k: Mimir then refused EVERY new series
+  # (cortex_discarded_samples_total{reason="per_user_series_limit"}) — all OTLP metrics, the collector's heartbeat
+  # included, vanished for ~50 min and "OTel collector down" fired while the collector was fine (audit C3, ADR-0089).
+  # ~4 KB per head series → ~1.2 GB at the ceiling; the container's hard memory limit is sized for it.
+  max_global_series_per_user: 300000

@@ -139,6 +139,9 @@ data:
     limits:
       # Metric blocks older than this are deleted by the compactor (observability.retention.metrics).
       compactor_blocks_retention_period: {{ .Values.observability.retention.metrics }}
+      # Active-series ceiling per tenant (default 150k). Every pod restart mints a new service.instance.id, so new series
+      # pile up in the head until compaction; at the default, Mimir REFUSED all new series (audit C3, ADR-0089).
+      max_global_series_per_user: 300000
 ---
 apiVersion: apps/v1
 kind: Deployment

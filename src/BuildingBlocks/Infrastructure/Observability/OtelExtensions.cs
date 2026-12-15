@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Npgsql;
 using OpenTelemetry.Trace;
+using ThreeCommerce.BuildingBlocks.Infrastructure.Messaging;
 using ThreeCommerce.BuildingBlocks.Infrastructure.Redis;
 using ThreeCommerce.BuildingBlocks.Infrastructure.Streams;
 using ThreeCommerce.BuildingBlocks.Observability;
@@ -34,7 +35,7 @@ public static class OtelExtensions
     /// (<see cref="StreamTracing"/>, ADR-0034 amendment), and Valkey commands when
     /// <c>Telemetry:Redis:Tracing=true</c> (beta instrumentation, off by default);</item>
     /// <item><b>metrics</b>: the MassTransit meter (audit P1-5), Npgsql's pool/command meter, and the
-    /// <c>3commerce.streams</c> / <c>3commerce.redis</c> meters.</item>
+    /// <c>3commerce.streams</c> / <c>3commerce.redis</c> / <c>3commerce.messaging</c> (outbox backlog, ADR-0089) meters.</item>
     /// </list>
     /// All three signals export OTLP when OTEL_EXPORTER_OTLP_ENDPOINT is set and fan out via the OTel Collector
     /// (deploy/observability): traces → Tempo, logs → Loki, metrics → Prometheus/Mimir, all fronted by Grafana.
@@ -67,7 +68,8 @@ public static class OtelExtensions
                 .AddMeter(MassTransitInstrumentation)
                 .AddNpgsqlInstrumentation()
                 .AddMeter(StreamMetrics.MeterName)
-                .AddMeter(RedisMetrics.MeterName),
+                .AddMeter(RedisMetrics.MeterName)
+                .AddMeter(OutboxBacklogMetrics.MeterName),
             // 4xx answers (domain/validation failures, malformed bodies) are logged at Error by the exception
             // handler but are not defects: keep them out of the error inbox (ADR-0067).
             errors => errors.AddExceptionFilter(new ClientErrorExceptionFilter()));

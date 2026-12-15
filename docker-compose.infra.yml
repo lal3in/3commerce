@@ -88,6 +88,25 @@ services:
     ports:
       - "9121:9121"
 
+  # Prometheus exporter for Postgres server metrics (audit C3, ADR-0089): pg_up (the "Postgres down" alert),
+  # pg_settings_max_connections + pg_stat_database_numbackends (connection saturation against the ADR-0087 budget),
+  # database sizes. Scraped by the collector's prometheus/postgres receiver. One connection, as the dev superuser
+  # (production uses a pg_monitor role — Helm observability.postgresExporter). Ops portal: `portals` profile like
+  # redis-exporter, so it is part of the all-or-nothing infra set (scripts/lib/infra.sh).
+  postgres-exporter:
+    image: quay.io/prometheuscommunity/postgres-exporter:v0.21.1
+    container_name: 3commerce-postgres-exporter
+    profiles: ["portals"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATA_SOURCE_URI: "postgres:5432/postgres?sslmode=disable"
+      DATA_SOURCE_USER: postgres
+      DATA_SOURCE_PASS: postgres_dev
+    ports:
+      - "9187:9187"
+
   # Kafka broker (KRaft, single node) — mirrors the Helm kafka config (ADR-0034 durable-stream lane).
   # In-cluster clients use kafka:9092; host clients use localhost:29092 (the EXTERNAL advertised listener).
   kafka:

@@ -263,6 +263,12 @@ services:
       - "13133:13133"  # health_check extension — host-check.sh / doctor.sh
     volumes:
       - ./deploy/observability/otel-collector-config.yaml:/etc/otelcol/config.yaml:ro
+    # Hard cap (audit C3, ADR-0089). The memory_limiter processor keeps the collector at 80 % of its cgroup limit — with
+    # no limit that was 80 % of the whole VM, i.e. no back-pressure at all. Peak measured 173 MiB.
+    deploy:
+      resources:
+        limits:
+          memory: 512M
     depends_on:
       - loki
       - tempo
@@ -275,9 +281,15 @@ services:
     profiles: ["observability"]
     command: ["-config.file=/etc/loki/config.yaml"]
     environment:
-      # Soft heap ceiling: with ~1 GB spare in the 6 GiB dev VM, the Go GC must work before the kernel OOM-kills
-      # Loki under a log-volume query (see deploy/observability/loki.yaml).
+      # Soft heap ceiling: the Go GC works hard before the hard limit below is reached (see deploy/observability/loki.yaml).
       GOMEMLIMIT: 1GiB
+    # HARD cap (audit C3 / ops 15, ADR-0089). GOMEMLIMIT alone is soft: Loki was OOM-killed at ~3 GB (#365) and the cgroup
+    # peaked at 2.4 GiB on 2026-12-10 (mostly page cache; Go heap ≤ 1 GB). With a limit the kernel reclaims cache first and
+    # a runaway query kills only Loki (restart: unless-stopped), never the 10 GiB VM's neighbours.
+    deploy:
+      resources:
+        limits:
+          memory: 1536M
     ports:
       - "3100:3100"
     volumes:
@@ -296,6 +308,13 @@ services:
     container_name: 3commerce-tempo
     profiles: ["observability"]
     command: ["-config.file=/etc/tempo.yaml"]
+    # Soft heap ceiling + hard cap (audit C3, ADR-0089): anon memory 650 MiB, cgroup peak 851 MiB measured 2026-12-10.
+    environment:
+      GOMEMLIMIT: 1GiB
+    deploy:
+      resources:
+        limits:
+          memory: 1536M
     ports:
       - "3200:3200"    # HTTP query API; OTLP 4317/4318 stay compose-internal (collector-only)
     volumes:
@@ -314,6 +333,14 @@ services:
     container_name: 3commerce-mimir
     profiles: ["observability"]
     command: ["-config.file=/etc/mimir.yaml"]
+    # Soft heap ceiling + hard cap (audit C3, ADR-0089): peak 629 MiB at the old 150k-series ceiling; sized for the
+    # 300k ceiling in mimir.yaml (~4 KB per head series).
+    environment:
+      GOMEMLIMIT: 1536MiB
+    deploy:
+      resources:
+        limits:
+          memory: 2G
     ports:
       - "9009:9009"
     volumes:

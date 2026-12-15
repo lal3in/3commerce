@@ -242,6 +242,8 @@ jobs:
           if helm template 3commerce deploy/helm/3commerce -f deploy/helm/3commerce/values-prod.yaml --set postgres.externalHost=pg.example.internal >/dev/null 2>&1; then echo "::error::values-prod rendered without image.tag"; exit 1; fi
           if helm template 3commerce deploy/helm/3commerce -f deploy/helm/3commerce/values-prod.yaml --set image.tag=local --set postgres.externalHost=pg.example.internal >/dev/null 2>&1; then echo "::error::values-prod rendered with image.tag=local"; exit 1; fi
           if helm template 3commerce deploy/helm/3commerce -f deploy/helm/3commerce/values-prod.yaml --set image.tag=0123456789abcdef >/dev/null 2>&1; then echo "::error::values-prod rendered without postgres.externalHost"; exit 1; fi
+          # ADR-0089: the Postgres alerts' exporter against an external Postgres needs its pg_monitor password Secret.
+          if helm template 3commerce deploy/helm/3commerce $PROD --set observability.postgresExporter.passwordSecret= >/dev/null 2>&1; then echo "::error::values-prod rendered a postgres-exporter without passwordSecret"; exit 1; fi
           # A registry prefix + pull secret + in-cluster Postgres/RabbitMQ/Kafka/object-store PVCs render and validate too.
           helm template 3commerce deploy/helm/3commerce -f deploy/helm/3commerce/values-prod.yaml --set image.tag=0123456789abcdef --set image.registry=registry.example/3c --set 'image.pullSecrets[0]=regcred' --set postgres.deploy=true --set postgres.persistence.enabled=true --set kafka.deploy=true --set kafka.persistence.enabled=true | kubeconform -strict -summary
           helm template 3commerce deploy/helm/3commerce -f deploy/helm/3commerce/values-dev.yaml --set observability.enabled=true | kubeconform -strict -summary

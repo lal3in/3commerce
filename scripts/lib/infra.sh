@@ -10,7 +10,7 @@
 #
 # The set:
 #   full (default)  every service of docker-compose.infra.yml under the `portals` profile (Postgres, RabbitMQ,
-#                   Valkey, redis-exporter, Kafka, Kafka UI, pgAdmin, the GlitchTip error inbox) + the observability services bare-run dev
+#                   Valkey, redis-exporter, postgres-exporter, Kafka, Kafka UI, pgAdmin, the GlitchTip error inbox) + the observability services bare-run dev
 #                   BORROWS from docker-compose.yml (DEV_BORROWED_SERVICES: OTel collector, Prometheus, Grafana, Pyroscope,
 #                   Loki, Tempo, Mimir).
 #   core            only the profile-less services of docker-compose.infra.yml (Postgres, RabbitMQ, Valkey).
@@ -98,6 +98,8 @@ _infra_probe() { # service container
     # creating the service databases; TCP only answers once that is done, so a migrate can't race init.
     postgres)       docker exec "$2" sh -c 'PGPASSWORD="$POSTGRES_PASSWORD" psql -h 127.0.0.1 -U "$POSTGRES_USER" -tAc "select 1"' ;;
     redis-exporter) curl -fsS -m 3 -o /dev/null http://localhost:9121/metrics ;;
+    # pg_up 1 = the exporter reached Postgres (ADR-0089); distroless image, so probe the published port.
+    postgres-exporter) curl -fsS -m 3 http://localhost:9187/metrics | grep -q '^pg_up 1' ;;
     # The health_check extension (:13133) answers 200 only once every pipeline runs (ADR-0065); the OTLP and Faro
     # receivers must also be listening — any HTTP answer (even 404/405) proves that.
     otel-collector) curl -fsS -m 3 -o /dev/null http://localhost:13133/ || return 1
@@ -222,7 +224,7 @@ infra_up() {
       "${DEV_BORROWED_SERVICES[@]}" || rc=1
     # The borrowed collector lives on the app network, the infra containers on the infra compose's own: join it to
     # that one too, so its scrapes reach `rabbitmq:15692` (Messaging dashboard) and `redis-exporter:9121` by service
-    # name exactly as in the containerized launch. Idempotent; best-effort (a scrape failure is never fatal).
+    # name exactly as in the containerized launch (and `postgres-exporter:9187`, ADR-0089). Idempotent; best-effort (a scrape failure is never fatal).
     local infra_net="${INFRA_PROJECT}_default" collector
     collector="$(docker compose -f "$APP_COMPOSE_FILE" ps -q otel-collector 2>/dev/null)"
     if [[ -n "$collector" ]] && docker network inspect "$infra_net" >/dev/null 2>&1; then

@@ -44,6 +44,7 @@ public sealed class ExecuteRefundConsumer(
             logger.LogWarning(
                 "Refund {RefundId}: order {OrderId} / charge {ChargeReference} has no captured payment",
                 msg.RefundId, msg.OrderId, msg.ChargeReference);
+            PaymentOutcomeMetrics.RecordRefundFailed(RefundFailureReason.NoCapturedPayment);
             await context.Publish(new RefundFailed(
                 msg.RefundId, msg.OrderId, msg.AmountMinor, RefundFailureReason.NoCapturedPayment,
                 msg.ChargeReference is { Length: > 0 }
@@ -56,6 +57,7 @@ public sealed class ExecuteRefundConsumer(
         if (msg.AmountMinor <= 0 || msg.AmountMinor > remaining)
         {
             logger.LogWarning("Refund {RefundId}: amount {Amount} exceeds remaining {Remaining}", msg.RefundId, msg.AmountMinor, remaining);
+            PaymentOutcomeMetrics.RecordRefundFailed(RefundFailureReason.AmountExceedsRemaining);
             await context.Publish(new RefundFailed(
                 msg.RefundId, msg.OrderId, msg.AmountMinor, RefundFailureReason.AmountExceedsRemaining,
                 $"Requested {msg.AmountMinor} but only {remaining} of the payment is still refundable."));
@@ -70,6 +72,7 @@ public sealed class ExecuteRefundConsumer(
         if (!result.Succeeded)
         {
             logger.LogWarning("Refund {RefundId}: provider declined", msg.RefundId);
+            PaymentOutcomeMetrics.RecordRefundFailed(RefundFailureReason.ProviderDeclined);
             await context.Publish(new RefundFailed(
                 msg.RefundId, msg.OrderId, msg.AmountMinor, RefundFailureReason.ProviderDeclined,
                 "The payment provider declined the refund."));
@@ -124,6 +127,7 @@ public sealed class ExecuteRefundConsumer(
         }
 
         await db.SaveChangesAsync(context.CancellationToken);
+        PaymentOutcomeMetrics.RecordRefundCompleted();
         // The credit-note attribution (ADR-0063 P5) rides through untouched: the Invoicing service credits the lines it
         // names, and the ledger above reversed the same tax and shipping (ADR-0077).
         await context.Publish(new RefundCompleted(

@@ -538,6 +538,10 @@
 #       every service Database connection string (bare-run + Container) caps its pool, the caps add up to at most
 #       max_connections − 60 (compose infra/db and Helm agree), and the Helm migrator + PgBouncer overlay carry a cap too
 #       (ConnectionPoolBudgetTests)
+#   A3zz14 Unit · the alert metrics the services emit (ADR-0089, audit C3; OpsAlertMetricsTests): a failing health check
+#       records service_health_ready 0 and names the check, Degraded still counts as ready, a process without checks
+#       reports 1 (the heartbeat); AddServiceHealth registers ONE publisher every 30 s; AddServiceBus adds the outbox
+#       backlog sampler; a failed refund is counted with its reason label
 #   A4  Integration · spine: outbox atomicity, durable redelivery, inbox idempotency
 #       (every fixture's teardown also fails the run if a test left a service host running —
 #       TestHostTracker; the check below treats an xUnit 'Cleanup Failure' as a failure)
@@ -755,6 +759,10 @@
 #       403 31 without a token for its current password (old version, other store, forged key refused), a preview store
 #       without its token as 21; add-to-cart on a hidden store is 404 cartRefusal 9; Catalog projects visibility +
 #       access version + AsOf into Ordering, and republish-facts repairs a copy from before the fields
+#   A4lj Integration · alert metrics on Postgres (ADR-0089, audit C3; OpsAlertMetricsIntegrationTests, Payments migrations):
+#       the trial balance is 0 per currency and reports +100 after a lone debit written with the balance trigger off
+#       (payments_ledger_imbalance_minor); the outbox backlog counts only due messages (not ones scheduled for later)
+#       and ages the oldest
 #   A5  Integration · Identity auth: register no-enumeration, logout revocation,
 #       /me requires claims, wrong password rejected, reset revokes sessions;
 #       master-admin user mgmt (list / reset temp password — revokes sessions, clears lockout, sets must-change /
@@ -1178,6 +1186,10 @@
 #       platform; .NET service profiles are reported when present and SKIPPED (with the reason) on bare-run, where the
 #       Linux-only .NET profiler is not loaded; Grafana has the Pyroscope datasource and Tempo's tracesToProfiles link.
 #       Skipped without Pyroscope
+#   L20e Alert rules (ADR-0065/0089, audit C3; scripts/check-alert-rules.sh): Grafana provisioned exactly the rules of
+#       rules.yml, none is in evaluation error, every rule's query runs against Mimir/Loki, and the SOURCE rules (service
+#       readiness, Postgres up + connections, RabbitMQ up + alarms, disk, outbox backlog, checkout sweep gauges, ledger
+#       trial balance) return a series — no rule is silently inert. Skipped without Grafana (core infra set)
 # ─────────────────────────────────────────────────────────────────────────────
 
 set -uo pipefail
@@ -1565,6 +1577,11 @@ run_automated() {
   if dotnet test "$ROOT/3commerce.sln" --no-build \
       --filter 'Category!=Integration&(FullyQualifiedName~SampleDataImporterTests|FullyQualifiedName~GatewayConfigTests|FullyQualifiedName~ConnectionPoolBudgetTests)' 2>&1 \
       | grep -q 'Failed: *0'; then pass "A3zz13 dev stack stays usable"; else fail "A3zz13 dev stack stays usable"; fi
+
+  stage "A3zz14 Alert metrics (ADR-0089) — readiness heartbeat, outbox backlog sampler, refund outcome reasons"
+  if dotnet test "$ROOT/tests/3commerce.IntegrationTests" --no-build \
+      --filter 'Category!=Integration&FullyQualifiedName~OpsAlertMetricsTests' 2>&1 \
+      | grep -q 'Failed: *0'; then pass "A3zz14 alert metrics"; else fail "A3zz14 alert metrics"; fi
 
   stage "A4–A6  Integration tests (Testcontainers — Docker required)"
   local out; out="$(dotnet test "$ROOT/tests/3commerce.IntegrationTests" --no-build --filter 'Category=Integration' 2>&1)"
@@ -2266,6 +2283,18 @@ except Exception:
     fi
   else
     echo "  (skipped: Pyroscope not running — it is part of the full infra set only)"
+  fi
+
+  stage "L20e Alert rules (ADR-0089) — provisioned = rules.yml, no evaluation error, every query runs, source metrics present"
+  local ar_out ar_rc
+  # --wait: on a fresh stack the ledger trial balance first runs at the next 5-minute mark.
+  ar_out="$("$ROOT/scripts/check-alert-rules.sh" --wait 420 2>&1)"; ar_rc=$?
+  if (( ar_rc == 2 )); then
+    echo "  (skipped: Grafana/Mimir not running — they are part of the full infra set only)"
+  elif (( ar_rc == 0 )); then
+    pass "L20e $(tail -1 <<<"$ar_out")"
+  else
+    fail "L20e alert rules"; grep -E 'FAIL' <<<"$ar_out" | head -10
   fi
 
   live_teardown
