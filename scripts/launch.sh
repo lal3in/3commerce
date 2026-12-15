@@ -8,7 +8,12 @@
 #             empty catalog: a brand-new deployment.
 #   --reuse   keep existing data; just (re)launch (default).
 #   --env dev committed dev ES256 keys, admin auto-seeded (default).
-#   --env prod a freshly minted keypair is injected and the BL-11 secret gate is enforced.
+#   --env prod generated keys are injected and the BL-11 secret gate is enforced (the services refuse the
+#             committed dev keys). The keys (ES256 keypair, admin password, client-IP, storefront-access and
+#             MFA keys) are kept in deploy/.secrets.prod (git-ignored, mode 600; PROD_SECRETS_FILE overrides):
+#             minted on the first prod launch and on --fresh (which drops the data they protect), REUSED on
+#             --reuse — so a relaunch keeps sessions, enrolled MFA and signed links working. Rotate them only
+#             with scripts/rotate-secrets.sh --launch-env (scripts/lib/prod-secrets.sh, docs/ops/secrets.md).
 #             Notifications refuses to boot on its logging-only email sender unless you opt in to a
 #             sandbox: NOTIFICATIONS_ALLOW_LOGGING_SENDER=true scripts/launch.sh --env prod
 #
@@ -47,22 +52,17 @@ VERSION="$(release_version)"
 export GIT_SHA VERSION
 source scripts/lib/preflight.sh
 source scripts/lib/client-ip.sh
+source scripts/lib/prod-secrets.sh
 COMPOSE=(-f docker-compose.yml)
 # The storefront signs each shopper's address for the gateway's rate limiter (ADR-0081). dev: the committed dev key the
-# Development gateway/admin/supplier portal default to; prod: a fresh key below, injected everywhere by the prod overlay.
+# Development gateway/admin/supplier portal default to; prod: the saved prod key set below, injected by the prod overlay.
 export CLIENT_IP_SIGNING_KEY="$(client_ip_signing_key)"
 
 if [ "$ENV" = prod ]; then
   command -v openssl >/dev/null 2>&1 || { echo "openssl required for --env prod" >&2; exit 1; }
-  echo ">> minting a fresh ES256 keypair (BL-11 gate is enforced in prod)"
-  PRIV="$(openssl ecparam -name prime256v1 -genkey -noout 2>/dev/null | openssl pkcs8 -topk8 -nocrypt 2>/dev/null)"
-  PUB="$(printf '%s' "$PRIV" | openssl ec -pubout 2>/dev/null)"
-  export INTERNAL_AUTH_PRIVATE_KEY="$PRIV"
-  export INTERNAL_AUTH_PUBLIC_KEY="$PUB"
-  export INTERNAL_AUTH_ADMIN_PASSWORD="$(openssl rand -base64 24 | tr '+/' '-_' | tr -d '=')"
-  export CLIENT_IP_SIGNING_KEY="$(openssl rand -base64 32 | tr '+/' '-_' | tr -d '=')"
-  export STOREFRONT_ACCESS_SIGNING_KEY="$(openssl rand -base64 32 | tr '+/' '-_' | tr -d '=')" # ADR-0083 (Catalog + Ordering)
-  export MFA_SECRET_KEY="$(openssl rand -base64 32 | tr '+/' '-_' | tr -d '=')" # ADR-0085 (Identity: TOTP secrets at rest)
+  # BL-11: the services refuse the committed dev keys outside Development. Keys persist across --reuse (audit C5):
+  # a new MFA key would make every enrolled authenticator unreadable, a new ES256 key ends every session.
+  prod_secrets_ensure "$MODE" || exit 1
   # The admin console's allowlist fails closed outside Development (ADR-0084). Default: this machine + private networks
   # (Docker publishes :5200 from its bridge). On a real host set ADMIN_ALLOWED_IPS to the operators' IPs/CIDRs.
   export ADMIN_ALLOWED_IPS="${ADMIN_ALLOWED_IPS:-127.0.0.1,::1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}"

@@ -26,6 +26,8 @@ dist/
 bin/
 obj/
 deploy/.env.prod
+# launch.sh --env prod's generated key set (scripts/lib/prod-secrets.sh, mode 600) — never committed
+deploy/.secrets.*
 
 # Database backups (db-backup.sh) — contain customer data + role hashes; never committed
 /backups/

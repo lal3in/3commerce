@@ -9,6 +9,9 @@
 #   hang guard       — a stalled fetch or push is killed (NET_TIMEOUT) and retried, not hung for 20 minutes;
 #                      a push that landed but stalled is detected by re-fetching the stage
 #   gh resilience    — a 502 on a read is retried; a merge reported failed but actually done counts as merged
+#   prod key set     — launch.sh --env prod mints its keys once (mode 600), reuses them on --reuse, re-mints on
+#                      --fresh, refuses a damaged file; rotate-secrets.sh --launch-env rotates keeping the old MFA
+#                      key as previous, --drop-previous-mfa finishes it
 #
 # Needs: git, jq, perl. ~30 s. Exit 0 all passed · 1 a check failed.
 set -uo pipefail
@@ -161,6 +164,27 @@ rm -f "$FAKE_GH/calls"
 out="$(FAKE_GH_FAIL=1 INTERVAL=1 MERGE_RECHECK_DELAY=0 "$ROOT/scripts/pr-merge-on-green.sh" 7 2>&1)"; rc=$?
 [[ "$rc" == 0 ]] && has "the merge went through despite the error" \
   && ok "502 on a read retried; merge reported failed but MERGED → exit 0" || { echo "$out" | sed 's/^/        | /'; bad "pr-merge 502 (rc=$rc)"; }
+
+echo "release-tooling: launch.sh --env prod key set (scripts/lib/prod-secrets.sh)"
+export PROD_SECRETS_FILE="$T/secrets/.secrets.prod"
+val() { sed -n "s/^$1=//p" "$PROD_SECRETS_FILE"; }
+mode_of() { perl -e 'printf "%o", (stat shift)[2] & 0777' "$1"; }
+ensure() { ( cd "$ROOT" && source scripts/lib/prod-secrets.sh && prod_secrets_ensure "$1" >/dev/null && printf '%s|%s' "$MFA_SECRET_KEY" "$INTERNAL_AUTH_PUBLIC_KEY" ); }
+first="$(ensure reuse)"; mfa1="$(val MFA_SECRET_KEY)"
+[[ -n "$first" && -n "$mfa1" && "$(mode_of "$PROD_SECRETS_FILE")" == 600 && "$first" == "$mfa1|"*"BEGIN PUBLIC KEY"* ]] \
+  && ok "first prod launch mints the set and saves it mode 600" || bad "mint + save (mode $(mode_of "$PROD_SECRETS_FILE" 2>/dev/null))"
+[[ "$(ensure reuse)" == "$first" ]] && ok "--reuse loads the SAME keys (MFA key + ES256 keypair survive a relaunch)" || bad "reuse keeps keys"
+( cd "$ROOT" && scripts/rotate-secrets.sh --launch-env >/dev/null ) && mfa2="$(val MFA_SECRET_KEY)" \
+  && [[ "$mfa2" != "$mfa1" && "$(val MFA_PREVIOUS_SECRET_KEYS)" == "$mfa1" && "$(ensure reuse)" != "$first" && "$(mode_of "$PROD_SECRETS_FILE")" == 600 ]] \
+  && ok "rotate-secrets.sh --launch-env rotates every key, keeps the old MFA key as previous" || bad "launch-env rotation"
+( cd "$ROOT" && scripts/rotate-secrets.sh --launch-env --drop-previous-mfa >/dev/null ) \
+  && [[ -z "$(val MFA_PREVIOUS_SECRET_KEYS)" && "$(val MFA_SECRET_KEY)" == "$mfa2" ]] \
+  && ok "--drop-previous-mfa finishes the rotation" || bad "drop previous MFA key"
+ensure fresh >/dev/null && [[ "$(val MFA_SECRET_KEY)" != "$mfa2" ]] && ok "--fresh mints a new set (its data is dropped too)" || bad "fresh re-mints"
+grep -v '^MFA_SECRET_KEY=' "$PROD_SECRETS_FILE" >"$T/damaged" && cp "$T/damaged" "$PROD_SECRETS_FILE"
+if ensure reuse >/dev/null 2>&1; then bad "a damaged key file must refuse the launch"; else ok "a damaged key file refuses the launch (never silently re-minted)"; fi
+grep -qx 'deploy/.secrets.\*' "$ROOT/.gitignore" && grep -qx 'deploy/.secrets.\*' "$ROOT/.dockerignore" \
+  && ok "the key file is git-ignored and kept out of every Docker build context" || bad "ignore rules for deploy/.secrets.*"
 
 echo "release-tooling: $passes passed, $fails failed"
 (( fails == 0 ))

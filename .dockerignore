@@ -2,6 +2,11 @@
 **/obj
 **/.run
 .git
+# Secrets and data never enter a build context (Dockerfiles `COPY . .` in their build stage): launch.sh's prod key
+# set + env file (audit C5) and db-backup.sh output.
+deploy/.secrets.*
+deploy/.env.prod
+backups
 docs
 .ai-shared
 .claude

@@ -1,7 +1,8 @@
 # Prod-mode overlay (ADR-0021): injects the rotated ES256 keypair so the BL-11 DevSecretGuard
 # is satisfied (it refuses the committed dev key outside Development). Applied by
 # scripts/launch.sh --env prod, which exports INTERNAL_AUTH_* with REAL newlines (env_file
-# can't hold multiline PEMs, so they ride compose interpolation here instead).
+# can't hold multiline PEMs, so they ride compose interpolation here instead). The values come from
+# deploy/.secrets.prod (minted once, reused on --reuse; audit C5 — scripts/lib/prod-secrets.sh).
 # Every service that calls AddInternalClaimsAuth needs the rotated PUBLIC key — that is all
 # 13 DB-owning services (the guard refuses the committed dev key at boot outside Development).
 #
@@ -43,6 +44,9 @@ services:
       Identity__SeedAdmin__Password: ${INTERNAL_AUTH_ADMIN_PASSWORD:-}
       # TOTP secrets are sealed at rest with it (ADR-0085); outside Development Identity won't start without one.
       Mfa__SecretKey: ${MFA_SECRET_KEY:?run scripts/launch.sh --env prod}
+      # Set only between a key rotation (scripts/rotate-secrets.sh --launch-env) and Identity's next start, which
+      # re-seals every TOTP secret with the new key (log event 4125 MfaSecretsSealed).
+      Mfa__PreviousSecretKeys: ${MFA_PREVIOUS_SECRET_KEYS:-}
   catalog:
     environment:
       InternalAuth__PublicKey: ${INTERNAL_AUTH_PUBLIC_KEY:?run scripts/launch.sh --env prod}
