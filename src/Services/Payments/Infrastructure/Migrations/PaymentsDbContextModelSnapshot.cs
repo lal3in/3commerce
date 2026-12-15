@@ -432,10 +432,15 @@ namespace ThreeCommerce.Payments.Infrastructure.Migrations
                     b.Property<int?>("TaxRateBasisPoints")
                         .HasColumnType("integer");
 
+                    b.Property<Guid?>("TenantId")
+                        .HasColumnType("uuid");
+
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
 
                     b.HasKey("StorefrontId");
+
+                    b.HasIndex("TenantId");
 
                     b.ToTable("StorefrontLedgerAccounts", "payments");
                 });
@@ -604,6 +609,9 @@ namespace ThreeCommerce.Payments.Infrastructure.Migrations
                     b.Property<long>("TaxMinor")
                         .HasColumnType("bigint");
 
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
                     b.HasKey("Id");
 
                     b.HasIndex("ChargeReference")
@@ -617,6 +625,8 @@ namespace ThreeCommerce.Payments.Infrastructure.Migrations
                     b.HasIndex("PaymentIntentId");
 
                     b.HasIndex("SubscriptionId");
+
+                    b.HasIndex("TenantId", "StorefrontId");
 
                     b.ToTable("Payments", "payments");
                 });
@@ -772,9 +782,14 @@ namespace ThreeCommerce.Payments.Infrastructure.Migrations
                     b.Property<int>("Status")
                         .HasColumnType("integer");
 
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
                     b.HasKey("Id");
 
                     b.HasIndex("OrderId");
+
+                    b.HasIndex("TenantId");
 
                     b.ToTable("Refunds", "payments");
                 });
@@ -1136,6 +1151,12 @@ namespace ThreeCommerce.Payments.Infrastructure.Migrations
 
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("LastEditedBy")
+                        .HasColumnType("uuid");
 
                     b.Property<string>("RoutingNumberMasked")
                         .IsRequired()
