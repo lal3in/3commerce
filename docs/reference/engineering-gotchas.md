@@ -708,6 +708,25 @@ Ledger postings (Payments):
 - **`System.Net.IPNetwork.TryParse` accepts host bits** (`10.0.0.1/8` parses as `10.0.0.0/8`); only syntax errors
   fail. Don't rely on it to reject a sloppy allowlist entry.
 
+## Release tooling and CI
+
+- **A `skipped` gate is not a green gate.** `browser-e2e`, `compose-smoke` and `kind-deploy` are skipped when the
+  `changes` path filter sees no code change. A failed `changes` job (or any failed `needs:`) also skips them, and
+  GitHub's required checks accept a skipped job. Since audit C5, `promote.sh` accepts a skip only if the last commit
+  where the gate ran was green, reached through commits whose `changes` passed (ADR-0058 amendment 2026-12-16).
+  If a docs-only tip is refused with "last code commit … is failure", fix that commit's gate forward. Don't push
+  another docs commit hoping it clears.
+- **SSH pushes stall or drop while a slow pre-push hook runs.** The connection opens, the `dotnet format` hook runs
+  for minutes, and the idle SSH session dies. Worse, an unbounded `git push` once hung `promote.sh` for ~20 minutes.
+  The release scripts now bound every git/gh call and send SSH keepalives (`scripts/lib/net.sh`). For your own pushes,
+  set `ServerAliveInterval 15` / `ServerAliveCountMax 4` for `github.com` in `~/.ssh/config`. Alternatively, push over
+  HTTPS with gh credentials (`gh auth setup-git`, then push to `https://github.com/lal3in/3commerce.git`).
+- **A gh error is not the outcome.** A GitHub 502 can arrive after the merge has already happened. Re-read the state
+  (`gh pr view <n> --json state`) before acting on a failed `gh pr merge`; `pr-merge-on-green.sh` does this.
+- **Concurrency groups replace queued runs.** Even with `cancel-in-progress: false`, a group keeps one pending run and
+  cancels the older pending one. That is why only PR runs share a group in `ci.yml`. Every push to a stage branch has
+  its own group, so a stage commit never ends up with cancelled checks that `promote.sh` would refuse.
+
 ## Local dev stack
 
 - **`53300 too many connections` from the shared dev Postgres.** Every service pool defaults to Npgsql `Maximum Pool Size=100`; 14 databases + 13 services + the worker, with a heavy Playwright run, held ordering_svc 38 and audit_svc 30 connections and hit the default `max_connections=100` (2026-12-01). Local Postgres (`docker-compose.infra.yml`, `docker-compose.db.yml`, Helm chart) now runs `max_connections=300` (~10 MB per backend). Check with `docker exec 3commerce-postgres psql -U postgres -c 'show max_connections'`; an existing container needs `infra_down`/`infra_up` to recreate (volumes are kept). Since ADR-0087 every service connection string also caps its pool (`Maximum Pool Size=16`, 14 × 16 = 224 < 300 − headroom; `ConnectionPoolBudgetTests`): a new service, a raised cap or a second replica must still fit that sum.

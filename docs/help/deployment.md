@@ -20,7 +20,7 @@ scripts/launch.sh [--fresh|--reuse] [--env dev|prod]
 | `--fresh` | `docker compose down -v` first — drops the Postgres volume so init SQL re-runs, migrations re-apply, catalog is empty: a brand-new deployment. |
 | `--reuse` | keep existing data; just (re)launch (default). |
 | `--env dev` | committed dev ES256 keys, admin auto-seeded (default). |
-| `--env prod` | mint a fresh keypair, inject it, and **enforce the BL-11 secret gate** (`DevSecretGuard` refuses the committed dev key outside `Development`). Notifications refuses to boot on its logging-only email sender unless you opt in: `NOTIFICATIONS_ALLOW_LOGGING_SENDER=true scripts/launch.sh --env prod`. |
+| `--env prod` | inject the prod key set (ES256 keypair, admin password, client-IP, storefront-access and MFA keys — minted once into the git-ignored `deploy/.secrets.prod`, **reused on `--reuse`**, re-minted on `--fresh`; rotate with `scripts/rotate-secrets.sh --launch-env`) and **enforce the BL-11 secret gate** (`DevSecretGuard` refuses the committed dev key outside `Development`). Notifications refuses to boot on its logging-only email sender unless you opt in: `NOTIFICATIONS_ALLOW_LOGGING_SENDER=true scripts/launch.sh --env prod`. |
 
 Endpoints once up: gateway `:8080`, storefront `:3000`, admin `:5200`, supplier portal `:5300`. The catalog is
 **not** auto-seeded — after a fresh launch, log into the admin **Imports** screen (or

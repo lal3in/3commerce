@@ -1,0 +1,45 @@
+# Dependabot (audit C5): weekly, grouped, so it proposes a handful of PRs a week — not one per package.
+# PRs target the default branch (develop) and go through the same four required gates as any change (ADR-0058).
+# Majors arrive as ONE grouped PR per ecosystem, to be evaluated (upgrade or defer with a reason), never auto-merged.
+version: 2
+updates:
+  # NuGet — central package management (Directory.Packages.props) covers every project.
+  - package-ecosystem: nuget
+    directory: "/"
+    schedule: { interval: weekly, day: monday }
+    open-pull-requests-limit: 5
+    commit-message: { prefix: "chore(deps)" }
+    ignore:
+      # MassTransit stays on the open-source 8.x line: v9+ is commercially licensed (AGENTS.md, Directory.Packages.props).
+      - dependency-name: "MassTransit*"
+        update-types: ["version-update:semver-major"]
+    groups:
+      nuget-minor-patch: { update-types: [minor, patch] }
+      nuget-major: { update-types: [major] }
+
+  # Storefront — pnpm (ADR-0070); Dependabot's npm ecosystem reads pnpm-lock.yaml.
+  - package-ecosystem: npm
+    directory: "/src/Storefront"
+    schedule: { interval: weekly, day: monday }
+    open-pull-requests-limit: 5
+    commit-message: { prefix: "chore(deps)" }
+    groups:
+      storefront-minor-patch: { update-types: [minor, patch] }
+      storefront-major: { update-types: [major] }
+
+  # The SHA-pinned actions in .github/workflows (the version comment is updated with the SHA).
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule: { interval: weekly, day: monday }
+    commit-message: { prefix: "chore(ci)" }
+    groups:
+      actions: { patterns: ["*"] }
+
+  # Base images of every Dockerfile (services, gateway, admin, supplier portal, storefront, worker, migrator).
+  - package-ecosystem: docker
+    directories: ["/src/**", "/deploy/migrator"]
+    schedule: { interval: weekly, day: monday }
+    open-pull-requests-limit: 5
+    commit-message: { prefix: "chore(deps)" }
+    groups:
+      base-images: { patterns: ["*"] }

@@ -79,3 +79,72 @@ the release candidate is therefore the full-set run, and `test → main` is gate
 - Limitation: rulesets cannot check ancestry, so they would accept a direct push to `test`/`main` of any
   fully-green commit (for example a feature PR's head). The flow above, `promote.sh`, and the agent rules
   in `AGENTS.md` are what keep promotions to the `develop → test → main` order.
+
+## Amendment 2026-12-16 — what "green" means, and release tooling that can't hang (audit C5)
+
+**Context.** The audit (ops 6–8) found three gaps. First, `promote.sh` treated `skipped` (and `neutral`) as
+green. The heavy gates (`browser-e2e`, `compose-smoke`, `kind-deploy`) are skipped when the `changes` path
+filter sees no code change, so a docs-only `develop` tip could be promoted with none of them run, and nothing
+checked that the code it carries had ever passed them. GitHub's required checks have the same blind spot
+(a skipped job satisfies a required check), so the rulesets can't close it. Second, the release scripts'
+`git fetch`/`git push` and `gh` calls had no deadline: one stalled SSH push hung a promotion for ~20 minutes,
+and a GitHub 502 made `pr-merge-on-green.sh` report a merge as failed when it had gone through. Third, CI had
+no concurrency group, no `permissions:`, unbounded jobs and tag-pinned actions.
+
+**Decision — gate semantics (`scripts/promote.sh`).**
+
+| Conclusion on the tip | Counts as |
+|---|---|
+| `success` | green |
+| `skipped` | green **only by inheritance** (below) |
+| anything else (`failure`, `cancelled`, `timed_out`, `neutral`, `action_required`, `stale`) | red |
+| no run / not completed | pending (`--wait` waits; otherwise refused) |
+
+- **Inheritance.** For a gate skipped on the tip, walk the first-parent history back. Every commit on the
+  way must also have that gate `skipped` **and** `changes` = `success`, which proves the skip came from the
+  path filter and not from a broken `changes` job (a failed `needs:` also skips its dependants). The walk ends
+  at the first commit where the gate actually ran: `success` is inherited, and the summary names that commit.
+  A red result, a missing run, a failed `changes`, or no commit that ran within `GATE_WALK_MAX` (40) means
+  refused. A run still going there is pending, and `--wait` waits for it. The inherited commit is the last
+  code-touching one, so the tip's code is exactly the code that passed.
+- We chose this over "skipped is never green for `test`/`main`", which would block every docs-only tip until
+  the next code change. In practice, a promotion of a commit pushed to `test`/`main` also re-runs the full
+  suite there (`changes.code` is forced true), so `test → main` normally reads real runs.
+- **Only GitHub Actions check runs count** (`app.slug == "github-actions"`). Any GitHub App with checks write
+  access could post a check run named `browser-e2e`.
+- The `REQUIRED` gate lists and the rulesets are **unchanged**. No gate was added or removed.
+
+**Decision — bounded network calls (`scripts/lib/net.sh`).**
+
+- `run_bounded` runs a command in its own process group under a deadline. It uses perl, because macOS has no
+  `timeout`. On expiry it kills git and its ssh child (exit 124).
+- git calls get `NET_TIMEOUT` (120 s), gh calls get `GH_TIMEOUT` (60 s), and each makes `NET_TRIES` (3)
+  attempts with a back-off.
+- SSH settings: `ConnectTimeout=15`, `ServerAliveInterval=15`/`ServerAliveCountMax=4` (an idle connection
+  stays up while the pre-push hook runs), and `BatchMode=yes` (no prompt = no hang). A caller-set
+  `GIT_SSH_COMMAND` wins.
+- **A push is never retried blind.** After a failure, the stage is re-fetched. If it is already at the
+  commit, the push landed. If it moved anywhere else, the promotion is refused.
+- `pr-merge-on-green.sh` retries its read calls. When `gh pr merge` reports a failure, it re-reads the PR
+  state: `MERGED` counts as merged. Otherwise the merge is retried on the next poll, at most 3 times.
+
+**Decision — CI hygiene (`.github/workflows/ci.yml`).**
+
+- A `concurrency` group per PR cancels superseded PR runs. Pushes to `develop`/`test`/`main` get a group per
+  run, so a stage commit's checks are never cancelled or replaced by a queued run (promotion reads them).
+- Top-level `permissions: contents: read`. `changes` adds `pull-requests: read`.
+- `timeout-minutes` on every job.
+- Every action is pinned by commit SHA, with the release in a comment. `.github/dependabot.yml` proposes
+  weekly grouped bumps for NuGet (MassTransit majors ignored), the storefront (pnpm), the actions and the
+  Dockerfile base images.
+- kubeconform's download is sha256-verified.
+- `build-test` runs `scripts/tests/release-tooling.sh` (hermetic; also e2e-verify A9b).
+
+**Consequences.**
+
+- A docs-only tip is promotable only when its last code commit is green on every heavy gate. The promote line
+  lists what was inherited, and from where.
+- A stalled network makes a promotion fail within minutes with a clear message, instead of hanging. Re-run it.
+- **For the owner (ruleset change — not applied by this amendment):** pin each required status check of the
+  `develop`, `test` and `main` rulesets to the GitHub Actions app (`integration_id: 15368`), so another app
+  can't satisfy a gate by name. `promote.sh` already ignores other apps' runs.
