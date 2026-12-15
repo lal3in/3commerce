@@ -26,6 +26,10 @@ public class OrphanPaymentRefundTests
 {
     private static readonly DateTimeOffset T0 = new(2026, 12, 4, 10, 0, 0, TimeSpan.Zero);
 
+    /// <summary>The tenant every payment here belongs to — NOT the host default, so a refund or audit entry that fell back
+    /// to the default tenant would show (audit D1, ADR-0091).</summary>
+    private static readonly Guid Tenant = Guid.Parse("0196f000-0000-7000-8000-00000000d1d1");
+
     [Fact]
     public async Task A_success_after_the_order_was_cancelled_is_booked_then_refunded_once_and_never_confirms_the_order()
     {
@@ -49,8 +53,11 @@ public class OrphanPaymentRefundTests
             (request.RefundId, request.OrderId, request.AmountMinor, request.Kind, request.RequestedBy));
         var audit = Assert.Single(flow.Audit.Drafts);
         Assert.Equal((CancelledOrderPayments.AuditAction, payment.Id.ToString()), (audit.Action, audit.ResourceId));
+        // Both are the payment's tenant, not the host default (ADR-0091).
+        Assert.Equal((Tenant, Tenant), (request.TenantId, audit.TenantId));
 
         await flow.ExecuteAsync(request);
+        Assert.Equal(Tenant, (await flow.Db().Refunds.SingleAsync(r => r.Id == request.RefundId)).TenantId);
 
         var settled = await flow.PaymentAsync(payment.Id);
         Assert.Equal((PaymentStatus.Refunded, 5_000L), (settled.Status, settled.RefundedMinor));
@@ -319,6 +326,7 @@ public class OrphanPaymentRefundTests
             var payment = new Payment
             {
                 Id = Guid.CreateVersion7(),
+                TenantId = Tenant,
                 OrderId = Guid.CreateVersion7(),
                 PaymentIntentId = intentId,
                 AmountMinor = 5_000,

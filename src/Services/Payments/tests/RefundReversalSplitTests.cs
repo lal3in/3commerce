@@ -129,6 +129,32 @@ public class RefundReversalSplitTests
     }
 
     [Fact]
+    public async Task A_refund_bound_to_another_tenant_reaches_no_payment_and_one_bound_to_the_payments_tenant_refunds_it()
+    {
+        // Audit D1 (ADR-0091): the admin endpoint and the orphan refund name the payment's tenant on the request, and the
+        // consumer refunds only a payment of THAT tenant — never another tenant's payment of the same order id.
+        var name = Db();
+        var store = await SeedStoreAsync(name);
+        var orderId = Guid.CreateVersion7();
+        await AddOrderPaymentAsync(name, store, orderId, "pi_tenant", amount: 2_998, tax: 500, shipping: 416);
+        var rail = new RecordingProvider();
+        await SettleAsync(name, rail, "pi_tenant");
+
+        var (none, refused) = await RefundAsync(
+            name, rail, new RefundRequested(Guid.CreateVersion7(), orderId, 1_000, "cross-tenant", "admin", TenantId: Guid.CreateVersion7()));
+        Assert.Null(none);
+        Assert.Equal(RefundFailureReason.NoCapturedPayment, refused!.Reason);
+        Assert.Empty(rail.Refunds);
+
+        var own = new RefundRequested(Guid.CreateVersion7(), orderId, 1_000, "own tenant", "admin", TenantId: PaymentTenant);
+        var (completed, failed) = await RefundAsync(name, rail, own);
+        Assert.Null(failed);
+        Assert.Equal(1_000, completed!.AmountMinor);
+        await using var db = NewDb(name);
+        Assert.Equal(PaymentTenant, (await db.Refunds.SingleAsync(r => r.Id == own.RefundId)).TenantId);
+    }
+
+    [Fact]
     public async Task Three_partial_refunds_leave_no_tax_or_shipping_standing()
     {
         var name = Db();
@@ -243,12 +269,15 @@ public class RefundReversalSplitTests
         return id;
     }
 
+    private static readonly Guid PaymentTenant = Guid.Parse("0196f000-0000-7000-8000-00000000d1a1");
+
     private static async Task AddOrderPaymentAsync(string name, Guid store, Guid orderId, string intent, long amount, long tax, long shipping)
     {
         await using var db = NewDb(name);
         db.Payments.Add(new Payment
         {
             Id = Guid.CreateVersion7(),
+            TenantId = PaymentTenant,
             OrderId = orderId,
             StorefrontId = store,
             PaymentIntentId = intent,
