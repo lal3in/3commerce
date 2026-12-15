@@ -11,6 +11,82 @@ public interface IJobRunStore
     public Task SaveAsync(CancellationToken ct);
 
     public Task<List<JobRun>> RecentAsync(string? jobName, int take, CancellationToken ct);
+
+    /// <summary>
+    /// Cross-process single-flight for one job (audit C4, ADR-0090): <c>[DisallowConcurrentExecution]</c> only holds inside one
+    /// process, but a rolling deploy runs the old and the new pod side by side, and a scaled-out service runs several. Returns a
+    /// handle that holds the job's lock until disposed, or <c>null</c> when another process is already running it. The default
+    /// is "always acquired" (stores without a shared database, unit tests).
+    /// </summary>
+    public ValueTask<IAsyncDisposable?> TryAcquireRunLockAsync(string jobName, CancellationToken ct) =>
+        ValueTask.FromResult<IAsyncDisposable?>(NoLock.Instance);
+}
+
+/// <summary>The "no shared lock needed" handle.</summary>
+internal sealed class NoLock : IAsyncDisposable
+{
+    public static readonly NoLock Instance = new();
+
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+}
+
+/// <summary>
+/// A Postgres SESSION advisory lock held on its own dedicated connection (so it spans whatever transactions the job opens),
+/// released explicitly (the pooled connection would otherwise keep it) and automatically if the process dies (the
+/// connection closes). Needs a direct or session-pooled connection — not PgBouncer transaction pooling (ADR-0032 note).
+/// </summary>
+internal sealed class PostgresRunLock : IAsyncDisposable
+{
+    private readonly Npgsql.NpgsqlConnection _connection;
+    private readonly string _key;
+
+    private PostgresRunLock(Npgsql.NpgsqlConnection connection, string key)
+    {
+        _connection = connection;
+        _key = key;
+    }
+
+    public static string KeyFor(string jobName) => $"3commerce.job.{jobName}";
+
+    public static async Task<PostgresRunLock?> TryAcquireAsync(string connectionString, string jobName, CancellationToken ct)
+    {
+        var connection = new Npgsql.NpgsqlConnection(connectionString);
+        try
+        {
+            await connection.OpenAsync(ct);
+            await using var cmd = new Npgsql.NpgsqlCommand("SELECT pg_try_advisory_lock(hashtext(@k))", connection);
+            cmd.Parameters.AddWithValue("k", KeyFor(jobName));
+            if ((bool)(await cmd.ExecuteScalarAsync(ct))!)
+            {
+                return new PostgresRunLock(connection, KeyFor(jobName));
+            }
+        }
+        catch
+        {
+            await connection.DisposeAsync();
+            throw;
+        }
+
+        await connection.DisposeAsync();
+        return null;
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        try
+        {
+            await using var cmd = new Npgsql.NpgsqlCommand("SELECT pg_advisory_unlock(hashtext(@k))", _connection);
+            cmd.Parameters.AddWithValue("k", _key);
+            await cmd.ExecuteScalarAsync(CancellationToken.None);
+        }
+        catch
+        {
+            // The connection is broken: closing it ends the session, which releases the lock server-side.
+            Npgsql.NpgsqlConnection.ClearPool(_connection);
+        }
+
+        await _connection.DisposeAsync();
+    }
 }
 
 /// <summary>EF-backed job-run store (mt6_3). Register one per service as <c>EfJobRunStore&lt;MyDbContext&gt;</c>.</summary>
@@ -20,6 +96,17 @@ public sealed class EfJobRunStore<TContext>(TContext db) : IJobRunStore
     public void Add(JobRun run) => db.Set<JobRun>().Add(run);
 
     public Task SaveAsync(CancellationToken ct) => db.SaveChangesAsync(ct);
+
+    public async ValueTask<IAsyncDisposable?> TryAcquireRunLockAsync(string jobName, CancellationToken ct)
+    {
+        // Only a real Postgres has the lock; any other provider (tests) runs unguarded.
+        if (!db.Database.IsNpgsql() || db.Database.GetConnectionString() is not { Length: > 0 } cs)
+        {
+            return NoLock.Instance;
+        }
+
+        return await PostgresRunLock.TryAcquireAsync(cs, jobName, ct);
+    }
 
     public Task<List<JobRun>> RecentAsync(string? jobName, int take, CancellationToken ct) =>
         db.Set<JobRun>().AsNoTracking()
@@ -43,6 +130,24 @@ public sealed class JobExecutor(
     SchedulerIdentity? identity = null)
 {
     public async Task<JobRun> ExecuteAsync(IScheduledJob job, CancellationToken ct)
+    {
+        // Single-flight across processes (audit C4, ADR-0090): a second pod (rolling deploy overlap, scale-out) skips the fire.
+        var runLock = await store.TryAcquireRunLockAsync(job.Name, ct);
+        if (runLock is null)
+        {
+            logger.LogInformation("Scheduled job {JobName} skipped: another instance is already running it", job.Name);
+            var skipped = JobRun.Start(job.Name, clock.GetUtcNow());
+            skipped.Succeed(clock.GetUtcNow());
+            return skipped; // not persisted: the instance that holds the lock records the run
+        }
+
+        await using (runLock)
+        {
+            return await RunLockedAsync(job, ct);
+        }
+    }
+
+    private async Task<JobRun> RunLockedAsync(IScheduledJob job, CancellationToken ct)
     {
         var run = JobRun.Start(job.Name, clock.GetUtcNow());
         store.Add(run);
