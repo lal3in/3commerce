@@ -50,9 +50,13 @@ public sealed class ConnectionPoolBudgetTests
         // Helm: one replica per service (services.yaml), each with the container appsettings' cap; the migrate
         // initContainer's connection string (_helpers.tpl) is capped as well.
         var services = File.ReadAllText(Path.Combine(root, "deploy", "helm", "3commerce", "templates", "services.yaml"));
-        Assert.Contains("replicas: 1", services);
         var helpers = File.ReadAllText(Path.Combine(root, "deploy", "helm", "3commerce", "templates", "_helpers.tpl"));
-        Assert.Matches(new Regex(@"define ""3commerce\.conn"" -}}\s*Host=[^\n]*;Maximum Pool Size=\d+"), helpers);
+        Assert.Contains("3commerce.replicasLine", services); // default 1 (replicas.<name> overrides; audit C4)
+        Assert.Contains("{{ else }}1{{ end -}}", helpers);
+        // both the dev (`_dev` password) and the Secret ($(DB_PASSWORD)) variants of the connection string carry the cap
+        var connHost = Regex.Matches(helpers, @"(?m)^Host=postgres[^\n]*$");
+        Assert.Equal(2, connHost.Count);
+        Assert.All(connHost, m => Assert.Matches(@";Maximum Pool Size=\d+$", m.Value));
         var infra = File.ReadAllText(Path.Combine(root, "deploy", "helm", "3commerce", "templates", "infra.yaml"));
         var helmMax = int.Parse(Regex.Match(infra, @"""max_connections=(\d+)""").Groups[1].Value);
         var containerTotal = ServiceSettings(root, "appsettings.Container.json")
