@@ -5,7 +5,7 @@
 #
 # Package manager: pnpm (ADR-0070), at exactly the version package.json "packageManager" pins — read from the
 # manifest so the pin has one source. node:22 has no usable corepack for pnpm 12, so npm installs it once here.
-FROM node:22-alpine AS pnpm
+FROM node:26-alpine AS pnpm
 WORKDIR /app
 COPY src/Storefront/package.json ./
 RUN npm install -g --no-fund --no-audit "$(node -p 'require("./package.json").packageManager')"
@@ -30,7 +30,7 @@ ARG VERSION=""
 # never reach the runtime image (upload them from the build stage — docs/help/getting-started.md).
 RUN GIT_SHA="$GIT_SHA" VERSION="$VERSION" pnpm build
 
-FROM node:22-alpine AS runtime
+FROM node:26-alpine AS runtime
 WORKDIR /app
 ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1

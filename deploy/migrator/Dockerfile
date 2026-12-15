@@ -8,7 +8,7 @@
 # both resolve to the build host's architecture.
 #
 # Build context must be the repo root:  docker build -f deploy/migrator/Dockerfile .
-FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+FROM mcr.microsoft.com/dotnet/sdk:11.0 AS build
 WORKDIR /src
 COPY . .
 RUN --mount=type=cache,target=/root/.nuget/packages,sharing=locked dotnet restore 3commerce.sln
@@ -26,7 +26,7 @@ RUN --mount=type=cache,target=/root/.nuget/packages,sharing=locked mkdir -p /bun
 
 # aspnet base (not runtime): the bundles are framework-dependent on the ASP.NET shared
 # framework because each startup project is a web app.
-FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
+FROM mcr.microsoft.com/dotnet/aspnet:11.0 AS runtime
 WORKDIR /bundles
 COPY --from=build /bundles/ ./
 COPY deploy/migrator/entrypoint.sh /usr/local/bin/entrypoint.sh
