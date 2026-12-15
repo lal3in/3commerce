@@ -18,7 +18,26 @@ helm upgrade --install 3commerce deploy/helm/3commerce -f deploy/helm/3commerce/
   --set postgres.externalHost=<managed-postgres-host>
 ```
 
-Rollback = `helm rollback 3commerce` (previous tag; migrations are forward-only, see ADR-0021).
+Create the secrets first (`deploy/helm/make-secret.sh --db 3commerce-secrets | kubectl apply -f -`; see `docs/ops/secrets.md`).
+Outside Development the render **fails** without the tag, `postgres.externalHost` and `database.passwordsSecret` (per-service DB
+passwords; the committed `_dev` ones never run in prod).
+
+**Rollback: `docs/runbooks/rollback.md`** (Helm, compose, git, forward-only migrations, new required secrets, checklist).
+
+## Pod hardening (ADR-0090)
+
+- **Probes**: every service/portal/gateway has a `startupProbe` (budget 5 s x 60 = 300 s, covers the bus wait of ADR-0061), a
+  `livenessProbe` on `/health/live` (dependency-free: a database outage never restart-loops pods) and a `readinessProbe`
+  on `/health/ready`. The storefront's liveness is a TCP check. The notifications worker has no HTTP port. Tune: `probes.*`.
+- **Resources**: `resources` (requests cpu 100m / memory 256Mi, memory limit 768Mi, no CPU limit) with per-Deployment overrides in
+  `serviceResources.<name>` (catalog 1280Mi, ordering/payments 1Gi, storefront 1280Mi, ...), sized from measured resident sets.
+  values-dev shrinks the floor for the 2-core kind runner.
+- **Replicas** stay 1. `--set replicas.<name>=N` scales one; PodDisruptionBudgets (`pdb.*`, minAvailable 1) render only for
+  Deployments with more than one replica; HorizontalPodAutoscalers only for `autoscaling.targets` with `autoscaling.enabled=true`.
+  Catalog/Support cannot exceed 1 while their object store is a ReadWriteOnce PVC (the render refuses it); Admin needs session
+  affinity first (Blazor circuits).
+- **Rollout**: `RollingUpdate` (maxSurge 1, maxUnavailable 0; `Recreate` for the PVC-backed ones). The old+new pod overlap cannot
+  double-fire a scheduled job: `JobExecutor` takes a per-job Postgres advisory lock.
 
 ## Storage
 

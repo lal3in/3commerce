@@ -61,11 +61,90 @@ spec:
 {{- end }}
 {{- end -}}
 
-{{- /* DB connection string for a service (dev creds from init SQL) — the migrate initContainer's. The app pods read
-       theirs from appsettings.Container.json (USE_CONTAINER_CONFIG). Both carry the per-service pool budget
-       (Maximum Pool Size=16, ADR-0087): 14 DBs x 16 = 224 of max_connections=300 (infra.yaml). */ -}}
+{{- /* DB connection string for a service — the migrate initContainer's. Development: the committed `<svc>_dev` passwords
+       from the init SQL (the app pods read theirs from appsettings.Container.json, USE_CONTAINER_CONFIG). Everywhere else
+       (`database.passwordsSecret`, audit C4): the password is the container env DB_PASSWORD, expanded by Kubernetes
+       ($(DB_PASSWORD)) — see "3commerce.dbEnv". Both carry the per-service pool budget (Maximum Pool Size=16, ADR-0087):
+       14 DBs x 16 = 224 of max_connections=300 (infra.yaml). Takes a dict {root, svc}. */ -}}
 {{- define "3commerce.conn" -}}
-Host=postgres;Port=5432;Database={{ . }}_db;Username={{ . }}_svc;Password={{ . }}_dev;Maximum Pool Size=16
+{{- if .root.Values.database.passwordsSecret -}}
+Host=postgres;Port=5432;Database={{ .svc }}_db;Username={{ .svc }}_svc;Password=$(DB_PASSWORD);Maximum Pool Size=16
+{{- else -}}
+Host=postgres;Port=5432;Database={{ .svc }}_db;Username={{ .svc }}_svc;Password={{ .svc }}_dev;Maximum Pool Size=16
+{{- end -}}
+{{- end -}}
+
+{{- /* Real DB credentials (audit C4): outside Development `database.passwordsSecret` is REQUIRED (the render fails
+       without it, like the image tag and the postgres host), so a prod install can never run on the committed `_dev`
+       passwords. Renders the container env that carries the password and the connection string override. Takes {root, svc}. */ -}}
+{{- define "3commerce.dbEnv" -}}
+{{- if and (ne .root.Values.environment "Development") (not .root.Values.database.passwordsSecret) -}}
+{{- fail "database.passwordsSecret is required outside Development: a Secret with one key per service holding its DB role password (deploy/helm/make-secret.sh --db) — the chart must not run on the committed _dev passwords" -}}
+{{- end -}}
+{{- if .root.Values.database.passwordsSecret }}
+- name: DB_PASSWORD
+  valueFrom:
+    secretKeyRef:
+      name: {{ .root.Values.database.passwordsSecret }}
+      key: {{ .svc }}
+- name: ConnectionStrings__Database
+  value: {{ include "3commerce.conn" . | quote }}
+{{- end }}
+{{- end -}}
+
+{{- /* Resources for a Deployment (audit C4): the global default merged with serviceResources.<name>. Takes {root, name}. */ -}}
+{{- define "3commerce.resources" -}}
+{{- $over := index (default dict .root.Values.serviceResources) .name | default dict -}}
+{{- toYaml (mergeOverwrite (deepCopy .root.Values.resources) (deepCopy $over)) -}}
+{{- end -}}
+
+{{- /* Replica count for a Deployment (default 1; replicas.<name> overrides). Takes {root, name}. */ -}}
+{{- define "3commerce.replicaCount" -}}
+{{- $r := index (default dict .root.Values.replicas) .name -}}
+{{- if $r }}{{ $r }}{{ else }}1{{ end -}}
+{{- end -}}
+
+{{- /* "true" when an HPA owns this Deployment's replica count (autoscaling.enabled and the name is listed). {root, name} */ -}}
+{{- define "3commerce.hpaOn" -}}
+{{- if and .root.Values.autoscaling.enabled (has .name (default list .root.Values.autoscaling.targets)) -}}true{{- end -}}
+{{- end -}}
+
+{{- /* The `replicas:` line of a Deployment (omitted under an HPA, which would be fought over). Takes {root, name}. */ -}}
+{{- define "3commerce.replicasLine" -}}
+{{- if not (include "3commerce.hpaOn" .) }}replicas: {{ include "3commerce.replicaCount" . }}{{- end -}}
+{{- end -}}
+
+{{- /* Startup + liveness + readiness probes (audit C4). Takes {root, live, ready, port, tcpLive}: `live` is the liveness path
+       (dependency-free), `ready` the readiness path; tcpLive uses a TCP check for liveness instead (the storefront, whose
+       `/` renders against the gateway and must not restart-loop when the gateway is down). The startup probe reuses the
+       liveness endpoint and holds the other two back until the process is listening (the bus wait, ADR-0061). */ -}}
+{{- define "3commerce.probes" -}}
+{{- $p := .root.Values.probes -}}
+startupProbe:
+  {{- if .tcpLive }}
+  tcpSocket:
+    port: {{ .port }}
+  {{- else }}
+  httpGet:
+    path: {{ .live }}
+    port: {{ .port }}
+  {{- end }}
+  {{- toYaml $p.startup | nindent 2 }}
+livenessProbe:
+  {{- if .tcpLive }}
+  tcpSocket:
+    port: {{ .port }}
+  {{- else }}
+  httpGet:
+    path: {{ .live }}
+    port: {{ .port }}
+  {{- end }}
+  {{- toYaml $p.liveness | nindent 2 }}
+readinessProbe:
+  httpGet:
+    path: {{ .ready }}
+    port: {{ .port }}
+  {{- toYaml $p.readiness | nindent 2 }}
 {{- end -}}
 
 {{- /* Release identity (ADR-0064): the deployment environment on every OTel resource. Takes the root context. */ -}}

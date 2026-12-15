@@ -18,9 +18,77 @@ image:
   pullPolicy: IfNotPresent
   pullSecrets: []                   # names of docker-registry Secrets for a private registry
 
+# Pod sizing (audit C4, ADR-0090). `resources` is the default for every Deployment; `serviceResources.<name>` overrides it
+# per Deployment name (a service, gateway, storefront, admin, supplier-portal, notifications) and is merged over the default.
+# Sized from MEASURED resident sets of the bare-run stack (ADR-0068/0089 methodology, 2026-12-16): the typical .NET service
+# sits at 250-420 MiB, Catalog (10k-product dev DB) 820 MiB, Ordering 570 MiB, gateway/portals 150-180 MiB, the storefront
+# ~1 GiB under load. Requests are the scheduling floor (what a quiet pod needs); the memory limit is the hard ceiling
+# (OOM-kill + restart, never an unbounded node squeeze). CPU has NO limit — throttling a request thread helps nobody.
 resources:
+  requests:
+    cpu: 100m
+    memory: 256Mi
   limits:
-    memory: 512Mi
+    memory: 768Mi
+serviceResources:
+  catalog:
+    requests: { memory: 512Mi }
+    limits: { memory: 1280Mi }
+  ordering:
+    requests: { memory: 384Mi }
+    limits: { memory: 1Gi }
+  payments:
+    limits: { memory: 1Gi }
+  storefront:
+    requests: { memory: 384Mi }
+    limits: { memory: 1280Mi }
+  gateway:
+    requests: { memory: 128Mi }
+    limits: { memory: 512Mi }
+  admin:
+    requests: { memory: 128Mi }
+    limits: { memory: 512Mi }
+  supplier-portal:
+    requests: { memory: 128Mi }
+    limits: { memory: 512Mi }
+  notifications:
+    requests: { memory: 128Mi }
+    limits: { memory: 512Mi }
+
+# Probes (audit C4, ADR-0090). startup: a service binds its port only once its bus is up (ADR-0061, up to
+# Messaging:StartTimeoutSeconds = 120 s) and the migrate init-container has finished, so liveness/readiness only begin
+# after the startup probe first succeeds; the budget is periodSeconds x failureThreshold (default 300 s). liveness hits
+# /health/live (no dependencies — a Postgres/RabbitMQ outage must never restart-loop pods); readiness hits /health/ready
+# and only takes the pod out of rotation. The notifications worker has no HTTP port, so it carries no probes.
+probes:
+  startup: { periodSeconds: 5, timeoutSeconds: 6, failureThreshold: 60 }
+  liveness: { periodSeconds: 10, timeoutSeconds: 5, failureThreshold: 6 }
+  readiness: { periodSeconds: 5, timeoutSeconds: 6, failureThreshold: 3 }
+
+# Replicas stay 1 (per-name override: `--set replicas.catalog=2`). Scheduled jobs (Quartz) are single-flight across pods
+# by a Postgres advisory lock in JobExecutor (ADR-0090), so more than one replica never double-fires a job — and a rolling
+# deploy's old+new overlap can't either. Admin (Blazor Server circuits) needs session affinity before it scales out;
+# catalog/support with objectStore.persistence (a ReadWriteOnce PVC) cannot — the render refuses it.
+replicas: {}
+pdb:
+  enabled: true            # a PodDisruptionBudget only for a Deployment that has replicas > 1 (a budget on 1 replica blocks node drains)
+  minAvailable: 1
+# Optional HorizontalPodAutoscaler per listed Deployment (needs metrics-server; CPU request is the denominator). Off by default.
+autoscaling:
+  enabled: false
+  targets: []              # e.g. [gateway, catalog, ordering]
+  minReplicas: 2
+  maxReplicas: 4
+  targetCPUUtilizationPercentage: 75
+
+# Per-service DB role passwords (audit C4, carried from C2). Outside Development the render FAILS unless this names a
+# Secret with one key per DB-owning service (identity, catalog, entity, ...) holding that service's role password;
+# deploy/helm/make-secret.sh emits it (`--db`) together with the matching ALTER ROLE statements. The app pods get
+# ConnectionStrings__Database from it, the migrate init-container the same connection string. Development keeps the
+# committed `<svc>_dev` passwords of infra/postgres/init-databases.sql. Passwords must be plain alphanumerics/-_
+# (they sit inside a `;`-separated connection string).
+database:
+  passwordsSecret: ""
 
 # DB-owning services. Image name == k8s Service name == container hostname in
 # appsettings.Container.json, so no per-service config is needed here.

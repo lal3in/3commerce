@@ -7,7 +7,12 @@ metadata:
     app: notifications
     {{- include "3commerce.labels" . | nindent 4 }}
 spec:
-  replicas: 1
+  {{ include "3commerce.replicasLine" (dict "root" . "name" "notifications") }}
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
   selector:
     matchLabels:
       app: notifications
@@ -36,7 +41,7 @@ spec:
             {{- include "3commerce.errorTrackingEnv" (dict "root" . "key" "backend") | nindent 12 }}
             {{- include "3commerce.profilingEnv" . | nindent 12 }}
           resources:
-            {{- toYaml .Values.resources | nindent 12 }}
+            {{- include "3commerce.resources" (dict "root" . "name" "notifications") | nindent 12 }}
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -46,7 +51,12 @@ metadata:
     app: admin
     {{- include "3commerce.labels" . | nindent 4 }}
 spec:
-  replicas: 1
+  {{ include "3commerce.replicasLine" (dict "root" . "name" "admin") }}
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
   selector:
     matchLabels:
       app: admin
@@ -78,15 +88,9 @@ spec:
             - name: Admin__AllowedIPs
               value: {{ . | quote }}
             {{- end }}
-          readinessProbe:
-            httpGet:
-              path: /health
-              port: 8080
-            initialDelaySeconds: 5
-            periodSeconds: 5
-            failureThreshold: 30
+          {{- include "3commerce.probes" (dict "root" . "live" "/health" "ready" "/health" "port" 8080) | nindent 10 }}
           resources:
-            {{- toYaml .Values.resources | nindent 12 }}
+            {{- include "3commerce.resources" (dict "root" . "name" "admin") | nindent 12 }}
 ---
 apiVersion: v1
 kind: Service
@@ -109,7 +113,12 @@ metadata:
     app: supplier-portal
     {{- include "3commerce.labels" . | nindent 4 }}
 spec:
-  replicas: 1
+  {{ include "3commerce.replicasLine" (dict "root" . "name" "supplier-portal") }}
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
   selector:
     matchLabels:
       app: supplier-portal
@@ -136,15 +145,9 @@ spec:
             {{- include "3commerce.profilingEnv" . | nindent 12 }}
             {{- /* ADR-0081: sign-in calls carry the operator's address, signed. */}}
             {{- include "3commerce.clientIpKeyEnv" (dict "root" . "name" "ClientIp__SigningKey") | nindent 12 }}
-          readinessProbe:
-            httpGet:
-              path: /health
-              port: 8080
-            initialDelaySeconds: 5
-            periodSeconds: 5
-            failureThreshold: 30
+          {{- include "3commerce.probes" (dict "root" . "live" "/health" "ready" "/health" "port" 8080) | nindent 10 }}
           resources:
-            {{- toYaml .Values.resources | nindent 12 }}
+            {{- include "3commerce.resources" (dict "root" . "name" "supplier-portal") | nindent 12 }}
 ---
 apiVersion: v1
 kind: Service
@@ -167,7 +170,12 @@ metadata:
     app: storefront
     {{- include "3commerce.labels" . | nindent 4 }}
 spec:
-  replicas: 1
+  {{ include "3commerce.replicasLine" (dict "root" . "name" "storefront") }}
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
   selector:
     matchLabels:
       app: storefront
@@ -209,15 +217,9 @@ spec:
             {{- include "3commerce.clientIpKeyEnv" (dict "root" . "name" "CLIENT_IP_SIGNING_KEY") | nindent 12 }}
             - name: TRUSTED_PROXY_HOPS
               value: {{ .Values.clientIp.storefrontTrustedProxyHops | quote }}
-          readinessProbe:
-            httpGet:
-              path: /
-              port: 3000
-            initialDelaySeconds: 10
-            periodSeconds: 5
-            failureThreshold: 30
+          {{- include "3commerce.probes" (dict "root" . "live" "/" "ready" "/" "port" 3000 "tcpLive" true) | nindent 10 }}
           resources:
-            {{- toYaml .Values.resources | nindent 12 }}
+            {{- include "3commerce.resources" (dict "root" . "name" "storefront") | nindent 12 }}
 ---
 apiVersion: v1
 kind: Service

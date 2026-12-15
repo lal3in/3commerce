@@ -763,6 +763,11 @@
 #       the trial balance is 0 per currency and reports +100 after a lone debit written with the balance trigger off
 #       (payments_ledger_imbalance_minor); the outbox backlog counts only due messages (not ones scheduled for later)
 #       and ages the oldest
+#   A4lk Integration · scheduled jobs are single-flight across processes (ADR-0090, audit C4; JobRunLockTests, Postgres):
+#       while one executor holds a job, a second process firing it skips (the body never runs, no run row) and a different
+#       job still runs; the lock is released when the run ends so the next tick runs. CI's helm lint step also asserts the
+#       prod render fails without database.passwordsSecret, renders no _dev password, has startup/liveness probes and only
+#       renders PDB/HPA when asked
 #   A5  Integration · Identity auth: register no-enumeration, logout revocation,
 #       /me requires claims, wrong password rejected, reset revokes sessions;
 #       master-admin user mgmt (list / reset temp password — revokes sessions, clears lockout, sets must-change /

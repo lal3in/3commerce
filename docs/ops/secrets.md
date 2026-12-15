@@ -16,7 +16,8 @@ Development if they are still configured with the committed dev ES256 key**
 | Client-IP signing key (HMAC, ADR-0081) | `ClientIp:SigningKey` (.NET) / `CLIENT_IP_SIGNING_KEY` (storefront) | Gateway (verifies) + Storefront, Admin, Supplier Portal (sign) — one shared value | code default `TrustedClientIp.DevSigningKey` in Development only (also `scripts/lib/client-ip.sh`, Helm `clientIp.devSigningKey`); **ignored outside Development** |
 | Storefront access-token key (HMAC, ADR-0083) | `StorefrontAccess:SigningKey` | Catalog (mints + verifies password / preview tokens) + Ordering (verifies) — one shared value | code default `StorefrontAccessToken.DevSigningKey` in Development only; **ignored outside Development** (no key = password-protected and preview-only stores stay closed, logged at startup) |
 | TOTP-secret key (AES-256-GCM, ADR-0085) | `Mfa:SecretKey` (+ `Mfa:PreviousSecretKeys` while rotating, comma-separated) | Identity (seals and opens every enrolled authenticator secret) | code default `TotpSecretProtector.DevKey` in Development only; **outside Development a missing key (or the dev key) stops Identity's start** |
-| Postgres / RabbitMQ credentials | `ConnectionStrings:*` | each service | `appsettings.json` |
+| Per-service DB role password (audit C4, ADR-0090) | `ConnectionStrings:Database` (env `ConnectionStrings__Database`) | each DB-owning service + its migrate init-container | committed `<svc>_dev` in `appsettings*.json` / `init-databases.sql` (Development). **Helm outside Development: the render fails without `database.passwordsSecret`** (Secret `3commerce-db-passwords`, one key per service); `deploy/helm/make-secret.sh --db` mints it and the matching `ALTER ROLE` SQL |
+| RabbitMQ credentials | `ConnectionStrings:RabbitMq` | each service | `appsettings.json` (`guest/guest`; not yet Secret-driven in Helm) |
 | Stripe API key | `Stripe:SecretKey` | Payments | _empty_ (keyless dev runs LocalMock) |
 | Stripe webhook signing secret (config fallback) | `Stripe:WebhookSecret` | Payments | _unset_ |
 | Polar access token | `Polar:AccessToken` | Payments | _unset_ |
@@ -60,7 +61,11 @@ ready-to-paste environment variables (it writes nothing). Then:
    TOTP-secret key to Identity only (ADR-0085). **To rotate it**, set the new value as `Mfa__SecretKey` and the old one as
    `Mfa__PreviousSecretKeys`, restart Identity once (its startup pass re-seals every stored secret — log event 4125
    `MfaSecretsSealed`), then drop the old key. Losing the key outright locks every enrolled user out of MFA.
-4. Rotate the Postgres/RabbitMQ credentials in the connection strings too.
+4. Rotate the Postgres/RabbitMQ credentials in the connection strings too. **Helm**: `deploy/helm/make-secret.sh --db`
+   (with `DB_ROLES_SQL=/secure/path` to capture the SQL) emits a fresh `3commerce-db-passwords` Secret and the
+   `ALTER ROLE <svc>_svc PASSWORD '…'` statements. Order: run the SQL on the database, `kubectl apply` the Secret, then
+   `kubectl rollout restart deploy` (pods read the password at start; a pod keeps working on its open connections until
+   then, new connections with the old password fail). Passwords are hex — keep them free of `;` and `=`.
 5. Set `ASPNETCORE_ENVIRONMENT` to a non-Development value (`Production`, `Staging`, …).
 6. Set the admin console's network allowlist `Admin:AllowedIPs` (env `Admin__AllowedIPs`, ADR-0084): it **fails
    closed** outside Development — empty refuses every admin request (logged as an error at startup).
