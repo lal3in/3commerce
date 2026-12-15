@@ -90,7 +90,7 @@ SKIP="$LIGHT browser-e2e:skipped compose-smoke:skipped kind-deploy:skipped"
 promote() {  # $1 = expected exit; rest = env assignments. Output in $out.
   local want="$1"; shift
   rm -f "$FAKE_GH/calls"; SECONDS=0
-  out="$(env "$@" DRY_RUN="${DRY_RUN-1}" "$ROOT/scripts/promote.sh" test 2>&1)"; rc=$?
+  out="$(env "$@" DRY_RUN="${DRY_RUN-1}" "$ROOT/scripts/promote.sh" test ${WAIT:+--wait} 2>&1)"; rc=$?
   took=$SECONDS
   [[ "$rc" == "$want" ]] || { echo "$out" | sed 's/^/        | /'; return 1; }
 }
@@ -116,6 +116,10 @@ promote 1 GATE_WALK_MAX=1 && has "GATE_WALK_MAX=1" && ok "no ran-and-green commi
 
 runs "$C2" "$LIGHT browser-e2e:in_progress compose-smoke:success kind-deploy:success"
 promote 1 && has "last code commit ${C2:0:7} (2 back) still in_progress" && ok "last code commit still running → pending, refused without --wait" || bad "ancestor in progress"
+WAIT=1 promote 1 WAIT_TIMEOUT_MIN=0 && has "timed out after 0m" && has "still in_progress" \
+  && ok "--wait keeps waiting on the last code commit's running gate (times out here)" || bad "--wait on ancestor"
+runs "$C2" "$GREEN"
+WAIT=1 promote 0 WAIT_INTERVAL=1 && has "browser-e2e ← ${C2:0:7}" && has "DRY_RUN" && ok "--wait path inherits and re-checks the stage" || bad "--wait inherit"
 
 rm -f "$FAKE_RUNS/$C3.json"; runs "$C2" "$GREEN"
 promote 1 && has "has no browser-e2e run" && ok "a commit on the way with no runs breaks the chain → refused" || bad "missing ancestor runs"
