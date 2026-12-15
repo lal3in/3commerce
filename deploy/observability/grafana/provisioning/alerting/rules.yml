@@ -500,7 +500,7 @@ groups:
               refId: A
               instant: true
               expr: >-
-                max by (mountpoint) (system_filesystem_utilization)
+                max by (mountpoint) (system_filesystem_utilization_ratio)
           - refId: C
             datasourceUid: __expr__
             model:

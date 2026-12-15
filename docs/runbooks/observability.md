@@ -169,7 +169,7 @@ connection** until it clears. Disk: free space on the broker's volume (*Disk alm
 status`). Memory: a queue with millions of messages and no consumer (RabbitMQ UI → Queues, sort by messages).
 
 ### Disk almost full
-The collector's root filesystem is > 85 % used (`system_filesystem_utilization`, hostmetrics). In dev that is the Docker
+The collector's root filesystem is > 85 % used (`system_filesystem_utilization_ratio`, hostmetrics). In dev that is the Docker
 data disk inside the Colima VM, which every named volume shares (Postgres, RabbitMQ, Loki, Mimir, Tempo):
 `docker system df`, then prune build cache/images (`docker builder prune`) — never `docker volume prune` (it deletes
 the databases). In Kubernetes it is the disk of the node the collector runs on; the PVCs (Postgres in-cluster, RabbitMQ,

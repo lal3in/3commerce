@@ -48,7 +48,7 @@ Audit 2026-12-03, ops findings 12–15:
      + host-check); Helm `observability.postgresExporter` Deployment — in-cluster Postgres with `postgres.password`, an
      external Postgres with a `pg_monitor` role whose password Secret is REQUIRED (the render fails without it).
    - **RabbitMQ** — the Helm collector now scrapes `rabbitmq:15692` like dev (the Service exposes the port).
-   - **Disk** — the collector's `hostmetrics` filesystem scraper on its own root (`system_filesystem_utilization`): the
+   - **Disk** — the collector's `hostmetrics` filesystem scraper on its own root (`system_filesystem_utilization_ratio`): the
      Docker data disk in dev (where every named volume lives), the node's container disk in Kubernetes.
 3. **Rules.** Platform: service down (heartbeat seen in the last day, none for 3 min; gated on a collector up 10+ min so
    a fresh bring-up does not fire), service not ready (per check), Postgres down, Postgres connections > 80 % of
