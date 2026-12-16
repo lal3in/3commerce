@@ -250,6 +250,13 @@ dotnet $BIN support-order-owner --execute
 dotnet $BIN support-order-owner --dry-run             # expect MISSING owner = 0 (Guest / NoOrder remain, by design)
 ```
 
+**Tenant (audit D3, ADR-0093).** The same command also fills `support."OrderSnapshots"."TenantId"` (migration
+`SnapshotOrderTenant`) — the tenant that binds the admin RMA queue and rides on an RMA refund's
+`RefundRequested.TenantId`. A tenantless snapshot is sent even for a guest order (the message id is `v2`, so orders
+whose owner was filled before are not dropped by Support's inbox). Until filled, the order counts as the host default
+tenant's. Check: `SELECT count(*) FILTER (WHERE "TenantId" IS NULL) FROM support."OrderSnapshots";` → 0 after the run
+(barring `NoOrder`).
+
 `Guest` orders stay ownerless on purpose: a guest has no session to prove ownership, so their refunds go through an
 operator (`POST /admin/rmas`). Verify the fix live by signing in as the owner and opening `/orders/<id>/support`
 (lines listed), and by calling `GET /api/support/orders/<id>/lines` through the gateway as another customer (404).

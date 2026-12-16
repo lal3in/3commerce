@@ -51,11 +51,18 @@ public sealed class RequestRmaRefundActivity(SupportDbContext db) : IStateMachin
             .Where(l => l.RmaId == saga.CorrelationId)
             .OrderBy(l => l.Id)
             .ToListAsync(context.CancellationToken);
-        await context.Publish(Build(saga, lines));
+        // The order's tenant (audit D3): Payments then refunds only a payment of that tenant. Null for a snapshot not yet
+        // backfilled — the refund then matches by order alone, as it always did.
+        var tenantId = await db.OrderSnapshots.AsNoTracking()
+            .Where(o => o.OrderId == saga.OrderId)
+            .Select(o => o.TenantId)
+            .FirstOrDefaultAsync(context.CancellationToken);
+        await context.Publish(Build(saga, lines, tenantId));
     }
 
-    /// <summary>The refund request for <paramref name="saga"/> given its recorded lines. Pure, for the unit lane.</summary>
-    public static RefundRequested Build(RmaState saga, IReadOnlyList<RmaRequestLine> lines)
+    /// <summary>The refund request for <paramref name="saga"/> given its recorded lines and its order's tenant. Pure, for the
+    /// unit lane.</summary>
+    public static RefundRequested Build(RmaState saga, IReadOnlyList<RmaRequestLine> lines, Guid? tenantId = null)
     {
         var shares = RmaRefundAttribution.For(lines, saga.AmountMinor);
         return new RefundRequested(
@@ -63,6 +70,7 @@ public sealed class RequestRmaRefundActivity(SupportDbContext db) : IStateMachin
             Lines: shares?.Select(s => new RefundLine(s.OrderLineId, s.Quantity, s.AmountMinor, s.TaxMinor)).ToList(),
             // An RMA returns goods: its lines carry the whole amount and no shipping is credited.
             ShippingMinor: shares is null ? null : 0,
-            Kind: RefundKind.Return);
+            Kind: RefundKind.Return,
+            TenantId: tenantId);
     }
 }

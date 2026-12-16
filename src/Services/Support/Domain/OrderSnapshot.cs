@@ -20,6 +20,16 @@ public class OrderSnapshot
     public Guid? UserId { get; set; }
 
     /// <summary>
+    /// The tenant the order belongs to (<c>OrderConfirmed.TenantId</c>, ADR-0028) — what binds the admin RMA surface to the
+    /// acting tenant and what an RMA refund names on <c>RefundRequested.TenantId</c> (audit D3, ADR-0093). <c>null</c> on a
+    /// snapshot projected before the field existed and not yet backfilled (<c>order-confirmed-backfill support-order-owner</c>
+    /// re-sends the event, which fills it): such an order is treated as the host default tenant's, and its refund goes out
+    /// without a tenant (Payments then matches by order alone, as before). Settable only so a re-delivered event can fill
+    /// it; never changed once set.
+    /// </summary>
+    public Guid? TenantId { get; set; }
+
+    /// <summary>
     /// What the shopper was actually charged for this order (items − discount + shipping + tax). It is
     /// the CEILING on everything an RMA can ever give back: the sum of a discounted order's listed line
     /// values exceeds it, so refunds are capped here (rma_disc).

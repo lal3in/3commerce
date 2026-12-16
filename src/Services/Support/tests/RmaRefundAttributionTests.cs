@@ -110,6 +110,17 @@ public class RmaRefundAttributionTests
     }
 
     [Fact]
+    public void The_rma_refund_request_carries_its_orders_tenant_and_none_for_an_unbackfilled_snapshot()
+    {
+        // Audit D3 (ADR-0093): Payments then refunds only a payment of that tenant. A snapshot without one sends none —
+        // Payments matches by order alone, as before.
+        var tenant = Guid.CreateVersion7();
+
+        Assert.Equal(tenant, RequestRmaRefundActivity.Build(Saga(amount: 1900), [Line(Lamp, 1, 1900)], tenant).TenantId);
+        Assert.Null(RequestRmaRefundActivity.Build(Saga(amount: 1900), [Line(Lamp, 1, 1900)]).TenantId);
+    }
+
+    [Fact]
     public void A_legacy_rma_still_refunds_the_same_amount_without_lines()
     {
         var saga = Saga(amount: 2000);

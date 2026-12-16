@@ -211,10 +211,15 @@ namespace ThreeCommerce.Support.Infrastructure.Migrations
                     b.Property<bool>("TaxInclusive")
                         .HasColumnType("boolean");
 
+                    b.Property<Guid?>("TenantId")
+                        .HasColumnType("uuid");
+
                     b.Property<Guid?>("UserId")
                         .HasColumnType("uuid");
 
                     b.HasKey("OrderId");
+
+                    b.HasIndex("TenantId");
 
                     b.HasIndex("UserId");
 

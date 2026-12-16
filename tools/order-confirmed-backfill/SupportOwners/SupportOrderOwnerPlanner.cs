@@ -5,10 +5,12 @@ public sealed record OrderOwnerFact(Guid OrderId, Guid TenantId, Guid? UserId);
 
 public enum OwnerOutcome
 {
-    /// <summary>The order has a user: its rebuilt OrderConfirmed is sent and fills the snapshot's owner.</summary>
+    /// <summary>The order has a user, or the snapshot has no tenant yet (audit D3): its rebuilt OrderConfirmed is sent and
+    /// fills the snapshot's missing owner and/or tenant.</summary>
     Missing = 1,
 
-    /// <summary>A guest order (no user). Nothing to fill — the snapshot stays ownerless and closed to self-service.</summary>
+    /// <summary>A guest order (no user) whose snapshot already has its tenant. Nothing to fill — the snapshot stays
+    /// ownerless and closed to self-service.</summary>
     Guest = 2,
 
     /// <summary>Ordering has no such order (or it is outside the selected tenants). Never sent.</summary>
@@ -30,8 +32,12 @@ public sealed record SupportOrderOwnerPlan(IReadOnlyList<OwnerVerdict> Verdicts,
 /// </summary>
 public static class SupportOrderOwnerPlanner
 {
+    /// <param name="ownerlessSnapshots">Snapshots missing their owner or their tenant.</param>
+    /// <param name="tenantless">Those of them with no tenant (audit D3): sent even for a guest order, whose event fills the
+    /// tenant.</param>
     public static SupportOrderOwnerPlan Plan(
-        IReadOnlyCollection<Guid> ownerlessSnapshots, IReadOnlyCollection<OrderOwnerFact> orders, IReadOnlySet<Guid> tenants, int? limit)
+        IReadOnlyCollection<Guid> ownerlessSnapshots, IReadOnlyCollection<OrderOwnerFact> orders, IReadOnlySet<Guid> tenants, int? limit,
+        IReadOnlySet<Guid>? tenantless = null)
     {
         var byId = orders
             .Where(o => tenants.Count == 0 || tenants.Contains(o.TenantId))
@@ -39,7 +45,8 @@ public static class SupportOrderOwnerPlanner
         var verdicts = ownerlessSnapshots
             .Order()
             .Select(id => byId.TryGetValue(id, out var o)
-                ? new OwnerVerdict(id, o.UserId is null ? OwnerOutcome.Guest : OwnerOutcome.Missing, o.TenantId)
+                ? new OwnerVerdict(
+                    id, o.UserId is null && tenantless?.Contains(id) != true ? OwnerOutcome.Guest : OwnerOutcome.Missing, o.TenantId)
                 : new OwnerVerdict(id, OwnerOutcome.NoOrder, null))
             .ToList();
         var missing = verdicts.Where(v => v.Outcome == OwnerOutcome.Missing);

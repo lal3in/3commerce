@@ -51,6 +51,8 @@ public class SupportDbContext(DbContextOptions<SupportDbContext> options) : DbCo
             o.HasKey(x => x.OrderId);
             // The customer's own orders (ListTickets scopes to them; ADR-0018 amendment 2026-11-27).
             o.HasIndex(x => x.UserId);
+            // The admin RMA queue lists one tenant's orders (audit D3).
+            o.HasIndex(x => x.TenantId);
             o.HasMany(x => x.Lines).WithOne().HasForeignKey(l => l.OrderId);
         });
 

@@ -17,6 +17,8 @@ public sealed record SupportOrderOwnerOptions(bool Execute, IReadOnlySet<Guid> T
         without one, so until this runs a signed-in customer cannot self-serve a refund on an older order. Finds every
         ownerless snapshot, looks its order up in Ordering and SENDS the rebuilt OrderConfirmed to Support's own snapshot
         queue, whose consumer fills a missing owner and changes nothing else. Guest orders (no user) are reported, never sent.
+        Since audit D3 it also gives snapshots their TENANT (OrderConfirmed.TenantId): a tenantless snapshot is sent even for
+        a guest order — until then the admin RMA queue treats it as the host default tenant's and its refunds carry none.
 
           --dry-run | --execute                     report only / actually send (exactly one is required)
           --tenant <guid>                           only this tenant's orders (repeatable; default: all)

@@ -34,9 +34,20 @@ public static class AdminRmaEndpoints
         return app;
     }
 
-    private static async Task<Ok<List<RmaDto>>> ListRmas(string? state, SupportDbContext db, CancellationToken ct)
+    private static async Task<Results<Ok<List<RmaDto>>, ProblemHttpResult>> ListRmas(
+        string? state, Guid? tenantId, ClaimsPrincipal user, SupportDbContext db, IConfiguration config, CancellationToken ct)
     {
-        var query = db.Rmas.AsNoTracking().AsQueryable();
+        // Audit D3 (ADR-0093): only the acting tenant's RMAs — an RMA is its order's, by the order snapshot's tenant. A
+        // snapshot projected before it carried one belongs to the host default tenant until it is backfilled.
+        if (AdminTenant.Resolve(user, tenantId, out var tenant) is { } forbidden)
+        {
+            return forbidden;
+        }
+
+        var hostDefault = tenant == DefaultTenantId(config);
+        var query = db.Rmas.AsNoTracking().Where(r =>
+            db.OrderSnapshots.Any(o => o.OrderId == r.OrderId && o.TenantId == tenant)
+            || (hostDefault && !db.OrderSnapshots.Any(o => o.OrderId == r.OrderId && o.TenantId != null)));
         if (!string.IsNullOrEmpty(state))
         {
             query = query.Where(r => r.CurrentState == state);
@@ -83,7 +94,8 @@ public static class AdminRmaEndpoints
 
         var snapshot = await db.OrderSnapshots.AsNoTracking().Include(o => o.Lines)
             .SingleOrDefaultAsync(o => o.OrderId == request.OrderId, ct);
-        if (snapshot is null)
+        // Another tenant's order is "not found" (audit D3) — no RMA, no refund.
+        if (snapshot is null || !AdminTenant.Owns(user, TenantOf(snapshot, config)))
         {
             return TypedResults.NotFound();
         }
@@ -151,7 +163,7 @@ public static class AdminRmaEndpoints
         });
         await publisher.Publish(new RmaRequested(rmaId, request.OrderId, snapshot.Email, amount, reason, request.AutoApprove), ct);
         var action = request.AutoApprove ? "support.rma.admin_refund" : "support.rma.admin_return";
-        await audit.RecordAsync(user.Mutation(DefaultTenantId(config), "Rma", rmaId.ToString(), action, reason), ct);
+        await audit.RecordAsync(user.Mutation(TenantOf(snapshot, config), "Rma", rmaId.ToString(), action, reason), ct);
         await db.SaveChangesAsync(ct);
         var state = request.AutoApprove ? "RefundPending" : "Requested";
         return TypedResults.Accepted((string?)null, new RmaDto(rmaId, request.OrderId, snapshot.Email, amount, reason, state, DateTimeOffset.UtcNow));
@@ -163,7 +175,9 @@ public static class AdminRmaEndpoints
         IAuditRecorder audit, ClaimsPrincipal user, IConfiguration config, CancellationToken ct)
     {
         var rma = await db.Rmas.AsNoTracking().SingleOrDefaultAsync(r => r.CorrelationId == id, ct);
-        if (rma is null)
+        var rmaTenant = rma is null ? default : await RmaTenantAsync(db, rma.OrderId, config, ct);
+        // Another tenant's RMA is "not found" (audit D3, ADR-0093).
+        if (rma is null || !AdminTenant.Owns(user, rmaTenant))
         {
             return TypedResults.NotFound();
         }
@@ -186,7 +200,7 @@ public static class AdminRmaEndpoints
         }
 
         await publisher.Publish(new RmaApproved(id, request?.RequireReturn ?? false), ct);
-        await audit.RecordAsync(user.Mutation(DefaultTenantId(config), "Rma", id.ToString(), "support.rma.approve"), ct);
+        await audit.RecordAsync(user.Mutation(rmaTenant, "Rma", id.ToString(), "support.rma.approve"), ct);
         await db.SaveChangesAsync(ct); // flush the bus outbox
         return TypedResults.Accepted((string?)null);
     }
@@ -196,7 +210,9 @@ public static class AdminRmaEndpoints
         IAuditRecorder audit, ClaimsPrincipal user, IConfiguration config, CancellationToken ct)
     {
         var rma = await db.Rmas.AsNoTracking().SingleOrDefaultAsync(r => r.CorrelationId == id, ct);
-        if (rma is null)
+        var rmaTenant = rma is null ? default : await RmaTenantAsync(db, rma.OrderId, config, ct);
+        // Another tenant's RMA is "not found" (audit D3, ADR-0093).
+        if (rma is null || !AdminTenant.Owns(user, rmaTenant))
         {
             return TypedResults.NotFound();
         }
@@ -207,7 +223,7 @@ public static class AdminRmaEndpoints
         }
 
         await publisher.Publish(new RmaDenied(id), ct);
-        await audit.RecordAsync(user.Mutation(DefaultTenantId(config), "Rma", id.ToString(), "support.rma.deny"), ct);
+        await audit.RecordAsync(user.Mutation(rmaTenant, "Rma", id.ToString(), "support.rma.deny"), ct);
         await db.SaveChangesAsync(ct);
         return TypedResults.Accepted((string?)null);
     }
@@ -217,7 +233,9 @@ public static class AdminRmaEndpoints
         IAuditRecorder audit, ClaimsPrincipal user, IConfiguration config, CancellationToken ct)
     {
         var rma = await db.Rmas.AsNoTracking().SingleOrDefaultAsync(r => r.CorrelationId == id, ct);
-        if (rma is null)
+        var rmaTenant = rma is null ? default : await RmaTenantAsync(db, rma.OrderId, config, ct);
+        // Another tenant's RMA is "not found" (audit D3, ADR-0093).
+        if (rma is null || !AdminTenant.Owns(user, rmaTenant))
         {
             return TypedResults.NotFound();
         }
@@ -230,14 +248,15 @@ public static class AdminRmaEndpoints
         await publisher.Publish(new ReturnReceived(id), ct);
         // Manual partial restock (mt4_8): the operator chooses which returned lines go back to stock,
         // and to which location. Fulfillment increments on-hand + records a Returned movement (RMA id = reference).
-        if (request?.Restock is { Count: > 0 } restock && request.TenantId is { } tenant)
+        // The goods go back to the RMA's own tenant's stock — never a tenant the request names (audit D3).
+        if (request?.Restock is { Count: > 0 } restock && request.TenantId is not null)
         {
-            await publisher.Publish(new RestockRequested(tenant, id,
+            await publisher.Publish(new RestockRequested(rmaTenant, id,
                 restock.Select(r => new RestockItemInfo(r.ProductId, r.VariantId, r.LocationId, r.Quantity)).ToList()), ct);
         }
 
         await audit.RecordAsync(user.Mutation(
-            request?.TenantId ?? DefaultTenantId(config), "Rma", id.ToString(), "support.rma.return_received"), ct);
+            rmaTenant, "Rma", id.ToString(), "support.rma.return_received"), ct);
         await db.SaveChangesAsync(ct);
         return TypedResults.Accepted((string?)null);
     }
@@ -250,7 +269,9 @@ public static class AdminRmaEndpoints
         IAuditRecorder audit, ClaimsPrincipal user, IConfiguration config, TimeProvider time, CancellationToken ct)
     {
         var rma = await db.Rmas.AsNoTracking().SingleOrDefaultAsync(r => r.CorrelationId == id, ct);
-        if (rma is null)
+        var rmaTenant = rma is null ? default : await RmaTenantAsync(db, rma.OrderId, config, ct);
+        // Another tenant's RMA is "not found" (audit D3, ADR-0093).
+        if (rma is null || !AdminTenant.Owns(user, rmaTenant))
         {
             return TypedResults.NotFound();
         }
@@ -296,9 +317,9 @@ public static class AdminRmaEndpoints
         disposition.Comments = string.IsNullOrWhiteSpace(request.Comments) ? null : request.Comments.Trim();
 
         // Restock returns goods to sellable inventory (idempotent by RMA id downstream); storage records only.
-        if (kind == RmaDispositionKind.Restock && request.Restock is { Count: > 0 } lines && request.TenantId is { } tenant)
+        if (kind == RmaDispositionKind.Restock && request.Restock is { Count: > 0 } lines && request.TenantId is not null)
         {
-            await publisher.Publish(new RestockRequested(tenant, id,
+            await publisher.Publish(new RestockRequested(rmaTenant, id,
                 lines.Select(l => new RestockItemInfo(l.ProductId, l.VariantId, l.LocationId, l.Quantity)).ToList()), ct);
         }
 
@@ -311,7 +332,7 @@ public static class AdminRmaEndpoints
 
         var action = kind == RmaDispositionKind.Restock ? "support.rma.disposition.restock" : "support.rma.disposition.storage";
         await audit.RecordAsync(user.Mutation(
-            request.TenantId ?? DefaultTenantId(config), "Rma", id.ToString(), action,
+            rmaTenant, "Rma", id.ToString(), action,
             kind == RmaDispositionKind.Storage ? storageReason?.ToString() : null), ct);
         await db.SaveChangesAsync(ct);
         return TypedResults.Ok(new RmaDispositionDto(
@@ -321,8 +342,14 @@ public static class AdminRmaEndpoints
     /// <summary>The registry permission every refund-issuing endpoint requires (Identity PermissionRegistry).</summary>
     public const string RefundPermission = "payment.refund";
 
-    // The RMA saga carries no tenant, so entries land under the configured default tenant — the same
-    // default the Audit search (and Mission Control) falls back to.
+    // An RMA is its order's: the order snapshot's tenant (audit D3, ADR-0093). A snapshot projected before it carried one
+    // (or an RMA with no snapshot) belongs to the configured host default tenant — where these entries always landed.
+    private static Guid TenantOf(OrderSnapshot snapshot, IConfiguration config) => snapshot.TenantId ?? DefaultTenantId(config);
+
+    private static async Task<Guid> RmaTenantAsync(SupportDbContext db, Guid orderId, IConfiguration config, CancellationToken ct) =>
+        await db.OrderSnapshots.AsNoTracking().Where(o => o.OrderId == orderId).Select(o => o.TenantId).FirstOrDefaultAsync(ct)
+        ?? DefaultTenantId(config);
+
     private static Guid DefaultTenantId(IConfiguration config) =>
         Guid.TryParse(config["Tenancy:DefaultTenantId"], out var tenantId)
             ? tenantId

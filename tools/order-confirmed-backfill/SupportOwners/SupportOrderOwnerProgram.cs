@@ -18,7 +18,8 @@ public sealed class SupportOrderOwnerRunner(SupportSnapshotSource snapshots, Ord
     {
         var ownerless = await snapshots.OwnerlessAsync(ct);
         var facts = ownerless.Count == 0 ? [] : await orders.OwnersAsync(ownerless, ct);
-        return SupportOrderOwnerPlanner.Plan(ownerless, facts, options.Tenants, options.Limit);
+        var tenantless = ownerless.Count == 0 ? [] : await snapshots.TenantlessAsync(ct);
+        return SupportOrderOwnerPlanner.Plan(ownerless, facts, options.Tenants, options.Limit, tenantless);
     }
 
     /// <summary>The events to send: each selected order rebuilt by <see cref="OrderConfirmedFactory"/> — the mapping the
@@ -39,10 +40,10 @@ public sealed class SupportOrderOwnerRunner(SupportSnapshotSource snapshots, Ord
     public static void WriteReport(SupportOrderOwnerPlan plan, SupportOrderOwnerOptions options, TextWriter output)
     {
         var inv = CultureInfo.InvariantCulture;
-        output.WriteLine(string.Create(inv, $"ownerless support snapshots         : {plan.Verdicts.Count}"));
+        output.WriteLine(string.Create(inv, $"ownerless/tenantless snapshots      : {plan.Verdicts.Count}"));
         output.WriteLine(string.Create(inv, $"  guest order (NOT sent)            : {plan.Count(OwnerOutcome.Guest)}"));
         output.WriteLine(string.Create(inv, $"  no order in Ordering (NOT sent)   : {plan.Count(OwnerOutcome.NoOrder)}"));
-        output.WriteLine(string.Create(inv, $"  MISSING owner (to send)           : {plan.Missing}")
+        output.WriteLine(string.Create(inv, $"  MISSING owner/tenant (to send)    : {plan.Missing}")
             + (plan.ToSend.Count < plan.Missing ? string.Create(inv, $"  (sending {plan.ToSend.Count} — --limit)") : string.Empty));
         output.WriteLine(string.Create(inv, $"→ queue:{SupportOrderOwnerQueues.QueueName}"));
 

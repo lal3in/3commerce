@@ -210,6 +210,10 @@ recorded on Support's order copy (`support."OrderSnapshots"."UserId"`, from the 
 A snapshot projected before that field existed has no owner, so those endpoints answer 404 to everyone — fail closed —
 until this command fills it.
 
+Since audit D3 (ADR-0093) the same send also fills the snapshot's **tenant** (`TenantId`, from `OrderConfirmed.TenantId`).
+A tenantless snapshot is sent even for a guest order. Until it is filled, the admin RMA queue treats the order as the host
+default tenant's, and its RMA refunds carry no `RefundRequested.TenantId` (Payments then matches by order alone).
+
 ```bash
 dotnet $BIN support-order-owner --dry-run --list      # every ownerless snapshot + its verdict (ids only, never an email)
 dotnet $BIN support-order-owner --execute --limit 5   # canary
@@ -218,7 +222,7 @@ dotnet $BIN support-order-owner --dry-run             # after the queue drains: 
 ```
 
 Options: `--dry-run` / `--execute` (exactly one), `--tenant <guid>` (repeatable), `--limit <n>` (orders), `--list`,
-`--skip-preflight`. Reads Support (`support."OrderSnapshots"` with `UserId IS NULL` — no tenant column, no RLS) and
+`--skip-preflight`. Reads Support (`support."OrderSnapshots"` with `UserId IS NULL` or `TenantId IS NULL` — no RLS) and
 Ordering (the orders by id in platform scope, then each tenant's orders with lines in its RLS scope). Connection
 `ConnectionStrings:Support` is new in `backfill.settings.json` (`BACKFILL_ConnectionStrings__Support`).
 
