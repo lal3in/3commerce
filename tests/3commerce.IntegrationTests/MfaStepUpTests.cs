@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -162,6 +163,8 @@ public class MfaStepUpTests(Phase2Fixture fixture)
         using var client = identity.CreateClient(new() { HandleCookies = false });
         var (token, email) = await RegisterAndLoginAsync(client);
         var target = (await IntrospectAsync(client, token)).UserId;
+        // The RBAC endpoints ask the PDP for rbac.role.manage (audit D3): the operator is platform staff.
+        await MakePlatformAdminAsync(identity, target);
 
         // A second session opened BEFORE the factor exists: once enrolled, it holds no strong verification at all.
         var operatorSession = SessionCookie(await client.PostAsJsonAsync("/login", new { email, password = Password }));
@@ -193,8 +196,10 @@ public class MfaStepUpTests(Phase2Fixture fixture)
         Assert.Equal(HttpStatusCode.Forbidden, mustEnrol.StatusCode);
         Assert.Equal("mfa_enrollment_required", await ErrorCodeAsync(mustEnrol));
 
+        // Past the step-up gate the PDP decides (audit D3): a real staff member with the admin role.
+        var admin = await PdpTestSupport.SeedStaffUserAsync(identity, "admin");
         var exempt = await SendAsync(client, HttpMethod.Post, "/admin/rbac/roles",
-            fixture.MintInternalClaims(Guid.CreateVersion7(), "admin", stepUp: StepUpClaims.NotEnrolled), NewRole());
+            fixture.MintInternalClaims(admin, "admin", stepUp: StepUpClaims.NotEnrolled), NewRole());
         Assert.Equal(HttpStatusCode.Created, exempt.StatusCode);
 
         // A token without any posture (an older gateway) fails closed.
@@ -219,8 +224,10 @@ public class MfaStepUpTests(Phase2Fixture fixture)
         await AssertStepUpRequiredAsync(await SendAsync(client, new HttpMethod(method), url,
             fixture.MintInternalClaims(Guid.CreateVersion7(), "admin", stepUp: StepUpClaims.Stale), body));
 
-        // Fresh: past the gate (the handler answers — created / not found / no content — never the step-up 403).
-        var fresh = await SendAsync(client, new HttpMethod(method), url, fixture.MintInternalClaims(Guid.CreateVersion7(), "admin"), body);
+        // Fresh: past the gate (the handler answers — created / not found / no content — never the step-up 403). The caller
+        // is a real admin-role staff member, so the RBAC endpoints' PDP check (audit D3) allows it too.
+        var admin = await PdpTestSupport.SeedStaffUserAsync(identity, "admin");
+        var fresh = await SendAsync(client, new HttpMethod(method), url, fixture.MintInternalClaims(admin, "admin"), body);
         Assert.NotEqual(HttpStatusCode.Forbidden, fresh.StatusCode);
     }
 
@@ -300,6 +307,18 @@ public class MfaStepUpTests(Phase2Fixture fixture)
 
     private static Task<HttpResponseMessage> StepUpAsync(HttpClient client, string token, string code) =>
         PostAsync(client, "/mfa/step-up", new { code }, token);
+
+    // Platform staff is an explicit principal flag (audit D3, ADR-0093) — a registered user's principal never has it.
+    private static async Task MakePlatformAdminAsync(WebApplicationFactory<ThreeCommerce.Identity.Api.IApiMarker> identity, Guid userId)
+    {
+        using var scope = identity.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
+        await db.RunInTenantScopeAsync(TenantContext.Platform(), async () =>
+        {
+            var principalId = await db.Users.Where(u => u.Id == userId).Select(u => u.PrincipalId).SingleAsync();
+            await db.Principals.Where(p => p.Id == principalId).ExecuteUpdateAsync(set => set.SetProperty(p => p.IsPlatformAdmin, true));
+        });
+    }
 
     private static async Task<Introspected> IntrospectAsync(HttpClient client, string token)
     {
