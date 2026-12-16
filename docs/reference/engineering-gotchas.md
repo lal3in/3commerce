@@ -600,6 +600,14 @@ Ledger postings (Payments):
 - **A problem+json extension must not reuse an RFC 9457 member name** (`type`, `title`, `status`, `detail`,
   `instance`): `TypedResults.Problem(extensions: …)` lets an extension called `status` overwrite the numeric status
   with a string, and every client reading `status` breaks. Name it for what it is (`attemptStatus`, numeric).
+- **A valid webhook signature is not authorization to change THAT payment (ADR-0092).** Each registry secret belongs to a
+  payment account (or the platform), and `PaymentEventProcessor` checks the signer against the payment's
+  `PaymentAccountId` AFTER resolving the payment (including the `metadata.order_id` attach) and BEFORE any write; a
+  refusal clears the change tracker. So: any new code path that creates a `Payment` for a configured account must set
+  `PaymentAccountId`, and any new event kind must reach a write only past that check. Feed an internal event through
+  `ProcessAsync(ev, ct)` (= `WebhookSignature.Internal`), never a real delivery. The tenant `admin` role template is
+  `TenantPermissionKeys`, NOT every permission — a platform-only permission (`PermissionDef.PlatformOnly`) is never in
+  a role, and its PEP check needs `platformOnly: true`.
 
 ## Privacy and telemetry
 

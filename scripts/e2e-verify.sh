@@ -547,6 +547,13 @@
 #       operator approves); a RefundRequested bound to another tenant reaches no payment (RefundFailed NoCapturedPayment,
 #       nothing refunded) while one bound to the payment's tenant refunds it and records the refund under that tenant; an
 #       orphan refund (ADR-0076) is requested and audited under the payment's tenant, not the host default
+#   A3zz16 Unit · webhook secrets platform-only + account-bound (ADR-0092, audit D2 / money F18;
+#       WebhookSignatureBindingTests + RbacAndTenancyTests): an account's payment takes only its account's secrets (old
+#       or new during rotation), a platform secret only while that account has none of its own, never another tenant's
+#       account secret; a platform-settled / legacy payment or a renewal attempt takes a platform secret or one of its
+#       tenant's accounts'; a refused event (another tenant's account secret) books, publishes, records and attaches
+#       nothing — success and dispute alike — and the owner's secret then books it once; an unknown intent is only
+#       deferred; payment.webhook_secret.manage is platform-only: in no default role and refused in any role
 #   A4  Integration · spine: outbox atomicity, durable redelivery, inbox idempotency
 #       (every fixture's teardown also fails the run if a test left a service host running —
 #       TestHostTracker; the check below treats an xUnit 'Cleanup Failure' as a failure)
@@ -788,6 +795,16 @@
 #       subscription's, storefront payment → its payment account's, else the seeded default; refunds → their payment's
 #       (by intent, else the order's), else default; storefront projections → payment account's, else NULL; no zero
 #       tenant and no zero column default left
+#   A4lm Integration · webhook secrets platform-only + account-bound (ADR-0092, audit D2; WebhookSecretAdminTests +
+#       WebhookSecretAccountBindingMigrationTests + WebhookRegistrationSyncTests, Phase4 with the in-process Identity PDP):
+#       a tenant admin (another tenant's, and the default tenant's non-platform admin) gets 403 permission_denied on
+#       list/register/deactivate — before the step-up, stale or fresh — and changes nothing (Denied audit); a platform
+#       admin registers and deactivates after a step-up, each audited (an account's secret under its account's tenant);
+#       an account binding needs an account of that provider (400 otherwise); through /webhooks/stripe a success for
+#       tenant A's account payment signed with tenant B's account secret is 202 and books nothing, A's secret books it,
+#       rotation keeps the old secret working until it is deactivated (then 400); activation binds its auto secret to
+#       the account and suspension retires it; the migration binds "auto: {Name} activated" secrets to the one
+#       registered account of that name + provider and leaves the rest platform secrets, active
 #   A5  Integration · Identity auth: register no-enumeration, logout revocation,
 #       /me requires claims, wrong password rejected, reset revokes sessions;
 #       master-admin user mgmt (list / reset temp password — revokes sessions, clears lockout, sets must-change /
@@ -1200,7 +1217,10 @@
 #       step-up MFA in the admin (ADR-0085, e2e-admin/step-up.spec.ts; skips when /api/identity/dev/admins is not
 #       mapped, i.e. outside Development): a throwaway admin signs in with its password, is enrolled in TOTP from a
 #       second session, and creating a role then opens the "Confirm it's you" dialog (focus on the code field); a wrong
-#       code is refused with a message, the right one creates the role, and deleting it right after asks nothing more
+#       code is refused with a message, the right one creates the role, and deleting it right after asks nothing more;
+#       webhook secrets in the admin (ADR-0092, e2e-admin/webhook-secrets.spec.ts): the seed admin (platform staff) sees
+#       the section on Security, registers a secret (masked, "platform"), and deactivating asks for a confirm first
+#       (Cancel keeps it active; Confirm deactivate retires it)
 #   L20b Telemetry reaches the LGTM stack (observability audit P0-3/P1-1/P1-4): after the live journeys, Loki holds
 #       gateway logs (OTLP logs pipeline, service_name=gateway) and Tempo holds Npgsql DB spans
 #       (span.db.system.name=postgresql) and Admin traces (resource.service.name=admin, from L20's admin flows);
@@ -1619,6 +1639,11 @@ run_automated() {
   if dotnet test "$ROOT/3commerce.sln" --no-build \
       --filter 'Category!=Integration&(FullyQualifiedName~SupplierPayableTests|FullyQualifiedName~RefundReversalSplitTests|FullyQualifiedName~OrphanPaymentRefundTests)' 2>&1 \
       | grep -q 'Failed: *0'; then pass "A3zz15 payments tenant binding"; else fail "A3zz15 payments tenant binding"; fi
+
+  stage "A3zz16 Webhook secrets platform-only + account-bound (ADR-0092) — signer binding rule, refused events book nothing, platform-only permission"
+  if dotnet test "$ROOT/3commerce.sln" --no-build \
+      --filter 'Category!=Integration&(FullyQualifiedName~WebhookSignatureBindingTests|FullyQualifiedName~RbacAndTenancyTests)' 2>&1 \
+      | grep -q 'Failed: *0'; then pass "A3zz16 webhook secrets account-bound"; else fail "A3zz16 webhook secrets account-bound"; fi
 
   stage "A4–A6  Integration tests (Testcontainers — Docker required)"
   local out; out="$(dotnet test "$ROOT/tests/3commerce.IntegrationTests" --no-build --filter 'Category=Integration' 2>&1)"
