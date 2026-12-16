@@ -554,6 +554,13 @@
 #       tenant's accounts'; a refused event (another tenant's account secret) books, publishes, records and attaches
 #       nothing — success and dispute alike — and the owner's secret then books it once; an unknown intent is only
 #       deferred; payment.webhook_secret.manage is platform-only: in no default role and refused in any role
+#   A3zz17 Unit · admin tenant scoping + explicit platform staff (ADR-0093, audit D3; RbacManagementServiceTests +
+#       SupplierClaimAuthTests + StepUpClaimsTests + RmaRefundAttributionTests + RmaRefundTaxTests +
+#       SupportOrderOwnerBackfillTests): a built-in role's permissions cannot be edited and a role of another tenant
+#       cannot be assigned (nothing changes, no claims bump); only the platform_admin claim (or master) acts for another
+#       tenant, never the admin role; the gateway mints platform_admin only for an Identity-reported platform principal
+#       (not for a tenant admin, not for an older Identity); an RMA refund request carries its order snapshot's tenant
+#       (none for an unbackfilled snapshot); support-order-owner sends a tenantless snapshot even for a guest order
 #   A4  Integration · spine: outbox atomicity, durable redelivery, inbox idempotency
 #       (every fixture's teardown also fails the run if a test left a service host running —
 #       TestHostTracker; the check below treats an xUnit 'Cleanup Failure' as a failure)
@@ -805,6 +812,19 @@
 #       rotation keeps the old secret working until it is deactivated (then 400); activation binds its auto secret to
 #       the account and suspension retires it; the migration binds "auto: {Name} activated" secrets to the one
 #       registered account of that name + provider and leaves the rest platform secrets, active
+#   A4ln Integration · admin surfaces bound to the acting tenant (ADR-0093, audit D3; AdminTenantScopingTests, Phase4
+#       with the in-process Identity PDP + OrderingAdminTenantScopingTests, Phase3): a NON-platform tenant-B admin gets
+#       404 on tenant A's product (get/delete), storefront (readiness/pause/products), roles (set permissions/delete),
+#       memberships (assign/remove), RMA (deny/approve) and admin refund of A's order, and on A's order (detail/cancel —
+#       not cancelled); never sees A's products/RMAs/orders in its lists; 403 tenant_forbidden naming tenant A (products,
+#       storefronts, settings, offers, promotions, storefront create, RBAC roles/create/effective permissions, RMAs,
+#       orders, coupon usage, and the BindAdminTenant services: Fulfillment locations list/create, Audit, Marketing
+#       campaigns) and on the import (host default tenant); platform staff (platform_admin claim) acting for A see A's
+#       products, storefronts, roles, RMAs, locations and orders and cancel A's order; an Ops member is refused RBAC
+#       (permission_denied); a tenant-A role assigned to a tenant-B membership is 409 role_tenant_mismatch even for
+#       platform staff; a built-in role's permissions are 409 role_locked; tenant A's admin refunds its own order via an
+#       RMA, executed under tenant A, and an order Support knows as A's whose payment is another tenant's is NOT refunded
+#       (RMA ends RefundFailed, the payment untouched)
 #   A5  Integration · Identity auth: register no-enumeration, logout revocation,
 #       /me requires claims, wrong password rejected, reset revokes sessions;
 #       master-admin user mgmt (list / reset temp password — revokes sessions, clears lockout, sets must-change /
@@ -1644,6 +1664,11 @@ run_automated() {
   if dotnet test "$ROOT/3commerce.sln" --no-build \
       --filter 'Category!=Integration&(FullyQualifiedName~WebhookSignatureBindingTests|FullyQualifiedName~RbacAndTenancyTests)' 2>&1 \
       | grep -q 'Failed: *0'; then pass "A3zz16 webhook secrets account-bound"; else fail "A3zz16 webhook secrets account-bound"; fi
+
+  stage "A3zz17 Admin tenant scoping (ADR-0093) — built-in roles locked, roles stay in their tenant, explicit platform staff, RMA refund tenant"
+  if dotnet test "$ROOT/3commerce.sln" --no-build \
+      --filter 'Category!=Integration&(FullyQualifiedName~RbacManagementServiceTests|FullyQualifiedName~SupplierClaimAuthTests|FullyQualifiedName~StepUpClaimsTests|FullyQualifiedName~RmaRefundAttributionTests|FullyQualifiedName~RmaRefundTaxTests|FullyQualifiedName~SupportOrderOwnerBackfillTests)' 2>&1 \
+      | grep -q 'Failed: *0'; then pass "A3zz17 admin tenant scoping"; else fail "A3zz17 admin tenant scoping"; fi
 
   stage "A4–A6  Integration tests (Testcontainers — Docker required)"
   local out; out="$(dotnet test "$ROOT/tests/3commerce.IntegrationTests" --no-build --filter 'Category=Integration' 2>&1)"
