@@ -561,6 +561,11 @@
 #       tenant, never the admin role; the gateway mints platform_admin only for an Identity-reported platform principal
 #       (not for a tenant admin, not for an older Identity); an RMA refund request carries its order snapshot's tenant
 #       (none for an unbackfilled snapshot); support-order-owner sends a tenantless snapshot even for a guest order
+#   A3zz18 Unit · refunds of disputed / charged-back / voided payments refused (ADR-0094, audit E1 / money F2;
+#       RefundRefusalTests): a Disputed or Chargeback payment's refund fails PaymentDisputed (4) with the operator's reason
+#       and never reaches the provider, a Voided one fails NoCapturedPayment ("voided"), a won dispute makes it refundable
+#       again; a concurrency failure or a 23505 on IX_JournalEntries_DisputeReference is a lost webhook race (another
+#       constraint is not), answered 409
 #   A4  Integration · spine: outbox atomicity, durable redelivery, inbox idempotency
 #       (every fixture's teardown also fails the run if a test left a service host running —
 #       TestHostTracker; the check below treats an xUnit 'Cleanup Failure' as a failure)
@@ -825,6 +830,15 @@
 #       platform staff; a built-in role's permissions are 409 role_locked; tenant A's admin refunds its own order via an
 #       RMA, executed under tenant A, and an order Support knows as A's whose payment is another tenant's is NOT refunded
 #       (RMA ends RefundFailed, the payment untouched)
+#   A4lo Integration · concurrent changes to one payment cannot double-book (ADR-0094, audit E1 / money F1 F5 + A7;
+#       PaymentsConcurrencyTests, real Postgres + the real migrations, races made deterministic): two dispute events
+#       delivered at once book ONE chargeback (the loser 409 Conflicted, not recorded, its redelivery books nothing);
+#       the same for two reinstatement events; a status-unchanged reinstatement race is stopped by the unique dispute
+#       reference; a second …:chargeback entry is refused by the database (plain references stay non-unique); the
+#       DisputeReferenceUnique migration re-references a pre-existing duplicate (#dup-{id}, amounts untouched) instead of
+#       failing; a dispute that raced a partial refund books only the remainder; two refunds through the real consumer in
+#       the EF consumer outbox are both applied (RefundedMinor = their sum) or the second is refused AmountExceedsRemaining
+#       with exactly ONE provider call; the ledger balances
 #   A5  Integration · Identity auth: register no-enumeration, logout revocation,
 #       /me requires claims, wrong password rejected, reset revokes sessions;
 #       master-admin user mgmt (list / reset temp password — revokes sessions, clears lockout, sets must-change /
@@ -1669,6 +1683,11 @@ run_automated() {
   if dotnet test "$ROOT/3commerce.sln" --no-build \
       --filter 'Category!=Integration&(FullyQualifiedName~RbacManagementServiceTests|FullyQualifiedName~SupplierClaimAuthTests|FullyQualifiedName~StepUpClaimsTests|FullyQualifiedName~RmaRefundAttributionTests|FullyQualifiedName~RmaRefundTaxTests|FullyQualifiedName~SupportOrderOwnerBackfillTests)' 2>&1 \
       | grep -q 'Failed: *0'; then pass "A3zz17 admin tenant scoping"; else fail "A3zz17 admin tenant scoping"; fi
+
+  stage "A3zz18 Refunds of disputed/charged-back/voided payments refused (ADR-0094) — PaymentDisputed reason, won dispute refundable, webhook race 409"
+  if dotnet test "$ROOT/3commerce.sln" --no-build \
+      --filter 'Category!=Integration&FullyQualifiedName~RefundRefusalTests' 2>&1 \
+      | grep -q 'Failed: *0'; then pass "A3zz18 refund refusals"; else fail "A3zz18 refund refusals"; fi
 
   stage "A4–A6  Integration tests (Testcontainers — Docker required)"
   local out; out="$(dotnet test "$ROOT/tests/3commerce.IntegrationTests" --no-build --filter 'Category=Integration' 2>&1)"

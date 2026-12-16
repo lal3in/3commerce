@@ -68,7 +68,8 @@ Nothing in Payments consumed `OrderCancelled`, so:
    the success webhook (Pending → Succeeded) and the cancel consumer (Pending → Voided) race, the later write fails: the
    webhook answers 5xx and is redelivered, and the consumer is retried. That attempt then sees the winner's status and
    takes point 3 or point 4. Without the token, a sale could be booked on a payment that was then overwritten to `Voided`
-   and never refunded.
+   and never refunded. *(Amended by [ADR-0094](./0094-concurrent-payment-changes-cannot-double-book.md): the webhook that
+   loses now answers 409, not 5xx, and `RefundedMinor` is a concurrency token too.)*
 7. **A cancelled order is never authorized.** `AuthorizePaymentConsumer` refuses an order in `OrderCancellations` before
    anything reaches the PSP: it throws `OrderCancelledException`, and the fault goes back to the requester. If the
    cancellation lands during the PSP call, the payment is already `Voided` when the intent id is written. The new intent

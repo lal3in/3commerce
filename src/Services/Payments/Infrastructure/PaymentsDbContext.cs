@@ -9,6 +9,13 @@ namespace ThreeCommerce.Payments.Infrastructure;
 
 public class PaymentsDbContext(DbContextOptions<PaymentsDbContext> options) : DbContext(options)
 {
+    /// <summary>The partial unique index over dispute reversal / reinstatement references (ADR-0094).</summary>
+    public const string DisputeReferenceIndex = "IX_JournalEntries_DisputeReference";
+
+    /// <summary>The references <see cref="DisputeReferenceIndex"/> covers: <c>…:chargeback</c> and <c>…:chargeback-reinstate</c>.</summary>
+    public const string DisputeReferenceFilter =
+        "\"Reference\" LIKE '%:chargeback' OR \"Reference\" LIKE '%:chargeback-reinstate'";
+
     public DbSet<LedgerAccount> LedgerAccounts => Set<LedgerAccount>();
     public DbSet<JournalEntry> JournalEntries => Set<JournalEntry>();
     public DbSet<JournalLine> JournalLines => Set<JournalLine>();
@@ -135,6 +142,13 @@ public class PaymentsDbContext(DbContextOptions<PaymentsDbContext> options) : Db
         modelBuilder.Entity<JournalEntry>(e =>
         {
             e.HasIndex(x => x.Reference);
+            // A payment's dispute reversal and its reinstatement are booked at most ONCE each, whatever races (ADR-0094):
+            // Stripe sends charge.dispute.created and charge.dispute.funds_withdrawn together under distinct event ids, and
+            // both book the same {payment}:chargeback reference. Partial, because other references (sales, refunds, RMA
+            // COGS) are not audited for legitimate reuse; the second writer gets 23505 and the webhook answers 409.
+            e.HasIndex(x => x.Reference, DisputeReferenceIndex)
+                .IsUnique()
+                .HasFilter(DisputeReferenceFilter);
             e.HasMany(x => x.Lines).WithOne().HasForeignKey(l => l.EntryId);
         });
 
@@ -203,6 +217,10 @@ public class PaymentsDbContext(DbContextOptions<PaymentsDbContext> options) : Db
             // two now fails (webhook → 5xx → redelivered; consumer → retried) and re-decides from the winner's status,
             // instead of silently overwriting it — a sale booked on a payment then marked Voided would never be refunded.
             p.Property(x => x.Status).IsConcurrencyToken();
+            // …and against the refunded amount it was read with (ADR-0094): a dispute reverses what is still un-refunded,
+            // so a chargeback computed before a partial refund committed would reverse that refund a second time. The
+            // refund itself locks the row before its provider call (PaymentRowLock), so it never acts on a stale amount.
+            p.Property(x => x.RefundedMinor).IsConcurrencyToken();
         });
 
         modelBuilder.Entity<VoidPayment>(v =>

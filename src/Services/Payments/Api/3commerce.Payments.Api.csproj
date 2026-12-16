@@ -2,6 +2,7 @@
   <ItemGroup>
     <ProjectReference Include="../Infrastructure/3commerce.Payments.Infrastructure.csproj" />
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
+    <InternalsVisibleTo Include="3commerce.Payments.Tests" />
     <PackageReference Include="Microsoft.OpenApi" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design">
       <PrivateAssets>all</PrivateAssets>

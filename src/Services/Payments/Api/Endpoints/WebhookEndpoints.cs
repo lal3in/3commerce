@@ -68,7 +68,8 @@ public static class WebhookEndpoints
     }
 
     /// <summary>
-    /// 409 for an event whose payment intent is not known yet (ADR-0075): it was NOT recorded, and every provider
+    /// 409 for an event whose payment intent is not known yet (ADR-0075), or that lost a race with another change of its
+    /// payment (ADR-0094): it was NOT recorded, and every provider
     /// redelivers a non-2xx (Stripe for up to 3 days), so a later delivery books it once the intent id is written. A 4xx,
     /// not a 503: nothing is wrong with the service, and the 5xx SLO alert must not fire on it. Everything else is 200 —
     /// processed, a duplicate, or accepted unmatched once the retry window ran out.
@@ -85,6 +86,12 @@ public static class WebhookEndpoints
                 statusCode: StatusCodes.Status409Conflict,
                 title: "Payment not known yet",
                 detail: $"No payment for intent {ev.PaymentIntentId} yet; event {ev.EventId} was not recorded — deliver it again."),
+            // Lost a race with another change of the same payment (ADR-0094): nothing applied or recorded. A 4xx like the
+            // deferral above — an expected race, not a fault, so it must not trip the 5xx SLO — and the provider redelivers.
+            WebhookOutcome.Conflicted => TypedResults.Problem(
+                statusCode: StatusCodes.Status409Conflict,
+                title: "Concurrent payment update",
+                detail: $"Event {ev.EventId} raced another change of the payment for intent {ev.PaymentIntentId} and was not recorded — deliver it again."),
             WebhookOutcome.SignerRefused => TypedResults.Accepted((string?)null),
             _ => TypedResults.Ok(),
         };

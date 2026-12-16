@@ -550,7 +550,7 @@
         "tags": [
           "Admin"
         ],
-        "summary": "Refund an order's payment, or a renewal / usage charge by chargeReference. Requires the payment.refund permission (403 without it) and a fresh MFA step-up (403 step_up_required, ADR-0085).",
+        "summary": "Refund an order's payment, or a renewal / usage charge by chargeReference. Requires the payment.refund permission (403 without it) and a fresh MFA step-up (403 step_up_required, ADR-0085). A disputed, charged-back or voided payment is 409 payment_not_refundable (ADR-0094).",
         "requestBody": {
           "content": {
             "application/json": {
@@ -584,6 +584,16 @@
           },
           "403": {
             "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
             "content": {
               "application/problem+json": {
                 "schema": {

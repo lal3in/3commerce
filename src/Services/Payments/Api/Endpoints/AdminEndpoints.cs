@@ -24,8 +24,9 @@ public static class AdminEndpoints
         group.MapGet("/ledger/balances", ListBalances);
         group.MapGet("/ledger/storefronts/{storefrontId:guid}/chart", StorefrontChart);
         group.MapPost("/refunds", RequestRefund)
-            .WithSummary("Refund an order's payment, or a renewal / usage charge by chargeReference. Requires the payment.refund permission (403 without it) and a fresh MFA step-up (403 step_up_required, ADR-0085).")
+            .WithSummary("Refund an order's payment, or a renewal / usage charge by chargeReference. Requires the payment.refund permission (403 without it) and a fresh MFA step-up (403 step_up_required, ADR-0085). A disputed, charged-back or voided payment is 409 payment_not_refundable (ADR-0094).")
             .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status409Conflict)
             .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
         return app;
     }
@@ -241,7 +242,7 @@ public static class AdminEndpoints
                 ? db.Payments.AsNoTracking().Where(p => p.OrderId == request.OrderId && p.Kind == PaymentKind.Order)
                 : db.Payments.AsNoTracking().Where(p =>
                     p.ChargeReference == chargeReference && (request.OrderId == Guid.Empty || p.OrderId == request.OrderId)))
-            .Select(p => new { p.Id, p.TenantId })
+            .Select(p => new { p.Id, p.TenantId, p.Status })
             .SingleOrDefaultAsync(ct);
         if (payment is null || !AdminTenant.Owns(user, payment.TenantId))
         {
@@ -258,6 +259,20 @@ public static class AdminEndpoints
                 detail: chargeReference is null
                     ? "No payment of this order can be refunded by you."
                     : $"No charge {chargeReference} can be refunded by you.");
+        }
+
+        // A disputed, charged-back or voided payment is not refundable (audit E1 / money F2, ADR-0094): said at once, so the
+        // operator sees why (the refund consumer refuses it too, for every other path and for a status that changes after
+        // this read). Before the idempotency guard, so nothing is stored and the same key works once the dispute is won.
+        if (payment.Status is PaymentStatus.Disputed or PaymentStatus.Chargeback or PaymentStatus.Voided)
+        {
+            return TypedResults.Problem(
+                statusCode: StatusCodes.Status409Conflict,
+                title: "Payment not refundable",
+                detail: payment.Status == PaymentStatus.Voided
+                    ? "The payment was voided before it was captured: there is nothing to refund."
+                    : ThreeCommerce.Payments.Infrastructure.Consumers.ExecuteRefundConsumer.DisputedDetail(payment.Status),
+                extensions: new Dictionary<string, object?> { ["errorCode"] = "payment_not_refundable", ["paymentStatus"] = (int)payment.Status });
         }
 
         // Uniform replay protection via the shared guard (plan item 12): the same key returns the

@@ -36,6 +36,13 @@ public static class PaymentWebhookMetrics
         "payments_webhook_signer_refused_total",
         description: "Webhook events with a valid signature that were NOT applied because none of the secrets that signed them belongs to the account that settled the payment (ADR-0092), by event kind. A steady trickle is another account's endpoint receiving the event too; a burst is worth a look.");
 
+    private static readonly Counter<long> Conflicts = Meter.CreateCounter<long>(
+        "payments_webhook_conflict_total",
+        description: "Webhook events that lost a race with another change of the same payment (ADR-0094) — a concurrent dispute event, a refund committing meanwhile — by event kind: nothing was applied or recorded, the delivery was answered 409 and the provider redelivers it. A trickle is normal (Stripe sends dispute events in pairs); a steady rate on one payment is worth a look.");
+
+    public static void RecordConflict(string kind) =>
+        Conflicts.Add(1, new KeyValuePair<string, object?>("kind", kind));
+
     public static void RecordSignerRefused(string kind) =>
         SignerRefused.Add(1, new KeyValuePair<string, object?>("kind", kind));
 
