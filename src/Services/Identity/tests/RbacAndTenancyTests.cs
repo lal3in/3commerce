@@ -24,12 +24,27 @@ public class RbacAndTenancyTests
     }
 
     [Fact]
-    public void Admin_default_role_grants_every_permission()
+    public void Admin_default_role_grants_every_tenant_permission()
     {
         var admin = PermissionRegistry.DefaultRoles.Single(r => r.Key == "admin");
         Assert.Equal(
-            PermissionRegistry.AllPermissionKeys.OrderBy(k => k),
+            PermissionRegistry.TenantPermissionKeys.OrderBy(k => k),
             admin.PermissionKeys.OrderBy(k => k));
+    }
+
+    // ADR-0092 (audit D2): webhook signing secrets verify every tenant's PSP events, so managing them is platform staff
+    // only — no default role carries the permission, and no role can be given it.
+    [Fact]
+    public void Platform_only_permissions_are_in_no_role_and_cannot_be_granted()
+    {
+        Assert.True(PermissionRegistry.IsPlatformOnly("payment.webhook_secret.manage"));
+        Assert.Contains("payment.webhook_secret.manage", PermissionRegistry.AllPermissionKeys);
+        Assert.DoesNotContain("payment.webhook_secret.manage", PermissionRegistry.TenantPermissionKeys);
+        Assert.All(PermissionRegistry.DefaultRoles, role => Assert.DoesNotContain(role.PermissionKeys, PermissionRegistry.IsPlatformOnly));
+
+        var role = NewTenantRole();
+        Assert.Throws<DomainRuleException>(() => RbacRules.SetPermissions(role, ["order.view", "payment.webhook_secret.manage"]));
+        Assert.Empty(role.Permissions);
     }
 
     [Fact]

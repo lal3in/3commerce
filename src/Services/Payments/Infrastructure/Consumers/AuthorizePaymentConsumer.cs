@@ -68,6 +68,9 @@ public sealed class AuthorizePaymentConsumer(
         var (account, provider) = await CheckoutSettlement.ResolveAsync(
             db, registry, modeResolver, tenantId, methodKind, msg.StorefrontId, ct);
         var settlingProvider = LedgerProviders.Normalize(account.Provider);
+        // The configured account that settles it — a webhook about the intent must be signed with one of ITS secrets (audit D2,
+        // ADR-0092). The synthetic host default (no row, Guid.Empty) is the platform's own: null.
+        Guid? settlingAccount = account.PaymentAccountId == Guid.Empty ? null : account.PaymentAccountId;
 
         var payment = await FindOrderPaymentAsync(msg.OrderId, ct);
         if (payment is null)
@@ -94,6 +97,7 @@ public sealed class AuthorizePaymentConsumer(
                 // attribute the sale (cash.{provider}, "via {MethodKind}") instead of assuming Stripe.
                 MethodKind = methodKind,
                 Provider = settlingProvider,
+                PaymentAccountId = settlingAccount,
                 ProviderCustomerId = instrument.ProviderCustomerId,
                 ProviderPaymentMethodId = instrument.ProviderPaymentMethodId,
                 SavePaymentMethodRequested = msg.SavePaymentMethod,
@@ -124,7 +128,7 @@ public sealed class AuthorizePaymentConsumer(
                 SetupFutureUsage: payment.SavePaymentMethodRequested && payment.ProviderCustomerId is not null),
             ct);
 
-        var (intentId, status) = await RecordIntentAsync(payment.Id, intent.PaymentIntentId, methodKind, settlingProvider, ct);
+        var (intentId, status) = await RecordIntentAsync(payment.Id, intent.PaymentIntentId, methodKind, settlingProvider, settlingAccount, ct);
         if (status == PaymentStatus.Voided)
         {
             // The order was cancelled while the provider was being asked (ADR-0076): cancel the intent it just created. If it
@@ -177,7 +181,8 @@ public sealed class AuthorizePaymentConsumer(
     /// this request (a retry may switch wallet). Returns the intent id the payment carries and its status (Voided when its
     /// order was cancelled meanwhile, ADR-0076).
     /// </summary>
-    private async Task<(string IntentId, PaymentStatus Status)> RecordIntentAsync(Guid paymentId, string intentId, PaymentMethodKind methodKind, string settlingProvider, CancellationToken ct)
+    private async Task<(string IntentId, PaymentStatus Status)> RecordIntentAsync(
+        Guid paymentId, string intentId, PaymentMethodKind methodKind, string settlingProvider, Guid? settlingAccount, CancellationToken ct)
     {
         await using var scope = scopes.CreateAsyncScope();
         var own = scope.ServiceProvider.GetRequiredService<PaymentsDbContext>();
@@ -200,6 +205,8 @@ public sealed class AuthorizePaymentConsumer(
             payment.MethodKind = methodKind;
             payment.Provider = settlingProvider;
         }
+
+        payment.PaymentAccountId = settlingAccount; // a retry may settle through another account
 
         await own.SaveChangesAsync(ct);
         return (payment.PaymentIntentId, payment.Status);

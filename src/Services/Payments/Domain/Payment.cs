@@ -79,6 +79,16 @@ public class Payment
     /// payments (subscriptions, older rows) — those keep the shared revenue.sales / tax accounts.
     /// </summary>
     public Guid? StorefrontId { get; set; }
+
+    /// <summary>
+    /// The configured <see cref="PaymentAccount"/> that settled this payment (audit D2, ADR-0092), set by checkout's
+    /// authorization; an inbound webhook about its intent must be signed with one of THAT account's webhook secrets. Null
+    /// when it settled through the platform's own default account (the synthetic host default: renewals, usage charges, a
+    /// storefront with no configured account) and for rows from before the column — those take a platform secret or one
+    /// of their tenant's accounts' secrets.
+    /// </summary>
+    public Guid? PaymentAccountId { get; set; }
+
     public required string PaymentIntentId { get; set; }
     public long AmountMinor { get; init; }
     public long TaxMinor { get; init; }

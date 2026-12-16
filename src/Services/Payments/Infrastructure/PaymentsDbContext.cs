@@ -325,6 +325,9 @@ public class PaymentsDbContext(DbContextOptions<PaymentsDbContext> options) : Db
             ws.Property(s => s.Provider).HasMaxLength(32);
             ws.Property(s => s.Label).HasMaxLength(128);
             ws.HasIndex(s => new { s.Provider, s.Active });
+            // A secret signs for one payment account's endpoint, or for the platform's (null) — audit D2, ADR-0092.
+            ws.HasIndex(s => new { s.PaymentAccountId, s.Active });
+            ws.HasOne<PaymentAccount>().WithMany().HasForeignKey(s => s.PaymentAccountId).OnDelete(DeleteBehavior.Restrict);
         });
         modelBuilder.Entity<IdempotencyRecord>().HasKey(x => x.Key);
         modelBuilder.Entity<SyncRun>(s =>

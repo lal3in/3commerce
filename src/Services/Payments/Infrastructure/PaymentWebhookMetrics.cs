@@ -32,6 +32,13 @@ public static class PaymentWebhookMetrics
         "payments_cancelled_order_payment_total",
         description: "What OrderCancelled did to the order's payment (ADR-0076), by outcome: voided (intent cancelled at the provider), voided_without_intent (never got one), already_succeeded / not_cancellable (the provider could not cancel it; a success is refunded), refunded (it had already succeeded), none (no open payment).");
 
+    private static readonly Counter<long> SignerRefused = Meter.CreateCounter<long>(
+        "payments_webhook_signer_refused_total",
+        description: "Webhook events with a valid signature that were NOT applied because none of the secrets that signed them belongs to the account that settled the payment (ADR-0092), by event kind. A steady trickle is another account's endpoint receiving the event too; a burst is worth a look.");
+
+    public static void RecordSignerRefused(string kind) =>
+        SignerRefused.Add(1, new KeyValuePair<string, object?>("kind", kind));
+
     public static void RecordOrphanRefund(string trigger) =>
         OrphanRefunds.Add(1, new KeyValuePair<string, object?>("trigger", trigger));
 

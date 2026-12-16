@@ -37,8 +37,13 @@ public sealed partial class PermissionGate(PolicyDecisionClient pdp, IAuditRecor
     public const string DeniedErrorCode = "permission_denied";
     public const string UnavailableErrorCode = "authorization_unavailable";
 
-    /// <summary>Asks the PDP for one action permission on behalf of the internal-claims caller.</summary>
-    public async Task<PermissionVerdict> CheckAsync(ClaimsPrincipal user, string permissionKey, CancellationToken ct)
+    /// <summary>
+    /// Asks the PDP for one action permission on behalf of the internal-claims caller. With
+    /// <paramref name="platformOnly"/> the caller must ALSO be platform staff — a principal the PDP reports as platform
+    /// admin, or one carrying the gateway-minted <see cref="Auth.InternalClaimsAuth.MasterRole"/> — so a permission a
+    /// tenant role somehow held still grants nothing (ADR-0092: webhook signing secrets).
+    /// </summary>
+    public async Task<PermissionVerdict> CheckAsync(ClaimsPrincipal user, string permissionKey, CancellationToken ct, bool platformOnly = false)
     {
         if (!Guid.TryParse(user.FindFirstValue("sub"), out var userId))
         {
@@ -62,11 +67,15 @@ public sealed partial class PermissionGate(PolicyDecisionClient pdp, IAuditRecor
 
         // 404 from the PDP = no active principal behind this user in this tenant: nothing is granted.
         var decision = response?.Actions.FirstOrDefault(a => string.Equals(a.PermissionKey, permissionKey, StringComparison.Ordinal));
-        if (decision is { Allowed: true })
+        var platformStaff = response is { IsPlatformAdmin: true } || user.IsInRole(Auth.InternalClaimsAuth.MasterRole);
+        if (decision is { Allowed: true } && (!platformOnly || platformStaff))
             return PermissionVerdict.Allowed;
 
         // Security log (ADR-0065 Q2, 12-month stream — this category is labelled log_category=security): ids only.
-        LogDenied(logger, permissionKey, userId, tenantId?.ToString() ?? "none", response is null ? "no active principal in tenant" : "not granted");
+        LogDenied(logger, permissionKey, userId, tenantId?.ToString() ?? "none",
+            response is null ? "no active principal in tenant"
+            : decision is { Allowed: true } ? "not platform staff"
+            : "not granted");
         return PermissionVerdict.Denied;
     }
 
@@ -85,9 +94,9 @@ public sealed partial class PermissionGate(PolicyDecisionClient pdp, IAuditRecor
     /// </summary>
     public async Task<ProblemHttpResult?> DenyUnlessAllowedAsync(
         ClaimsPrincipal user, string permissionKey, string resourceType, string resourceId, string action,
-        DbContext db, CancellationToken ct)
+        DbContext db, CancellationToken ct, bool platformOnly = false)
     {
-        var verdict = await CheckAsync(user, permissionKey, ct);
+        var verdict = await CheckAsync(user, permissionKey, ct, platformOnly);
         switch (verdict)
         {
             case PermissionVerdict.Allowed:
@@ -100,13 +109,19 @@ public sealed partial class PermissionGate(PolicyDecisionClient pdp, IAuditRecor
                     extensions: new Dictionary<string, object?> { ["errorCode"] = UnavailableErrorCode, ["permission"] = permissionKey });
             default:
                 await audit.RecordAsync(user.DeniedAttempt(
-                    TenantFor(user), resourceType, resourceId, action, $"missing permission {permissionKey}"), ct);
+                    TenantFor(user), resourceType, resourceId, action,
+                    platformOnly ? $"missing platform permission {permissionKey}" : $"missing permission {permissionKey}"), ct);
                 await db.SaveChangesAsync(ct); // flush the audit publish through the bus outbox
                 return TypedResults.Problem(
                     statusCode: StatusCodes.Status403Forbidden,
                     title: "Permission required",
-                    detail: $"This action requires the '{permissionKey}' permission.",
-                    extensions: new Dictionary<string, object?> { ["errorCode"] = DeniedErrorCode, ["permission"] = permissionKey });
+                    detail: platformOnly
+                        ? $"This action is for platform staff and requires the '{permissionKey}' permission."
+                        : $"This action requires the '{permissionKey}' permission.",
+                    extensions: new Dictionary<string, object?>
+                    {
+                        ["errorCode"] = DeniedErrorCode, ["permission"] = permissionKey, ["platformOnly"] = platformOnly,
+                    });
         }
     }
 
