@@ -245,7 +245,7 @@
         "tags": [
           "Admin Webhook Secrets"
         ],
-        "summary": "List registered signing secrets (masked).",
+        "summary": "List registered signing secrets (masked). Platform staff only (ADR-0092).",
         "parameters": [
           {
             "name": "provider",
@@ -268,6 +268,16 @@
                 }
               }
             }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           }
         }
       },
@@ -275,7 +285,7 @@
         "tags": [
           "Admin Webhook Secrets"
         ],
-        "summary": "Register a provider signing secret (value is never returned). Needs a fresh MFA step-up (ADR-0085).",
+        "summary": "Register a provider signing secret, for the platform or one payment account (value is never returned). Platform staff only (ADR-0092); needs a fresh MFA step-up (ADR-0085).",
         "requestBody": {
           "content": {
             "application/json": {
@@ -325,7 +335,7 @@
         "tags": [
           "Admin Webhook Secrets"
         ],
-        "summary": "Deactivate a secret after rotation cut-over. Needs a fresh MFA step-up (ADR-0085).",
+        "summary": "Deactivate a secret after rotation cut-over. Platform staff only (ADR-0092); needs a fresh MFA step-up (ADR-0085).",
         "parameters": [
           {
             "name": "id",
@@ -2754,6 +2764,13 @@
               "null",
               "string"
             ]
+          },
+          "paymentAccountId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
           }
         }
       },
@@ -4223,6 +4240,13 @@
               "string"
             ],
             "format": "date-time"
+          },
+          "paymentAccountId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
           }
         }
       },
