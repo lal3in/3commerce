@@ -11,9 +11,23 @@ public sealed class AdminPermissions(GatewayClient gateway)
     /// <summary>Issue refunds — Payments <c>POST /admin/refunds</c>, Support instant refund + RMA approval.</summary>
     public const string PaymentRefund = "payment.refund";
 
-    private HashSet<string>? _granted;
+    /// <summary>Register / deactivate webhook signing secrets — platform staff only (audit D2, ADR-0092).</summary>
+    public const string WebhookSecretManage = "payment.webhook_secret.manage";
 
-    public async Task<bool> HasAsync(string permissionKey)
+    private HashSet<string>? _granted;
+    private bool _isPlatformAdmin;
+
+    public async Task<bool> HasAsync(string permissionKey) =>
+        await LoadAsync() && _granted!.Contains(permissionKey);
+
+    /// <summary>
+    /// Whether the operator is platform staff holding <paramref name="permissionKey"/> — what a platform-only surface
+    /// (webhook secrets, ADR-0092) needs; the service re-decides it the same way.
+    /// </summary>
+    public async Task<bool> HasPlatformAsync(string permissionKey) =>
+        await LoadAsync() && _isPlatformAdmin && _granted!.Contains(permissionKey);
+
+    private async Task<bool> LoadAsync()
     {
         if (_granted is null)
         {
@@ -34,9 +48,10 @@ public sealed class AdminPermissions(GatewayClient gateway)
             }
 
             _granted = new HashSet<string>(me.Permissions, StringComparer.Ordinal);
+            _isPlatformAdmin = me.IsPlatformAdmin;
         }
 
-        return _granted.Contains(permissionKey);
+        return true;
     }
 
     private sealed record MyPermissions(bool IsPlatformAdmin, List<string> Permissions);
