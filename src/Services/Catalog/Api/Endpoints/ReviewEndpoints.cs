@@ -142,21 +142,31 @@ public static class ReviewEndpoints
         return TypedResults.Ok(new ReviewDto(newComment.Id, newComment.AuthorName, null, newComment.Comment, newComment.CreatedAt, []));
     }
 
-    private static async Task<Ok<List<AdminReviewDto>>> ListRecent(CatalogDbContext db, CancellationToken ct)
+    // Reviews carry no tenant of their own: a review is its product's (audit D3, ADR-0093).
+    private static async Task<Results<Ok<List<AdminReviewDto>>, ProblemHttpResult>> ListRecent(
+        Guid? tenantId, ClaimsPrincipal user, CatalogDbContext db, CancellationToken ct)
     {
+        if (AdminTenant.Resolve(user, tenantId, out var tenant) is { } forbidden)
+        {
+            return forbidden;
+        }
+
         var reviews = await db.ProductReviews.AsNoTracking()
-            .OrderByDescending(r => r.CreatedAt)
+            .Join(db.Products.AsNoTracking().Where(p => p.TenantId == tenant), r => r.ProductId, p => p.Id, (r, p) => new { r, p })
+            .OrderByDescending(x => x.r.CreatedAt)
             .Take(200)
-            .Join(db.Products.AsNoTracking(), r => r.ProductId, p => p.Id, (r, p) => new AdminReviewDto(
-                r.Id, r.ProductId, p.Title, p.Slug, r.AuthorName, r.Rating, r.Comment, r.CreatedAt))
+            .Select(x => new AdminReviewDto(
+                x.r.Id, x.r.ProductId, x.p.Title, x.p.Slug, x.r.AuthorName, x.r.Rating, x.r.Comment, x.r.CreatedAt))
             .ToListAsync(ct);
         return TypedResults.Ok(reviews);
     }
 
-    private static async Task<Results<NoContent, NotFound>> DeleteReview(Guid id, CatalogDbContext db, CancellationToken ct)
+    private static async Task<Results<NoContent, NotFound>> DeleteReview(Guid id, ClaimsPrincipal user, CatalogDbContext db, CancellationToken ct)
     {
         var review = await db.ProductReviews.SingleOrDefaultAsync(r => r.Id == id, ct);
-        if (review is null)
+        var productTenant = review is null ? null
+            : await db.Products.AsNoTracking().Where(p => p.Id == review.ProductId).Select(p => (Guid?)p.TenantId).SingleOrDefaultAsync(ct);
+        if (review is null || productTenant is not { } owner || !AdminTenant.Owns(user, owner))
         {
             return TypedResults.NotFound();
         }
