@@ -16,10 +16,11 @@ public class AuditTimelineProjectionTests(Phase4Fixture fixture)
         Guid Id, long Sequence, DateTimeOffset OccurredAt, Guid? ActorId, string? ActorRole,
         string Action, string ResourceType, string ResourceId, string Outcome, string? Summary);
 
-    private HttpClient PaymentsAdmin(Guid actorId)
+    // An admin of the test's tenant (ADR-0091: the Payments admin surfaces act only for the caller's own tenant).
+    private HttpClient PaymentsAdmin(Guid actorId, Guid tenant)
     {
         var client = fixture.Payments.CreateClient();
-        client.DefaultRequestHeaders.Add(InternalClaimsAuth.HeaderName, fixture.MintInternalClaims(actorId, "admin"));
+        client.DefaultRequestHeaders.Add(InternalClaimsAuth.HeaderName, fixture.MintInternalClaims(actorId, "admin", tenantId: tenant.ToString()));
         return client;
     }
 
@@ -35,7 +36,7 @@ public class AuditTimelineProjectionTests(Phase4Fixture fixture)
     {
         var tenant = Guid.NewGuid();
         var actor = Guid.CreateVersion7();
-        using var payments = PaymentsAdmin(actor);
+        using var payments = PaymentsAdmin(actor, tenant);
 
         var create = await payments.PostAsJsonAsync("/admin/payment-accounts",
             new { tenantId = tenant, storefrontId = Guid.NewGuid(), name = "Audited account", provider = "stripe", mode = 1, isDefaultForStorefront = false });
@@ -61,7 +62,7 @@ public class AuditTimelineProjectionTests(Phase4Fixture fixture)
     {
         var tenant = Guid.NewGuid();
         var actor = Guid.CreateVersion7();
-        using var payments = PaymentsAdmin(actor);
+        using var payments = PaymentsAdmin(actor, tenant);
 
         var create = await payments.PostAsJsonAsync("/admin/xero/mappings",
             new { tenantId = tenant, scope = 1, ledgerAccountCode = "4000", xeroAccountCode = "200" });

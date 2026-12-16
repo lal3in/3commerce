@@ -37,10 +37,17 @@ public static class SupplierPayoutAdminEndpoints
         return app;
     }
 
-    private static async Task<Ok<List<SupplierBankAccountDto>>> ListBankAccounts(
-        Guid tenantId, Guid? supplierEntityId, PaymentsDbContext db, CancellationToken ct)
+    // Tenant binding (audit D1, ADR-0091): lists and creates act for the caller's own tenant — a named tenantId only when the
+    // caller may act for it (403 otherwise); a row of another tenant loaded by id is not found (404).
+    private static async Task<Results<Ok<List<SupplierBankAccountDto>>, ProblemHttpResult>> ListBankAccounts(
+        Guid? tenantId, Guid? supplierEntityId, ClaimsPrincipal user, PaymentsDbContext db, CancellationToken ct)
     {
-        var query = db.SupplierBankAccounts.AsNoTracking().Where(a => a.TenantId == tenantId);
+        if (AdminTenant.Resolve(user, tenantId, out var tenant) is { } forbidden)
+        {
+            return forbidden;
+        }
+
+        var query = db.SupplierBankAccounts.AsNoTracking().Where(a => a.TenantId == tenant);
         if (supplierEntityId is not null)
         {
             query = query.Where(a => a.SupplierEntityId == supplierEntityId);
@@ -53,12 +60,23 @@ public static class SupplierPayoutAdminEndpoints
         return TypedResults.Ok(accounts);
     }
 
-    private static async Task<Created<SupplierBankAccountDto>> CreateBankAccount(
+    private static async Task<Results<Created<SupplierBankAccountDto>, ProblemHttpResult>> CreateBankAccount(
         CreateSupplierBankAccountRequest request, PaymentsDbContext db, IAuditRecorder audit, ClaimsPrincipal user, CancellationToken ct)
     {
+        if (AdminTenant.Resolve(user, request.TenantId, out var tenant) is { } forbidden)
+        {
+            return forbidden;
+        }
+
+        if (Operator(user) is not { } maker)
+        {
+            return NoOperator();
+        }
+
+        // The creator is recorded: they can never approve this account themselves (four-eyes, ADR-0091).
         var account = SupplierBankAccount.Create(
-            request.TenantId, request.SupplierEntityId, request.AccountName, request.BankCountry,
-            request.RoutingNumberMasked, request.AccountNumberMasked, request.AccountTokenRef, DateTimeOffset.UtcNow);
+            tenant, request.SupplierEntityId, request.AccountName, request.BankCountry,
+            request.RoutingNumberMasked, request.AccountNumberMasked, request.AccountTokenRef, DateTimeOffset.UtcNow, maker);
 
         db.SupplierBankAccounts.Add(account);
         await audit.RecordAsync(user.Mutation(
@@ -70,20 +88,26 @@ public static class SupplierPayoutAdminEndpoints
     // Edits label/masked fields only — raw bank details never enter this service. Changing the banking
     // identity (country/masked routing/masked account/token) resets an approved account to
     // PendingApproval (domain rule), so a re-keyed account is always re-verified before it can pay out.
-    private static async Task<Results<Ok<SupplierBankAccountDto>, NotFound, Conflict<string>>> UpdateBankAccount(
+    private static async Task<Results<Ok<SupplierBankAccountDto>, NotFound, Conflict<string>, ProblemHttpResult>> UpdateBankAccount(
         Guid id, UpdateSupplierBankAccountRequest request, PaymentsDbContext db, IAuditRecorder audit, ClaimsPrincipal user, CancellationToken ct)
     {
         var account = await db.SupplierBankAccounts.SingleOrDefaultAsync(a => a.Id == id, ct);
-        if (account is null)
+        if (account is null || !AdminTenant.Owns(user, account.TenantId))
         {
             return TypedResults.NotFound();
         }
 
+        if (Operator(user) is not { } editor)
+        {
+            return NoOperator();
+        }
+
         try
         {
+            // The editor is recorded: they can never approve the account they changed (four-eyes, ADR-0091).
             account.UpdateDetails(
                 request.AccountName, request.BankCountry, request.RoutingNumberMasked,
-                request.AccountNumberMasked, request.AccountTokenRef);
+                request.AccountNumberMasked, request.AccountTokenRef, editor);
         }
         catch (SupplierPayableRuleException ex)
         {
@@ -96,24 +120,44 @@ public static class SupplierPayoutAdminEndpoints
         return TypedResults.Ok(ToDto(account));
     }
 
-    private static Task<Results<Ok<SupplierBankAccountDto>, NotFound, Conflict<string>>> ApproveBankAccount(
-        Guid id, PayoutDecisionRequest request, PaymentsDbContext db, IAuditRecorder audit, ClaimsPrincipal user, CancellationToken ct) =>
-        TransitionBankAccount(id, "approve", db, audit, user, a => a.Approve(request.Reason, DateTimeOffset.UtcNow), ct);
+    // Four-eyes (ADR-0091): the approver is neither the account's creator nor its last editor — else 403 four_eyes_required.
+    private static async Task<Results<Ok<SupplierBankAccountDto>, NotFound, Conflict<string>, ProblemHttpResult>> ApproveBankAccount(
+        Guid id, PayoutDecisionRequest request, PaymentsDbContext db, IAuditRecorder audit, ClaimsPrincipal user, CancellationToken ct)
+    {
+        if (Operator(user) is not { } approver)
+        {
+            return NoOperator();
+        }
 
-    private static Task<Results<Ok<SupplierBankAccountDto>, NotFound, Conflict<string>>> RejectBankAccount(
+        return await TransitionBankAccount(id, "approve", db, audit, user, a => a.Approve(approver, request.Reason, DateTimeOffset.UtcNow), ct);
+    }
+
+    /// <summary>The problem <c>errorCode</c> of an approval by the account's own creator or last editor.</summary>
+    public const string FourEyesErrorCode = "four_eyes_required";
+
+    private static Guid? Operator(ClaimsPrincipal user) =>
+        Guid.TryParse(user.FindFirstValue("sub"), out var id) && id != Guid.Empty ? id : null;
+
+    private static ProblemHttpResult NoOperator() =>
+        TypedResults.Problem(
+            statusCode: StatusCodes.Status403Forbidden,
+            title: "Operator required",
+            detail: "Payout bank accounts are changed and approved only by an identified operator.");
+
+    private static Task<Results<Ok<SupplierBankAccountDto>, NotFound, Conflict<string>, ProblemHttpResult>> RejectBankAccount(
         Guid id, PayoutDecisionRequest request, PaymentsDbContext db, IAuditRecorder audit, ClaimsPrincipal user, CancellationToken ct) =>
         TransitionBankAccount(id, "reject", db, audit, user, a => a.Reject(request.Reason), ct);
 
-    private static Task<Results<Ok<SupplierBankAccountDto>, NotFound, Conflict<string>>> ArchiveBankAccount(
+    private static Task<Results<Ok<SupplierBankAccountDto>, NotFound, Conflict<string>, ProblemHttpResult>> ArchiveBankAccount(
         Guid id, PaymentsDbContext db, IAuditRecorder audit, ClaimsPrincipal user, CancellationToken ct) =>
         TransitionBankAccount(id, "archive", db, audit, user, a => a.Archive(), ct);
 
-    private static async Task<Results<Ok<SupplierBankAccountDto>, NotFound, Conflict<string>>> TransitionBankAccount(
+    private static async Task<Results<Ok<SupplierBankAccountDto>, NotFound, Conflict<string>, ProblemHttpResult>> TransitionBankAccount(
         Guid id, string transition, PaymentsDbContext db, IAuditRecorder audit, ClaimsPrincipal user,
         Action<SupplierBankAccount> action, CancellationToken ct)
     {
         var account = await db.SupplierBankAccounts.SingleOrDefaultAsync(a => a.Id == id, ct);
-        if (account is null)
+        if (account is null || !AdminTenant.Owns(user, account.TenantId))
         {
             return TypedResults.NotFound();
         }
@@ -126,6 +170,20 @@ public static class SupplierPayoutAdminEndpoints
         {
             return TypedResults.Conflict(ex.Message);
         }
+        catch (FourEyesViolationException ex)
+        {
+            // A Denied audit entry: someone tried to approve their own payout account. Nothing else changed (the tracked
+            // entity was not modified before the throw), so this save commits only the audit publish.
+            await audit.RecordAsync(user.DeniedAttempt(
+                account.TenantId, "SupplierBankAccount", account.Id.ToString(), $"payments.supplier_bank_account.{transition}",
+                "four-eyes: the approver created or last edited this account"), ct);
+            await db.SaveChangesAsync(ct);
+            return TypedResults.Problem(
+                statusCode: StatusCodes.Status403Forbidden,
+                title: "Another operator must approve",
+                detail: ex.Message,
+                extensions: new Dictionary<string, object?> { ["errorCode"] = FourEyesErrorCode });
+        }
 
         await audit.RecordAsync(user.Mutation(
             account.TenantId, "SupplierBankAccount", account.Id.ToString(), $"payments.supplier_bank_account.{transition}", account.AccountName), ct);
@@ -133,10 +191,15 @@ public static class SupplierPayoutAdminEndpoints
         return TypedResults.Ok(ToDto(account));
     }
 
-    private static async Task<Ok<List<PayoutInstructionDto>>> ListInstructions(
-        Guid tenantId, Guid? supplierEntityId, PaymentsDbContext db, CancellationToken ct)
+    private static async Task<Results<Ok<List<PayoutInstructionDto>>, ProblemHttpResult>> ListInstructions(
+        Guid? tenantId, Guid? supplierEntityId, ClaimsPrincipal user, PaymentsDbContext db, CancellationToken ct)
     {
-        var query = db.PayoutInstructions.AsNoTracking().Where(i => i.TenantId == tenantId);
+        if (AdminTenant.Resolve(user, tenantId, out var tenant) is { } forbidden)
+        {
+            return forbidden;
+        }
+
+        var query = db.PayoutInstructions.AsNoTracking().Where(i => i.TenantId == tenant);
         if (supplierEntityId is not null)
         {
             query = query.Where(i => i.SupplierEntityId == supplierEntityId);
@@ -149,11 +212,16 @@ public static class SupplierPayoutAdminEndpoints
         return TypedResults.Ok(instructions);
     }
 
-    private static async Task<Results<Created<PayoutInstructionDto>, NotFound, Conflict<string>>> CreateInstruction(
+    private static async Task<Results<Created<PayoutInstructionDto>, NotFound, Conflict<string>, ProblemHttpResult>> CreateInstruction(
         CreatePayoutInstructionRequest request, PaymentsDbContext db, IAuditRecorder audit, ClaimsPrincipal user, CancellationToken ct)
     {
+        if (AdminTenant.Resolve(user, request.TenantId, out var tenant) is { } forbidden)
+        {
+            return forbidden;
+        }
+
         var bankAccount = await db.SupplierBankAccounts.SingleOrDefaultAsync(a =>
-            a.Id == request.BankAccountId && a.TenantId == request.TenantId && a.SupplierEntityId == request.SupplierEntityId, ct);
+            a.Id == request.BankAccountId && a.TenantId == tenant && a.SupplierEntityId == request.SupplierEntityId, ct);
         if (bankAccount is null)
         {
             return TypedResults.NotFound();
@@ -167,7 +235,7 @@ public static class SupplierPayoutAdminEndpoints
         try
         {
             var existing = await db.PayoutInstructions
-                .Where(i => i.TenantId == request.TenantId && i.SupplierEntityId == request.SupplierEntityId && i.Active)
+                .Where(i => i.TenantId == tenant && i.SupplierEntityId == request.SupplierEntityId && i.Active)
                 .ToListAsync(ct);
             foreach (var instruction in existing)
             {
@@ -198,7 +266,7 @@ public static class SupplierPayoutAdminEndpoints
         }
 
         var instruction = await db.PayoutInstructions.SingleOrDefaultAsync(i => i.Id == id, ct);
-        if (instruction is null)
+        if (instruction is null || !AdminTenant.Owns(user, instruction.TenantId))
         {
             return TypedResults.NotFound();
         }
@@ -230,7 +298,7 @@ public static class SupplierPayoutAdminEndpoints
         Guid id, PaymentsDbContext db, IAuditRecorder audit, ClaimsPrincipal user, CancellationToken ct)
     {
         var instruction = await db.PayoutInstructions.SingleOrDefaultAsync(i => i.Id == id, ct);
-        if (instruction is null)
+        if (instruction is null || !AdminTenant.Owns(user, instruction.TenantId))
         {
             return TypedResults.NotFound();
         }

@@ -29,18 +29,23 @@ internal static class PdpTestSupport
     /// Seeds a back-office user in the default tenant and returns its id (the internal-claims <c>sub</c>).
     /// <paramref name="roleKey"/> is a built-in RBAC role (admin / finance / support / ops …) or null for none;
     /// <paramref name="platformAdmin"/> gives the bootstrap-admin shape (MasterGlobal principal).
+    /// <paramref name="tenantId"/> seeds the user as STAFF OF THAT TENANT instead (a non-platform tenant admin, audit D1): the
+    /// tenant is created (Active) with the built-in roles, and the user's membership and role live there.
     /// </summary>
     public static async Task<Guid> SeedStaffUserAsync(
-        WebApplicationFactory<ThreeCommerce.Identity.Api.IApiMarker> identity, string? roleKey, bool platformAdmin = false)
+        WebApplicationFactory<ThreeCommerce.Identity.Api.IApiMarker> identity, string? roleKey, bool platformAdmin = false,
+        Guid? tenantId = null)
     {
         using var scope = identity.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
         var bootstrapper = new IdentityBootstrapper(db, TimeProvider.System);
         var userId = Guid.CreateVersion7();
 
-        await db.RunInTenantScopeAsync(TenantContext.ForTenant(DefaultTenant), async () =>
+        await db.RunInTenantScopeAsync(TenantContext.ForTenant(tenantId ?? DefaultTenant), async () =>
         {
-            var tenant = await bootstrapper.EnsureDefaultTenantAsync(default);
+            var tenant = tenantId is { } own && own != DefaultTenant
+                ? await EnsureTenantAsync(db, own)
+                : await bootstrapper.EnsureDefaultTenantAsync(default);
             await bootstrapper.SeedPermissionRegistryAsync(tenant.Id, default);
             var principal = new Principal
             {
@@ -72,5 +77,26 @@ internal static class PdpTestSupport
         });
 
         return userId;
+    }
+
+    private static async Task<Tenant> EnsureTenantAsync(IdentityDbContext db, Guid tenantId)
+    {
+        if (await db.Tenants.FindAsync(tenantId) is { } existing)
+        {
+            return existing;
+        }
+
+        var tenant = new Tenant
+        {
+            Id = tenantId,
+            Name = $"Tenant {tenantId:N}",
+            Slug = $"t-{tenantId:N}",
+            Status = TenantStatus.Active,
+            HomeRegion = "AU",
+            CreatedAt = DateTimeOffset.UtcNow,
+        };
+        db.Tenants.Add(tenant);
+        await db.SaveChangesAsync();
+        return tenant;
     }
 }

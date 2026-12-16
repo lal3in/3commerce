@@ -26,6 +26,7 @@ public sealed class StorefrontLedgerConfigConsumer(PaymentsDbContext db, TimePro
             db.StorefrontLedgerAccounts.Add(new StorefrontLedgerAccounts
             {
                 StorefrontId = m.StorefrontId,
+                TenantId = m.TenantId == Guid.Empty ? null : m.TenantId, // whose books the store's postings are (ADR-0091)
                 ReceivableAccountCode = m.ReceivableAccountCode,
                 RevenueAccountCode = m.RevenueAccountCode,
                 TaxAccountCode = m.TaxAccountCode,
@@ -38,6 +39,7 @@ public sealed class StorefrontLedgerConfigConsumer(PaymentsDbContext db, TimePro
         }
         else
         {
+            row.TenantId = m.TenantId == Guid.Empty ? row.TenantId : m.TenantId;
             row.ReceivableAccountCode = m.ReceivableAccountCode;
             row.RevenueAccountCode = m.RevenueAccountCode;
             row.TaxAccountCode = m.TaxAccountCode;

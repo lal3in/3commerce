@@ -46,6 +46,15 @@ public class Payment
     public Guid Id { get; init; }
 
     /// <summary>
+    /// The tenant that took this payment (audit D1, ADR-0091): the order's tenant from <c>AuthorizePayment.TenantId</c>, or
+    /// the subscription's / usage charge's tenant for a renewal / usage charge. Every admin surface that reads or refunds a
+    /// payment requires the caller to be able to act for this tenant. Rows written before it were backfilled (migration
+    /// <c>PaymentTenantBinding</c>: the subscription's, the usage charge's or the storefront's payment-account tenant, else the
+    /// seeded default tenant).
+    /// </summary>
+    public Guid TenantId { get; init; }
+
+    /// <summary>
     /// The order this payment belongs to. A renewal carries its subscription's order (several rows per order); a usage
     /// charge has none (<see cref="Guid.Empty"/>). Only an <see cref="PaymentKind.Order"/> payment is unique per order.
     /// </summary>
@@ -133,7 +142,7 @@ public class Payment
     /// recomputed at today's rate or from the subscription's price.
     /// </summary>
     public static Payment ForSettledCharge(
-        PaymentKind kind, JournalEntry entry, string? taxAccount, Guid orderId, Guid? subscriptionId, string paymentIntentId,
+        PaymentKind kind, Guid tenantId, JournalEntry entry, string? taxAccount, Guid orderId, Guid? subscriptionId, string paymentIntentId,
         long grossMinor, string currency, string provider, Guid? storefrontId, string? providerCustomerId,
         string? providerPaymentMethodId, DateTimeOffset now)
     {
@@ -145,6 +154,7 @@ public class Payment
         return new Payment
         {
             Id = Guid.CreateVersion7(),
+            TenantId = tenantId,
             Kind = kind,
             ChargeReference = entry.Reference,
             OrderId = orderId,

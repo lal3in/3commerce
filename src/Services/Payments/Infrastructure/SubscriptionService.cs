@@ -374,7 +374,7 @@ public sealed class SubscriptionService(
         if (sale is not null && !await db.Payments.AnyAsync(p => p.ChargeReference == sale.Reference, ct))
         {
             db.Payments.Add(Payment.ForSettledCharge(
-                PaymentKind.Renewal, sale, accounts?.TaxAccountCode, subscription.OrderId, subscription.Id, paymentIntentId,
+                PaymentKind.Renewal, subscription.TenantId, sale, accounts?.TaxAccountCode, subscription.OrderId, subscription.Id, paymentIntentId,
                 tax.ChargeMinor, subscription.Currency, provider, subscription.StorefrontId,
                 subscription.ProviderCustomerId, subscription.ProviderPaymentMethodId, now));
         }

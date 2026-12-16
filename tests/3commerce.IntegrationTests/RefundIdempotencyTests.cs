@@ -45,7 +45,8 @@ public class RefundIdempotencyTests(Phase4Fixture fixture)
     {
         using var admin = Admin();
         var key = $"idem-{Guid.NewGuid():N}";
-        var orderId = Guid.NewGuid();
+        var orderId = Guid.CreateVersion7();
+        await fixture.SeedSucceededPaymentAsync(orderId, grossMinor: 20_000, taxMinor: 0); // the caller's tenant's payment (ADR-0091)
 
         var first = await admin.SendAsync(Refund(key, orderId, 1500, "duplicate charge"));
         Assert.Equal(HttpStatusCode.Accepted, first.StatusCode);
@@ -64,7 +65,8 @@ public class RefundIdempotencyTests(Phase4Fixture fixture)
     {
         using var admin = Admin();
         var key = $"idem-{Guid.NewGuid():N}";
-        var orderId = Guid.NewGuid();
+        var orderId = Guid.CreateVersion7();
+        await fixture.SeedSucceededPaymentAsync(orderId, grossMinor: 20_000, taxMinor: 0);
 
         var first = await admin.SendAsync(Refund(key, orderId, 1500, "duplicate charge"));
         Assert.Equal(HttpStatusCode.Accepted, first.StatusCode);

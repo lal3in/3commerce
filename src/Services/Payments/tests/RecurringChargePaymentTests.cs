@@ -310,7 +310,7 @@ public class RecurringChargePaymentTests
     {
         var entry = Ledger.Sale(Guid.Empty, 1_000, 0, 0, "USD", Now, reference: "overage-x-1");
         Assert.Throws<ArgumentException>(() => Payment.ForSettledCharge(
-            PaymentKind.Order, entry, null, Guid.NewGuid(), null, "pi", 1_000, "USD", "stripe", null, null, null, Now));
+            PaymentKind.Order, TenantId, entry, null, Guid.NewGuid(), null, "pi", 1_000, "USD", "stripe", null, null, null, Now));
     }
 
     // ---- Helpers --------------------------------------------------------------------------------------

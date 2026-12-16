@@ -18,14 +18,14 @@ public class SupplierPayableTests
     {
         var bank = NewBankAccount();
 
-        Assert.Throws<SupplierPayableRuleException>(() => bank.Approve(" ", DateTimeOffset.UtcNow));
+        Assert.Throws<SupplierPayableRuleException>(() => bank.Approve(Checker, " ", DateTimeOffset.UtcNow));
     }
 
     [Fact]
     public void Payout_instruction_uses_approved_bank_account_route()
     {
         var bank = NewBankAccount();
-        bank.Approve("verified by operator", DateTimeOffset.UtcNow);
+        bank.Approve(Checker, "verified by operator", DateTimeOffset.UtcNow);
 
         var instruction = PayoutInstruction.Create(bank, PayoutCadence.Fortnightly, DateTimeOffset.UtcNow);
 
@@ -33,6 +33,25 @@ public class SupplierPayableTests
         Assert.Equal(bank.SupplierEntityId, instruction.SupplierEntityId);
         Assert.Equal(bank.Id, instruction.BankAccountId);
         Assert.True(instruction.Active);
+    }
+
+    [Fact]
+    public void A_bank_account_is_never_approved_by_its_creator_or_its_last_editor()
+    {
+        var bank = NewBankAccount();
+        Assert.Equal(Maker, bank.CreatedBy);
+        Assert.Throws<FourEyesViolationException>(() => bank.Approve(Maker, "my own account", DateTimeOffset.UtcNow));
+
+        // Another operator re-keys it: now neither the creator nor that editor may approve it — a third person does.
+        var editor = Guid.CreateVersion7();
+        bank.UpdateDetails("Supplier Pty Ltd", "AU", "***-456", "******321", "vault:supplier-bank:456", editor);
+        Assert.Equal(editor, bank.LastEditedBy);
+        Assert.Throws<FourEyesViolationException>(() => bank.Approve(editor, "re-keyed it myself", DateTimeOffset.UtcNow));
+        Assert.Throws<FourEyesViolationException>(() => bank.Approve(Maker, "my own account", DateTimeOffset.UtcNow));
+        Assert.Equal(SupplierBankAccountState.PendingApproval, bank.State);
+
+        bank.Approve(Checker, "verified with the supplier", DateTimeOffset.UtcNow);
+        Assert.Equal(SupplierBankAccountState.Active, bank.State);
     }
 
     [Fact]
@@ -81,7 +100,11 @@ public class SupplierPayableTests
             routingNumberMasked: "***-123",
             accountNumberMasked: "******789",
             accountTokenRef: "vault:supplier-bank:123",
-            now: DateTimeOffset.UtcNow);
+            now: DateTimeOffset.UtcNow,
+            createdBy: Maker);
+
+    private static readonly Guid Maker = Guid.CreateVersion7();
+    private static readonly Guid Checker = Guid.CreateVersion7();
 
     private static SupplierPayablePolicy NewPolicy(int commissionBps)
     {

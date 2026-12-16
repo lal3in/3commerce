@@ -161,7 +161,7 @@ internal sealed class RecordingProvider : IPaymentProvider
 internal static class CancelledOrders
 {
     public static CancelledOrderPayments For(PaymentsDbContext db, IPublishEndpoint? publisher = null, RecordingAudit? audit = null) =>
-        new(db, publisher ?? new RecordingPublisher(), audit ?? new RecordingAudit(), PaymentTestSupport.Config(), new ListLogger<CancelledOrderPayments>());
+        new(db, publisher ?? new RecordingPublisher(), audit ?? new RecordingAudit(), new ListLogger<CancelledOrderPayments>());
 }
 
 /// <summary>Records audit drafts in memory (the real recorder publishes through the bus outbox).</summary>

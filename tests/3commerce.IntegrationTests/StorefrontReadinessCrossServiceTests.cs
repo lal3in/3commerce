@@ -47,7 +47,9 @@ public class StorefrontReadinessCrossServiceTests(Phase4Fixture fixture)
 
         // Real Payments path: create → submit → activate via the admin HTTP endpoints (publish through the outbox).
         using var admin = fixture.Payments.CreateClient();
-        admin.DefaultRequestHeaders.Add(InternalClaimsAuth.HeaderName, fixture.MintInternalClaims(Guid.CreateVersion7(), "admin"));
+        // An admin of the test's tenant (ADR-0091: the payment-account endpoints act only for the caller's own tenant).
+        admin.DefaultRequestHeaders.Add(
+            InternalClaimsAuth.HeaderName, fixture.MintInternalClaims(Guid.CreateVersion7(), "admin", tenantId: tenant.ToString()));
 
         var created = await (await admin.PostAsJsonAsync("/admin/payment-accounts",
             new { tenantId = tenant, storefrontId = storefront, name = "Main", provider = "stripe", mode = 1, isDefaultForStorefront = true }))

@@ -38,8 +38,20 @@ public static class AdminEndpoints
     /// triple per known PSP). This is the authoritative derivation; the admin overlays posted balances on it.
     /// No shared/default account appears — the whole point of the invariant.
     /// </summary>
-    private static async Task<Ok<List<ChartAccountDto>>> StorefrontChart(Guid storefrontId, PaymentsDbContext db, CancellationToken ct)
+    private static async Task<Results<Ok<List<ChartAccountDto>>, NotFound, ProblemHttpResult>> StorefrontChart(
+        Guid storefrontId, Guid? tenantId, ClaimsPrincipal user, PaymentsDbContext db, IConfiguration config, CancellationToken ct)
     {
+        // Another tenant's store is not yours to chart (ADR-0091): 404.
+        if (await ViewAsync(user, tenantId, db, config, ct) is not { } view)
+        {
+            return AdminTenant.Forbidden("You cannot act for that tenant.");
+        }
+
+        if (!view.Covers(storefrontId))
+        {
+            return TypedResults.NotFound();
+        }
+
         var projection = await db.StorefrontLedgerAccounts.AsNoTracking()
             .SingleOrDefaultAsync(x => x.StorefrontId == storefrontId, ct);
 
@@ -83,19 +95,32 @@ public static class AdminEndpoints
         return TypedResults.Ok(rows);
     }
 
-    private static async Task<Ok<List<AccountDto>>> ListAccounts(PaymentsDbContext db, CancellationToken ct)
+    private static async Task<Results<Ok<List<AccountDto>>, ProblemHttpResult>> ListAccounts(
+        Guid? tenantId, ClaimsPrincipal user, PaymentsDbContext db, IConfiguration config, CancellationToken ct)
     {
-        var accounts = await db.LedgerAccounts.AsNoTracking()
+        if (await ViewAsync(user, tenantId, db, config, ct) is not { } view)
+        {
+            return AdminTenant.Forbidden("You cannot act for that tenant.");
+        }
+
+        var accounts = await view.Accounts(db.LedgerAccounts.AsNoTracking())
             .Select(a => new AccountDto(a.Code, a.Name, a.Type.ToString()))
             .ToListAsync(ct);
         return TypedResults.Ok(accounts);
     }
 
-    private static async Task<Ok<List<EntryDto>>> ListEntries(
+    private static async Task<Results<Ok<List<EntryDto>>, ProblemHttpResult>> ListEntries(
         PaymentsDbContext db, string? reference, string? currency, Guid? storefrontId,
-        DateOnly? start, DateOnly? end, CancellationToken ct)
+        DateOnly? start, DateOnly? end, Guid? tenantId, ClaimsPrincipal user, IConfiguration config, CancellationToken ct)
     {
-        var query = db.JournalEntries.AsNoTracking().Include(e => e.Lines).AsQueryable();
+        // Only the acting tenant's books (ADR-0091): its stores' postings (plus the shared legacy accounts for the host
+        // default tenant). The tenant is the caller's claim; a named one only when the caller may act for it.
+        if (await ViewAsync(user, tenantId, db, config, ct) is not { } view)
+        {
+            return AdminTenant.Forbidden("You cannot act for that tenant.");
+        }
+
+        var query = view.Entries(db.JournalEntries.AsNoTracking().Include(e => e.Lines));
         if (!string.IsNullOrEmpty(reference))
         {
             query = query.Where(e => e.Reference == reference);
@@ -146,9 +171,15 @@ public static class AdminEndpoints
     /// minor units are not comparable across currencies — so every row carries its currency and totals
     /// are never summed across them. The trial balance holds PER currency (Σ debits = Σ credits).
     /// </summary>
-    private static async Task<Ok<List<BalanceDto>>> ListBalances(PaymentsDbContext db, CancellationToken ct)
+    private static async Task<Results<Ok<List<BalanceDto>>, ProblemHttpResult>> ListBalances(
+        Guid? tenantId, ClaimsPrincipal user, PaymentsDbContext db, IConfiguration config, CancellationToken ct)
     {
-        var rows = await db.JournalLines.AsNoTracking()
+        if (await ViewAsync(user, tenantId, db, config, ct) is not { } view)
+        {
+            return AdminTenant.Forbidden("You cannot act for that tenant.");
+        }
+
+        var rows = await view.Lines(db.JournalLines.AsNoTracking())
             .GroupBy(l => new { l.AccountCode, l.Currency })
             .Select(g => new BalanceDto(
                 g.Key.AccountCode,
@@ -171,7 +202,7 @@ public static class AdminEndpoints
     /// </summary>
     private static async Task<Results<Accepted<RefundResponse>, BadRequest<string>, ProblemHttpResult>> RequestRefund(
         RefundRequest request, HttpContext http, IPublishEndpoint publisher, PermissionGate permissions, StepUpGate stepUp, PaymentsDbContext db,
-        IIdempotencyGuard idempotency, IAuditRecorder audit, ClaimsPrincipal user, IConfiguration config, CancellationToken ct)
+        IIdempotencyGuard idempotency, IAuditRecorder audit, ClaimsPrincipal user, ILoggerFactory loggers, CancellationToken ct)
     {
         var key = http.Request.Headers["Idempotency-Key"].ToString();
         if (string.IsNullOrEmpty(key))
@@ -202,6 +233,33 @@ public static class AdminEndpoints
             return stale;
         }
 
+        // The payment must be one the caller may act for (audit D1, ADR-0091): their own tenant's, or any tenant's for platform
+        // staff. Another tenant's payment — or none at all — is a 404, so an order id from another tenant is never confirmed
+        // to exist. Before the idempotency guard: a replayed key never refunds a payment the caller cannot reach.
+        var chargeReference = string.IsNullOrWhiteSpace(request.ChargeReference) ? null : request.ChargeReference.Trim();
+        var payment = await (chargeReference is null
+                ? db.Payments.AsNoTracking().Where(p => p.OrderId == request.OrderId && p.Kind == PaymentKind.Order)
+                : db.Payments.AsNoTracking().Where(p =>
+                    p.ChargeReference == chargeReference && (request.OrderId == Guid.Empty || p.OrderId == request.OrderId)))
+            .Select(p => new { p.Id, p.TenantId })
+            .SingleOrDefaultAsync(ct);
+        if (payment is null || !AdminTenant.Owns(user, payment.TenantId))
+        {
+            if (payment is not null)
+            {
+                loggers.CreateLogger("ThreeCommerce.Payments.Security").LogWarning(
+                    "Security: refund of payment {PaymentId} (tenant {PaymentTenant}) refused for user {UserId} of tenant {CallerTenant}",
+                    payment.Id, payment.TenantId, user.FindFirstValue("sub"), user.FindFirstValue("tenant"));
+            }
+
+            return TypedResults.Problem(
+                statusCode: StatusCodes.Status404NotFound,
+                title: "Payment not found",
+                detail: chargeReference is null
+                    ? "No payment of this order can be refunded by you."
+                    : $"No charge {chargeReference} can be refunded by you.");
+        }
+
         // Uniform replay protection via the shared guard (plan item 12): the same key returns the
         // stored response; the same key with a different body throws IdempotencyConflictException,
         // which the problem-details handler renders as a 409. The guard's SaveChanges also flushes
@@ -213,15 +271,15 @@ public static class AdminEndpoints
             {
                 var refundId = Guid.CreateVersion7();
                 // An amount-only refund (ADR-0063 P5): no lines, so a credit note spreads it over the invoice in proportion.
+                // Bound to the payment's tenant (ADR-0091): the refund consumer refunds only a payment of that tenant.
                 await publisher.Publish(
                     new RefundRequested(
                         refundId, request.OrderId, request.AmountMinor, request.Reason, "admin", request.ChargeReference,
-                        Kind: RefundKind.PriceReduction),
+                        Kind: RefundKind.PriceReduction, TenantId: payment.TenantId),
                     token);
-                // Refund requests carry no tenant, so the entry lands under the configured default
-                // tenant — the same default the Audit search (and Mission Control) falls back to.
+                // Recorded under the payment's tenant, so it lands on that tenant's audit timeline (ADR-0091).
                 await audit.RecordAsync(user.Mutation(
-                    DefaultTenantId(config), "Refund", refundId.ToString(), "payments.refund.request", request.Reason), token);
+                    payment.TenantId, "Refund", refundId.ToString(), "payments.refund.request", request.Reason), token);
                 return new RefundResponse(refundId);
             },
             ct);
@@ -229,13 +287,18 @@ public static class AdminEndpoints
         return TypedResults.Accepted((string?)null, response);
     }
 
+    /// <summary>
+    /// The acting tenant's view of the ledger (ADR-0091), or null when the caller may not act for the tenant it names (or
+    /// carries none) — the caller then answers <c>403 tenant_forbidden</c>.
+    /// </summary>
+    private static async Task<LedgerTenantView?> ViewAsync(
+        ClaimsPrincipal user, Guid? requested, PaymentsDbContext db, IConfiguration config, CancellationToken ct) =>
+        AdminTenant.Resolve(user, requested, out var tenant) is null
+            ? await LedgerTenantView.ForAsync(db, tenant, CheckoutSettlement.HostDefaultTenantId(config), ct)
+            : null;
+
     /// <summary>The registry permission every refund-issuing endpoint requires (Identity PermissionRegistry).</summary>
     public const string RefundPermission = "payment.refund";
-
-    private static Guid DefaultTenantId(IConfiguration config) =>
-        Guid.TryParse(config["Tenancy:DefaultTenantId"], out var tenantId)
-            ? tenantId
-            : new Guid("00000000-0000-0000-0000-000000000001");
 }
 
 public record AccountDto(string Code, string Name, string Type);

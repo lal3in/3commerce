@@ -144,6 +144,14 @@ you are touching before you push.
   are re-verified from stored + 1..9 ticks (ADR-0029 amendment 2026-11-04). That works only because Npgsql truncates.
   A rounding store would need a wider window, and the wider window would admit a 1 µs shift.
   `AuditChainPostgresTests` pins the truncation.
+- **Payments admin tests act as THEIR tenant (ADR-0091).** The Payments admin routes take the tenant from the `tenant`
+  claim, and a named `tenantId` is honoured only under `CanActForTenant`. Every fixture's `MintInternalClaims` defaults
+  the claim to the seeded default tenant `…0001`. A test that isolates itself with `tenantId = Guid.NewGuid()` therefore
+  gets `403 tenant_forbidden` (create/list) or `404` (by id) unless it mints its operator with
+  `tenantId: tenant.ToString()`. `POST /admin/refunds` with an order or charge that has no payment is a `404`, so seed
+  one (`Phase4Fixture.SeedSucceededPaymentAsync` / `SeedChargePaymentAsync`, default tenant). A `new Payment { … }`
+  without `TenantId` lands under `Guid.Empty`, which no caller can reach. And an approval by the same client that
+  created a payout bank account is refused (four-eyes), so approve with a second minted operator.
 
 ## Messaging / consumers
 

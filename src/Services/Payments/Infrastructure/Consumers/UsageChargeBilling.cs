@@ -434,7 +434,7 @@ public sealed class UsageChargeBilling(
             // keyed by this reference, carrying its intent id and the tax this entry booked), so the refund path, partial
             // refunds and the dispute webhooks reach it. Committed with the entry, or not at all.
             db.Payments.Add(Payment.ForSettledCharge(
-                PaymentKind.UsageCharge, sale, accounts?.TaxAccountCode, Guid.Empty, null, response.PaymentIntentId,
+                PaymentKind.UsageCharge, charge.TenantId, sale, accounts?.TaxAccountCode, Guid.Empty, null, response.PaymentIntentId,
                 tax.ChargeMinor, currency, account.Provider, storefrontId, null, null, time.GetUtcNow()));
             await db.SaveChangesAsync(ct);
         }
