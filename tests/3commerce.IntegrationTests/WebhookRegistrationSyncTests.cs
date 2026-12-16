@@ -37,9 +37,10 @@ public class WebhookRegistrationSyncTests(Phase4Fixture fixture)
             Assert.False(string.IsNullOrEmpty(account.WebhookEndpointId));
             Assert.Contains("/webhooks/", account.WebhookUrl!);
 
-            // The rotated secret is active for the account's provider (verification accepts any active secret).
-            var hasActiveSecret = await db.WebhookSecrets.AnyAsync(s => s.Provider == account.Provider && s.Active);
-            Assert.True(hasActiveSecret);
+            // The rotated secret is active and is the ACCOUNT's (audit D2, ADR-0092): it applies only this account's payments.
+            var secret = await db.WebhookSecrets.SingleAsync(s => s.PaymentAccountId == accountId);
+            Assert.True(secret.Active);
+            Assert.Equal(account.Provider, secret.Provider);
         }
     }
 
@@ -66,6 +67,11 @@ public class WebhookRegistrationSyncTests(Phase4Fixture fixture)
             var db = scope.ServiceProvider.GetRequiredService<PaymentsDbContext>();
             var account = await db.PaymentAccounts.SingleAsync(a => a.Id == accountId);
             Assert.True(string.IsNullOrEmpty(account.WebhookEndpointId));
+
+            // Its endpoint is gone, so are its secrets (ADR-0092): a platform secret applies its payments' later events.
+            var secret = await db.WebhookSecrets.SingleAsync(s => s.PaymentAccountId == accountId);
+            Assert.False(secret.Active);
+            Assert.NotNull(secret.DeactivatedAt);
         }
     }
 
