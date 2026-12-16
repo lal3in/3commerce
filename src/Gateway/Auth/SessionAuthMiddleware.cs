@@ -33,7 +33,7 @@ public sealed partial class SessionAuthMiddleware(
                 context.Request.Headers[ClaimsHeader] = minter.Mint(
                     session.UserId, session.Role, session.SessionId, session.TenantId, session.Email,
                     session.Amr, session.StrongAuthAt, session.EmailVerified, session.SupplierEntityId, session.MfaPosture,
-                    session.IsPlatformAdmin);
+                    session.IsPlatformAdmin == true);
             }
 
             await next(context);
@@ -138,5 +138,5 @@ public sealed partial class SessionAuthMiddleware(
     private sealed record IntrospectedSession(
         Guid SessionId, Guid UserId, Guid TenantId, string Role, string Email, DateTimeOffset ExpiresAt,
         DateTimeOffset? StrongAuthAt = null, string? Amr = null, bool EmailVerified = false, Guid? SupplierEntityId = null,
-        string? MfaPosture = null, bool IsPlatformAdmin = false);
+        string? MfaPosture = null, bool? IsPlatformAdmin = null);
 }

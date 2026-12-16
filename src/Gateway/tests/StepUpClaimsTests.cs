@@ -37,6 +37,24 @@ public class StepUpClaimsTests
     }
 
     [Theory]
+    [InlineData(true, true)]
+    [InlineData(false, false)]
+    [InlineData(null, false)] // an older Identity that does not report the flag: never platform staff
+    public async Task Only_a_platform_admin_principal_gets_the_platform_admin_claim(bool? reported, bool minted)
+    {
+        // Audit D3 (ADR-0093): the explicit Principal.IsPlatformAdmin flag — never the admin role — is what lets a caller
+        // act for another tenant. The role claim stays "admin" either way.
+        var identity = new FakeIdentity { Posture = "none", IsPlatformAdmin = reported };
+        var middleware = Middleware(identity, out var claims);
+
+        await middleware.InvokeAsync(Request("GET", "/api/ordering/admin/orders"));
+
+        var jwt = new JsonWebToken(claims.Single());
+        Assert.Equal("admin", jwt.GetClaim("role").Value);
+        Assert.Equal(minted, jwt.TryGetClaim("platform_admin", out var flag) && flag.Value == "true");
+    }
+
+    [Theory]
     [InlineData("/api/identity/mfa/step-up")]
     [InlineData("/api/identity/mfa/challenge")]
     [InlineData("/api/identity/mfa/enroll/confirm")]
@@ -110,6 +128,8 @@ public class StepUpClaimsTests
 
         public string? Posture { get; set; }
 
+        public bool? IsPlatformAdmin { get; set; }
+
         public int Calls { get; private set; }
 
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
@@ -128,6 +148,7 @@ public class StepUpClaimsTests
                     strongAuthAt = StrongAuthAt,
                     amr = StrongAuthAt is null ? "pwd" : "pwd otp",
                     mfaPosture = Posture,
+                    isPlatformAdmin = IsPlatformAdmin,
                 }),
             });
         }
