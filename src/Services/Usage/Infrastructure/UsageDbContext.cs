@@ -28,13 +28,23 @@ public sealed class UsageDbContext(DbContextOptions<UsageDbContext> options) : D
             balance.Property(x => x.CustomerEmail).HasMaxLength(256);
             balance.Property(x => x.Currency).HasMaxLength(3);
             balance.HasIndex(x => new { x.TenantId, x.CustomerEmail, x.Meter }).IsUnique();
+
+            // xmin as a concurrency token (audit E2, ADR-0095; Npgsql maps a uint row version to the system column — no DDL).
+            // Every writer locks the row first (UsageBalanceLock), so the token never trips on a correct path; a future writer
+            // that forgets the lock fails with DbUpdateConcurrencyException instead of silently overwriting a usage count.
+            balance.Property<uint>("Version").IsRowVersion();
         });
 
         modelBuilder.Entity<UsageRecord>(record =>
         {
             record.Property(x => x.Meter).HasConversion<string>().HasMaxLength(16);
             record.Property(x => x.CustomerEmail).HasMaxLength(256);
-            record.HasIndex(x => new { x.TenantId, x.ReferenceId });
+            // A reference counts once per tenant (audit E2, ADR-0095): unique, so two records racing with one reference cannot
+            // both land; a record without one is not constrained.
+            record.HasIndex(x => new { x.TenantId, x.ReferenceId })
+                .HasDatabaseName(UsageService.RecordReferenceIndex)
+                .IsUnique()
+                .HasFilter("\"ReferenceId\" IS NOT NULL");
             record.HasIndex(x => x.BalanceId);
         });
 
