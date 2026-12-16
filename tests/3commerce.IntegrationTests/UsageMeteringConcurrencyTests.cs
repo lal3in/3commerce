@@ -141,8 +141,14 @@ public class UsageMeteringConcurrencyTests(UsageMeteringConcurrencyTests.Postgre
         await using var db = run.NewContext();
         db.UsageRecords.Add(new UsageRecord
         {
-            Id = Guid.CreateVersion7(), TenantId = tenant, BalanceId = balance.Id, CustomerEmail = Email, Meter = MeterType.Token,
-            Quantity = 1, ReferenceId = "req-db", OccurredAt = DateTimeOffset.UtcNow,
+            Id = Guid.CreateVersion7(),
+            TenantId = tenant,
+            BalanceId = balance.Id,
+            CustomerEmail = Email,
+            Meter = MeterType.Token,
+            Quantity = 1,
+            ReferenceId = "req-db",
+            OccurredAt = DateTimeOffset.UtcNow,
         });
         var ex = await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync());
         Assert.Equal(PostgresErrorCodes.UniqueViolation, Assert.IsType<PostgresException>(ex.InnerException).SqlState);

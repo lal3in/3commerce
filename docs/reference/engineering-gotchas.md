@@ -598,6 +598,13 @@ Ledger postings (Payments):
   after the PSP has refunded. `ExecuteRefundConsumer` takes `PaymentRowLock.LockAsync` (`SELECT … FOR UPDATE`, inside a
   transaction) and loads the payment after it; under the consumer outbox's REPEATABLE READ the lock raises `40001` for a
   row changed after the snapshot, which the retry turns into a decision on fresh data. Copy that for any new money path.
+- **A counter row many requests update (a usage balance) needs a row lock, and the sweep that changes it must not clear
+  the change tracker (ADR-0095).** `UsageService` writers take `UsageBalanceLock` (`SELECT … FOR UPDATE`) inside a
+  transaction and load the balance AFTER it — a tracking query returns an instance the context already tracks without
+  refreshing it, so `LoadAsync` RELOADS a tracked balance. Don't `ChangeTracker.Clear()` between the per-balance
+  transactions of a scheduled job: `JobExecutor` tracks its `JobRun` in the SAME scoped DbContext, and clearing it leaves
+  the run "Running" forever (its final status is never saved). A unique index that backs an idempotency check must be
+  unique for real (partial `WHERE … IS NOT NULL`), and blank keys normalised to NULL first or they collide.
 - **The MassTransit test harness does not observe what a consumer publishes through its EF consumer outbox.**
   `Harness.Published` stays empty for messages the outbox delivers after the commit (they are sent from the outbox, not
   the consume context). Register a sink consumer for the outcome messages and wait on `Harness.Consumed` instead

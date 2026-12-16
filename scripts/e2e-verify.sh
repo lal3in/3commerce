@@ -839,6 +839,16 @@
 #       failing; a dispute that raced a partial refund books only the remainder; two refunds through the real consumer in
 #       the EF consumer outbox are both applied (RefundedMinor = their sum) or the second is refused AmountExceedsRemaining
 #       with exactly ONE provider call; the ledger balances
+#   A4lp Integration · usage metering stays right under concurrency (ADR-0095, audit E2 / messaging F5;
+#       UsageMeteringConcurrencyTests, real Postgres + the real migrations + the EF bus/consumer outbox, races made
+#       deterministic): two records held against each other both count and 25 at once give the exact total; ten first
+#       writes for a new customer create ONE balance; one reference recorded twice at once counts once (same balance: the
+#       row lock + re-check; another meter: the unique (TenantId, ReferenceId) index → 23505 answered idempotently, the
+#       loser's balance unchanged); a blank reference is none; the allowance cap holds for two racing records and a burst
+#       of 20 (exactly 10 accepted); a record racing the period close lands wholly before (billed with it) or after (in the
+#       new period), and two closes at once bill and roll once; Payments' charge-failed consumer racing a record keeps both
+#       changes to the prepaid credit (40001 → retry); the UsageMeteringConcurrency migration re-references a pre-existing
+#       duplicate (#dup-{id}) and nulls a blank reference
 #   A5  Integration · Identity auth: register no-enumeration, logout revocation,
 #       /me requires claims, wrong password rejected, reset revokes sessions;
 #       master-admin user mgmt (list / reset temp password — revokes sessions, clears lockout, sets must-change /

@@ -1,27 +1,27 @@
-﻿using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.EntityFrameworkCore.Migrations;
 
 #nullable disable
 
-namespace ThreeCommerce.Usage.Infrastructure.Migrations
+namespace ThreeCommerce.Usage.Infrastructure.Migrations;
+
+/// <inheritdoc />
+public partial class UsageMeteringConcurrency : Migration
 {
     /// <inheritdoc />
-    public partial class UsageMeteringConcurrency : Migration
+    protected override void Up(MigrationBuilder migrationBuilder)
     {
-        /// <inheritdoc />
-        protected override void Up(MigrationBuilder migrationBuilder)
-        {
-            migrationBuilder.DropIndex(
-                name: "IX_UsageRecords_TenantId_ReferenceId",
-                schema: "usage",
-                table: "UsageRecords");
+        migrationBuilder.DropIndex(
+            name: "IX_UsageRecords_TenantId_ReferenceId",
+            schema: "usage",
+            table: "UsageRecords");
 
-            // ADR-0095: a usage reference counts once per tenant. Records written before this fix may hold duplicates (a retry
-            // that raced its original — audit messaging F5), and the unique index could not be built over them. First, a blank
-            // reference is no reference: the service never matched one (IsNullOrWhiteSpace), so it becomes NULL. Then every
-            // later copy of a reference (by OccurredAt, Id) gets the suffix "#dup-{its id}". Quantities are untouched: such a
-            // copy was counted into its balance, and a balance whose period was billed since can only be corrected by an
-            // operator (credit or adjust) — the WARNING says how many there were. A no-op without duplicates.
-            migrationBuilder.Sql(@"
+        // ADR-0095: a usage reference counts once per tenant. Records written before this fix may hold duplicates (a retry
+        // that raced its original — audit messaging F5), and the unique index could not be built over them. First, a blank
+        // reference is no reference: the service never matched one (IsNullOrWhiteSpace), so it becomes NULL. Then every
+        // later copy of a reference (by OccurredAt, Id) gets the suffix "#dup-{its id}". Quantities are untouched: such a
+        // copy was counted into its balance, and a balance whose period was billed since can only be corrected by an
+        // operator (credit or adjust) — the WARNING says how many there were. A no-op without duplicates.
+        migrationBuilder.Sql(@"
                 DO $$
                 DECLARE blanks bigint; copies bigint;
                 BEGIN
@@ -42,42 +42,41 @@ namespace ThreeCommerce.Usage.Infrastructure.Migrations
                     END IF;
                 END $$;");
 
-            migrationBuilder.AddColumn<uint>(
-                name: "xmin",
-                schema: "usage",
-                table: "UsageBalances",
-                type: "xid",
-                rowVersion: true,
-                nullable: false,
-                defaultValue: 0u);
+        migrationBuilder.AddColumn<uint>(
+            name: "xmin",
+            schema: "usage",
+            table: "UsageBalances",
+            type: "xid",
+            rowVersion: true,
+            nullable: false,
+            defaultValue: 0u);
 
-            migrationBuilder.CreateIndex(
-                name: "IX_UsageRecords_TenantId_ReferenceId",
-                schema: "usage",
-                table: "UsageRecords",
-                columns: new[] { "TenantId", "ReferenceId" },
-                unique: true,
-                filter: "\"ReferenceId\" IS NOT NULL");
-        }
+        migrationBuilder.CreateIndex(
+            name: "IX_UsageRecords_TenantId_ReferenceId",
+            schema: "usage",
+            table: "UsageRecords",
+            columns: new[] { "TenantId", "ReferenceId" },
+            unique: true,
+            filter: "\"ReferenceId\" IS NOT NULL");
+    }
 
-        /// <inheritdoc />
-        protected override void Down(MigrationBuilder migrationBuilder)
-        {
-            migrationBuilder.DropIndex(
-                name: "IX_UsageRecords_TenantId_ReferenceId",
-                schema: "usage",
-                table: "UsageRecords");
+    /// <inheritdoc />
+    protected override void Down(MigrationBuilder migrationBuilder)
+    {
+        migrationBuilder.DropIndex(
+            name: "IX_UsageRecords_TenantId_ReferenceId",
+            schema: "usage",
+            table: "UsageRecords");
 
-            migrationBuilder.DropColumn(
-                name: "xmin",
-                schema: "usage",
-                table: "UsageBalances");
+        migrationBuilder.DropColumn(
+            name: "xmin",
+            schema: "usage",
+            table: "UsageBalances");
 
-            migrationBuilder.CreateIndex(
-                name: "IX_UsageRecords_TenantId_ReferenceId",
-                schema: "usage",
-                table: "UsageRecords",
-                columns: new[] { "TenantId", "ReferenceId" });
-        }
+        migrationBuilder.CreateIndex(
+            name: "IX_UsageRecords_TenantId_ReferenceId",
+            schema: "usage",
+            table: "UsageRecords",
+            columns: new[] { "TenantId", "ReferenceId" });
     }
 }
