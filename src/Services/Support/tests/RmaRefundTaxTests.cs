@@ -37,6 +37,14 @@ public class RmaRefundTaxTests
         ShippingTax: new LineTaxInfo(TaxCategory.Standard, 500, 499, 25));
 
     [Fact]
+    public void The_snapshot_records_the_orders_tenant()
+    {
+        // Audit D3 (ADR-0093): the tenant that binds the admin RMA queue and rides on the RMA's refund request.
+        var order = UsOrder();
+        Assert.Equal(order.TenantId, OrderSnapshotConsumer.Snapshot(order).TenantId);
+    }
+
+    [Fact]
     public void An_exclusive_store_full_return_gives_back_each_line_with_its_added_tax()
     {
         var snapshot = OrderSnapshotConsumer.Snapshot(UsOrder());

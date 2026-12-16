@@ -52,4 +52,25 @@ public class SupplierClaimAuthTests
         Assert.Equal(Own, InternalClaimsAuth.SupplierEntityId(Principal(InternalClaimsAuth.SupplierRole, Own)));
         Assert.Null(InternalClaimsAuth.SupplierEntityId(Principal("admin", null)));
     }
+
+    [Fact]
+    public void Only_platform_staff_may_act_for_another_tenant()
+    {
+        // Audit D3 (ADR-0093): the gateway-minted platform_admin flag (or the master role) — never the admin role alone.
+        var tenantA = Guid.NewGuid();
+        var tenantB = Guid.NewGuid();
+        ClaimsPrincipal Admin(Guid tenant, params Claim[] extra) => new(new ClaimsIdentity(
+            [new Claim("role", "admin"), new Claim("tenant", tenant.ToString()), .. extra], "test", "sub", "role"));
+
+        var tenantAdmin = Admin(tenantB);
+        Assert.True(InternalClaimsAuth.CanActForTenant(tenantAdmin, tenantB));
+        Assert.False(InternalClaimsAuth.CanActForTenant(tenantAdmin, tenantA));
+        Assert.False(InternalClaimsAuth.IsPlatformStaff(tenantAdmin));
+        Assert.False(InternalClaimsAuth.CanActForTenant(Admin(tenantB, new Claim(InternalClaimsAuth.PlatformAdminClaim, "false")), tenantA));
+
+        var platform = Admin(tenantB, new Claim(InternalClaimsAuth.PlatformAdminClaim, "true"));
+        Assert.True(InternalClaimsAuth.IsPlatformStaff(platform));
+        Assert.True(InternalClaimsAuth.CanActForTenant(platform, tenantA));
+        Assert.True(InternalClaimsAuth.CanActForTenant(Principal(InternalClaimsAuth.MasterRole, null), tenantA));
+    }
 }

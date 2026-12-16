@@ -28,6 +28,21 @@ public sealed class SupportOrderOwnerBackfillTests
     }
 
     [Fact]
+    public void A_tenantless_snapshot_is_sent_even_for_a_guest_order()
+    {
+        // Audit D3: the event also fills the snapshot's tenant, so a guest order without one is sent; a guest order whose
+        // snapshot already has its tenant still is not.
+        var (tenantlessGuest, guest) = (Guid.CreateVersion7(), Guid.CreateVersion7());
+        var plan = SupportOrderOwnerPlanner.Plan(
+            [tenantlessGuest, guest],
+            [new OrderOwnerFact(tenantlessGuest, TenantA, null), new OrderOwnerFact(guest, TenantA, null)],
+            new HashSet<Guid>(), limit: null, tenantless: new HashSet<Guid> { tenantlessGuest });
+
+        Assert.Equal(tenantlessGuest, Assert.Single(plan.ToSend).OrderId);
+        Assert.Equal(OwnerOutcome.Guest, plan.Verdicts.Single(v => v.OrderId == guest).Outcome);
+    }
+
+    [Fact]
     public void Tenant_filter_and_limit_narrow_the_sends_oldest_first()
     {
         var ids = Enumerable.Range(0, 3).Select(_ => Guid.CreateVersion7()).ToList();

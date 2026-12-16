@@ -40,9 +40,16 @@ public static class AdminEndpoints
         return app;
     }
 
-    private static async Task<Ok<List<ImportRunResponse>>> ListImportRuns(
-        CatalogDbContext db, CancellationToken cancellationToken)
+    // The sample/supplier importer writes into the host's configured default tenant (Tenancy:DefaultTenantId), and import
+    // runs carry no tenant of their own — so only a caller who may act for that tenant sees or triggers them (audit D3).
+    private static async Task<Results<Ok<List<ImportRunResponse>>, ProblemHttpResult>> ListImportRuns(
+        CatalogDbContext db, ClaimsPrincipal user, IConfiguration config, CancellationToken cancellationToken)
     {
+        if (!AdminTenant.Owns(user, DefaultTenantId(config)))
+        {
+            return AdminTenant.Forbidden("Import runs belong to the platform's own tenant.");
+        }
+
         var runs = await db.ImportRuns.AsNoTracking()
             .OrderByDescending(r => r.StartedAt)
             .Take(50)
@@ -58,19 +65,31 @@ public static class AdminEndpoints
     /// through its own `catalog-import` cluster with a 5-minute activity timeout (every other request: 30 s), and
     /// the import is incremental, so a re-import that changes nothing writes nothing (ADR-0087).
     /// </summary>
-    private static async Task<Created<ImportRunResponse>> TriggerImport(
-        ISupplierImporter importer, CancellationToken cancellationToken)
+    private static async Task<Results<Created<ImportRunResponse>, ProblemHttpResult>> TriggerImport(
+        ISupplierImporter importer, ClaimsPrincipal user, IConfiguration config, CancellationToken cancellationToken)
     {
+        if (!AdminTenant.Owns(user, DefaultTenantId(config)))
+        {
+            return AdminTenant.Forbidden("The importer writes into the platform's own tenant.");
+        }
+
         var result = await importer.RunAsync(cancellationToken);
         return TypedResults.Created($"/admin/import-runs/{result.RunId}", new ImportRunResponse(
             result.RunId, importer.Name, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow,
             result.RowsRead, result.Accepted, result.Rejected, result.SampleRejections.ToList()));
     }
 
-    private static async Task<Ok<List<ProductListItem>>> ListProducts(
-        CatalogDbContext db, string? q, int page = 1, int pageSize = 50, CancellationToken cancellationToken = default)
+    private static async Task<Results<Ok<List<ProductListItem>>, ProblemHttpResult>> ListProducts(
+        CatalogDbContext db, ClaimsPrincipal user, Guid? tenantId, string? q, int page = 1, int pageSize = 50,
+        CancellationToken cancellationToken = default)
     {
-        var query = db.Products.AsNoTracking();
+        // Audit D3 (ADR-0093): the acting tenant's products only.
+        if (AdminTenant.Resolve(user, tenantId, out var tenant) is { } forbidden)
+        {
+            return forbidden;
+        }
+
+        var query = db.Products.AsNoTracking().Where(p => p.TenantId == tenant);
         if (!string.IsNullOrWhiteSpace(q))
         {
             var term = q.Trim();
@@ -96,14 +115,14 @@ public static class AdminEndpoints
     }
 
     private static async Task<Results<Ok<ProductEditorDto>, NotFound>> GetProduct(
-        Guid id, CatalogDbContext db, CancellationToken cancellationToken)
+        Guid id, ClaimsPrincipal user, CatalogDbContext db, CancellationToken cancellationToken)
     {
         var product = await db.Products.AsNoTracking().Include(p => p.Variants).ThenInclude(v => v.Prices)
             .SingleOrDefaultAsync(p => p.Id == id, cancellationToken);
-        return product is null ? TypedResults.NotFound() : TypedResults.Ok(ToEditorDto(product));
+        return product is null || !AdminTenant.Owns(user, product.TenantId) ? TypedResults.NotFound() : TypedResults.Ok(ToEditorDto(product));
     }
 
-    private static async Task<Results<Created<ProductEditorDto>, Conflict<string>, ValidationProblem>> CreateProduct(
+    private static async Task<Results<Created<ProductEditorDto>, Conflict<string>, ValidationProblem, ProblemHttpResult>> CreateProduct(
         ProductWriteRequest request, CatalogDbContext db, IPublishEndpoint publisher, IAuditRecorder audit, ClaimsPrincipal user,
         IConfiguration config, TimeProvider time, CancellationToken cancellationToken)
     {
@@ -112,7 +131,12 @@ public static class AdminEndpoints
             return problem;
         }
 
-        var tenantId = request.TenantId ?? DefaultTenantId(config);
+        // Audit D3 (ADR-0093): the caller's own tenant; a named other tenant only for platform staff.
+        if (AdminTenant.Resolve(user, request.TenantId, out var tenantId) is { } forbidden)
+        {
+            return forbidden;
+        }
+
         // A brand-new product has no existing rules, so null/empty would leave it with none.
         if (await RequireShipRulesProblem(db, tenantId, request, existingRuleCount: 0, cancellationToken) is { } shipRuleProblem)
         {
@@ -202,7 +226,7 @@ public static class AdminEndpoints
         return TypedResults.Created($"/admin/products/{product.Id}", ToEditorDto(product));
     }
 
-    private static async Task<Results<Ok<ProductEditorDto>, NotFound, Conflict<string>, ValidationProblem>> UpdateProduct(
+    private static async Task<Results<Ok<ProductEditorDto>, NotFound, Conflict<string>, ValidationProblem, ProblemHttpResult>> UpdateProduct(
         Guid id, ProductWriteRequest request, CatalogDbContext db, IPublishEndpoint publisher, IAuditRecorder audit, ClaimsPrincipal user,
         IConfiguration config, TimeProvider time, CancellationToken cancellationToken)
     {
@@ -213,12 +237,17 @@ public static class AdminEndpoints
 
         var product = await db.Products.Include(p => p.Variants).ThenInclude(v => v.Prices)
             .SingleOrDefaultAsync(p => p.Id == id, cancellationToken);
-        if (product is null)
+        if (product is null || !AdminTenant.Owns(user, product.TenantId))
         {
             return TypedResults.NotFound();
         }
 
-        var tenantId = request.TenantId ?? product.TenantId;
+        // A product moves to another tenant only if the caller may act for that tenant too (audit D3).
+        if (AdminTenant.Resolve(user, request.TenantId ?? product.TenantId, out var tenantId) is { } forbidden)
+        {
+            return forbidden;
+        }
+
         // A null ShipRules keeps the product's current rules, so an already-ruled product still satisfies
         // the mandatory gate even when the PUT omits the field (see RequireShipRulesProblem).
         if (await RequireShipRulesProblem(db, tenantId, request, product.ShipRules.Count, cancellationToken) is { } shipRuleProblem)
@@ -351,7 +380,7 @@ public static class AdminEndpoints
         TimeProvider time, CancellationToken cancellationToken)
     {
         var product = await db.Products.SingleOrDefaultAsync(p => p.Id == id, cancellationToken);
-        if (product is null)
+        if (product is null || !AdminTenant.Owns(user, product.TenantId))
         {
             return TypedResults.NotFound();
         }
@@ -380,11 +409,16 @@ public static class AdminEndpoints
     /// batches (<see cref="ProductFactsRepublisher.BatchSize"/> each, one outbox transaction per batch), so a catalogue of
     /// any size never outlives the gateway's request timeout. Idempotent. Audited in the same unit of work as the command.
     /// </summary>
-    private static async Task<Accepted<RepublishProductFacts>> RequestProductFactsRepublish(
+    private static async Task<Results<Accepted<RepublishProductFacts>, ProblemHttpResult>> RequestProductFactsRepublish(
         Guid? tenantId, CatalogDbContext db, IPublishEndpoint publisher, IAuditRecorder audit, ClaimsPrincipal user,
-        IConfiguration config, CancellationToken cancellationToken)
+        CancellationToken cancellationToken)
     {
-        var command = new RepublishProductFacts(tenantId ?? DefaultTenantId(config));
+        if (AdminTenant.Resolve(user, tenantId, out var tenant) is { } forbidden)
+        {
+            return forbidden;
+        }
+
+        var command = new RepublishProductFacts(tenant);
         await publisher.Publish(command, cancellationToken);
         // ADR-0083: the tenant's storefront configs too (a handful of rows, same outbox tx), so every consumer's copy
         // carries the visibility fields — a copy projected before them is treated as not public until it does.
@@ -402,19 +436,27 @@ public static class AdminEndpoints
         return TypedResults.Accepted((string?)null, command);
     }
 
-    private static async Task<Ok<CatalogSettingsResponse>> GetSettings(
-        CatalogDbContext db, IConfiguration config, Guid? tenantId, CancellationToken cancellationToken)
+    private static async Task<Results<Ok<CatalogSettingsResponse>, ProblemHttpResult>> GetSettings(
+        CatalogDbContext db, ClaimsPrincipal user, Guid? tenantId, CancellationToken cancellationToken)
     {
-        var tenant = tenantId ?? DefaultTenantId(config);
+        if (AdminTenant.Resolve(user, tenantId, out var tenant) is { } forbidden)
+        {
+            return forbidden;
+        }
+
         var settings = await db.TenantCatalogSettings.AsNoTracking().SingleOrDefaultAsync(s => s.TenantId == tenant, cancellationToken);
         return TypedResults.Ok(new CatalogSettingsResponse(tenant, settings?.RequireProductShipRules ?? false));
     }
 
-    private static async Task<Ok<CatalogSettingsResponse>> UpdateSettings(
+    private static async Task<Results<Ok<CatalogSettingsResponse>, ProblemHttpResult>> UpdateSettings(
         CatalogSettingsRequest request, CatalogDbContext db, IAuditRecorder audit, ClaimsPrincipal user,
-        IConfiguration config, TimeProvider time, CancellationToken cancellationToken)
+        TimeProvider time, CancellationToken cancellationToken)
     {
-        var tenant = request.TenantId ?? DefaultTenantId(config);
+        if (AdminTenant.Resolve(user, request.TenantId, out var tenant) is { } forbidden)
+        {
+            return forbidden;
+        }
+
         var settings = await db.TenantCatalogSettings.SingleOrDefaultAsync(s => s.TenantId == tenant, cancellationToken);
         if (settings is null)
         {

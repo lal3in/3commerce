@@ -40,7 +40,7 @@ public sealed partial class PermissionGate(PolicyDecisionClient pdp, IAuditRecor
     /// <summary>
     /// Asks the PDP for one action permission on behalf of the internal-claims caller. With
     /// <paramref name="platformOnly"/> the caller must ALSO be platform staff — a principal the PDP reports as platform
-    /// admin, or one carrying the gateway-minted <see cref="Auth.InternalClaimsAuth.MasterRole"/> — so a permission a
+    /// admin, or one carrying the gateway-minted platform flag (<see cref="Auth.InternalClaimsAuth.IsPlatformStaff"/>) — so a permission a
     /// tenant role somehow held still grants nothing (ADR-0092: webhook signing secrets).
     /// </summary>
     public async Task<PermissionVerdict> CheckAsync(ClaimsPrincipal user, string permissionKey, CancellationToken ct, bool platformOnly = false)
@@ -67,7 +67,7 @@ public sealed partial class PermissionGate(PolicyDecisionClient pdp, IAuditRecor
 
         // 404 from the PDP = no active principal behind this user in this tenant: nothing is granted.
         var decision = response?.Actions.FirstOrDefault(a => string.Equals(a.PermissionKey, permissionKey, StringComparison.Ordinal));
-        var platformStaff = response is { IsPlatformAdmin: true } || user.IsInRole(Auth.InternalClaimsAuth.MasterRole);
+        var platformStaff = response is { IsPlatformAdmin: true } || Auth.InternalClaimsAuth.IsPlatformStaff(user);
         if (decision is { Allowed: true } && (!platformOnly || platformStaff))
             return PermissionVerdict.Allowed;
 

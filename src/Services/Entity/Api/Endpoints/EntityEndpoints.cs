@@ -17,7 +17,8 @@ public static class EntityEndpoints
     {
         var group = app.MapGroup("/entities")
             .WithTags("Entities")
-            .RequireAuthorization(InternalClaimsAuth.AdminPolicy);
+            .RequireAuthorization(InternalClaimsAuth.AdminPolicy)
+            .BindAdminTenant(); // audit D3 (ADR-0093): query/body tenantId bound to the acting tenant
 
         group.MapGet("/", List)
             .WithSummary("List tenant-scoped entity records.");

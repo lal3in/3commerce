@@ -26,7 +26,8 @@ public static class AuditEndpoints
                 return TypedResults.Ok(entries.Select(ToDto).ToList());
             })
             .WithTags("Audit")
-            .RequireAuthorization(InternalClaimsAuth.AdminPolicy);
+            .RequireAuthorization(InternalClaimsAuth.AdminPolicy)
+            .BindAdminTenant(); // audit D3 (ADR-0093): query/body tenantId bound to the acting tenant
         return app;
     }
 

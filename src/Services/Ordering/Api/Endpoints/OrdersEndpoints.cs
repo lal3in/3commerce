@@ -58,12 +58,15 @@ public static class OrdersEndpoints
     /// reserved redemption is unavailable to anyone else, so showing only confirmed ones would overstate
     /// what is left.
     /// </summary>
-    private static async Task<Ok<List<PromotionRedemptionCountDto>>> PromotionRedemptionCounts(
-        Guid? tenantId, OrderingDbContext db, IConfiguration config, CancellationToken ct)
+    private static async Task<Results<Ok<List<PromotionRedemptionCountDto>>, ProblemHttpResult>> PromotionRedemptionCounts(
+        Guid? tenantId, ClaimsPrincipal user, OrderingDbContext db, CancellationToken ct)
     {
-        var tid = tenantId ?? (Guid.TryParse(config["Tenancy:DefaultTenantId"], out var configured)
-            ? configured
-            : new Guid("00000000-0000-0000-0000-000000000001"));
+        // Audit D3 (ADR-0093): the caller's own tenant; a named other tenant only for platform staff.
+        if (AdminTenant.Resolve(user, tenantId, out var tid) is { } forbidden)
+        {
+            return forbidden;
+        }
+
         var counts = await db.PromotionRedemptions.AsNoTracking()
             .Where(r => r.TenantId == tid && r.Status != PromotionRedemptionStatus.Released)
             .GroupBy(r => r.PromotionId)
@@ -76,7 +79,7 @@ public static class OrdersEndpoints
             .ToListAsync(ct);
         var promotionIds = counts.Select(c => c.PromotionId).ToList();
         var caps = await db.PromotionCopies.AsNoTracking()
-            .Where(p => promotionIds.Contains(p.PromotionId))
+            .Where(p => p.TenantId == tid && promotionIds.Contains(p.PromotionId))
             .ToDictionaryAsync(p => p.PromotionId, p => p.MaxRedemptions, ct);
         return TypedResults.Ok(counts
             .Select(c => new PromotionRedemptionCountDto(
@@ -98,7 +101,8 @@ public static class OrdersEndpoints
         IAuditRecorder audit, ClaimsPrincipal user, CancellationToken ct)
     {
         var order = await db.Orders.AsNoTracking().SingleOrDefaultAsync(o => o.Id == id, ct);
-        if (order is null)
+        // Another tenant's order is "not found" (audit D3, ADR-0093) — never cancelled, never confirmed to exist.
+        if (order is null || !AdminTenant.Owns(user, order.TenantId))
         {
             return TypedResults.NotFound();
         }
@@ -254,10 +258,17 @@ public static class OrdersEndpoints
             : TypedResults.Ok(new OrderStatusResponse(attempt.Id, attempt.Status.ToString()));
     }
 
-    private static async Task<Ok<List<OrderSummary>>> ListAllOrders(
-        OrderingDbContext db, string? status, Guid? storefrontId, string? product, DateOnly? start, DateOnly? end, CancellationToken ct)
+    private static async Task<Results<Ok<List<OrderSummary>>, ProblemHttpResult>> ListAllOrders(
+        OrderingDbContext db, ClaimsPrincipal user, Guid? tenantId, string? status, Guid? storefrontId, string? product,
+        DateOnly? start, DateOnly? end, CancellationToken ct)
     {
-        var query = db.Orders.AsNoTracking().AsQueryable();
+        // Audit D3 (ADR-0093): only the acting tenant's orders — the caller's own, or a named one for platform staff.
+        if (AdminTenant.Resolve(user, tenantId, out var tenant) is { } forbidden)
+        {
+            return forbidden;
+        }
+
+        var query = db.Orders.AsNoTracking().Where(o => o.TenantId == tenant);
         if (!string.IsNullOrEmpty(status) && Enum.TryParse<ThreeCommerce.Ordering.Domain.OrderStatus>(status, out var s))
         {
             query = query.Where(o => o.Status == s);
@@ -306,10 +317,10 @@ public static class OrdersEndpoints
     }
 
     private static async Task<Results<Ok<OrderDetail>, NotFound>> GetAnyOrder(
-        Guid id, OrderingDbContext db, CancellationToken ct)
+        Guid id, ClaimsPrincipal user, OrderingDbContext db, CancellationToken ct)
     {
         var order = await db.Orders.AsNoTracking().Include(o => o.Lines).SingleOrDefaultAsync(o => o.Id == id, ct);
-        return order is null ? TypedResults.NotFound() : TypedResults.Ok(ToDetail(order));
+        return order is null || !AdminTenant.Owns(user, order.TenantId) ? TypedResults.NotFound() : TypedResults.Ok(ToDetail(order));
     }
 
     private static OrderDetail ToDetail(ThreeCommerce.Ordering.Domain.Order o) => new(

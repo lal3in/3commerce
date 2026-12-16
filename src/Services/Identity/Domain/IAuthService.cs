@@ -76,11 +76,14 @@ public sealed record LoginResult(
 /// require one) | <c>required</c> (no factor, the policy requires one) — minted as the <c>mfa</c> claim the services'
 /// step-up gate reads beside <c>auth_time</c> (= <paramref name="StrongAuthAt"/>). Null only from an older Identity, which
 /// the gate treats as "step up first".
+/// <paramref name="IsPlatformAdmin"/> (audit D3, ADR-0093, appended): the session's principal is explicitly platform staff
+/// (<c>Principal.IsPlatformAdmin</c>) — minted as the <c>platform_admin</c> claim that lets it act for another tenant.
+/// Never derived from the <c>admin</c> role.
 /// </summary>
 public sealed record SessionInfo(
     Guid SessionId, Guid UserId, Guid TenantId, string Role, string Email, DateTimeOffset ExpiresAt,
     DateTimeOffset? StrongAuthAt = null, string Amr = "pwd", bool EmailVerified = false, Guid? SupplierEntityId = null,
-    string? MfaPosture = null);
+    string? MfaPosture = null, bool IsPlatformAdmin = false);
 
 /// <summary>The <see cref="SessionInfo.MfaPosture"/> values (the services' step-up gate compares the same strings).</summary>
 public static class MfaPostures

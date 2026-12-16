@@ -23,6 +23,7 @@ public static class AnalyticsEndpoints
             .WithSummary("Accept a batch of storefront analytics events (consent-gated at the client).");
         app.MapGet("/admin/analytics/events", List).WithTags("Analytics")
             .RequireAuthorization(InternalClaimsAuth.AdminPolicy)
+            .BindAdminTenant() // audit D3 (ADR-0093): query/body tenantId bound to the acting tenant
             .WithSummary("Most recent analytics events for a tenant.");
         return app;
     }

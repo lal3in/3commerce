@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using System.Security.Claims;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
 using ThreeCommerce.BuildingBlocks.Contracts.Supply;
@@ -14,7 +15,8 @@ public static class PriceEndpoints
     public static IEndpointRouteBuilder MapPrices(this IEndpointRouteBuilder app)
     {
         var group = app.MapGroup("/admin/prices").WithTags("Prices")
-            .RequireAuthorization(InternalClaimsAuth.AdminPolicy);
+            .RequireAuthorization(InternalClaimsAuth.AdminPolicy)
+            .BindAdminTenant(); // audit D3 (ADR-0093): query/body tenantId bound to the acting tenant
 
         group.MapGet("/", List);
         group.MapPost("/", Create);
@@ -51,10 +53,11 @@ public static class PriceEndpoints
     }
 
     private static async Task<Results<Ok<QuoteDto>, NotFound>> Quote(
-        Guid id, [Range(1, int.MaxValue)] int quantity, PricingDbContext db, CancellationToken ct)
+        Guid id, [Range(1, int.MaxValue)] int quantity, ClaimsPrincipal user, PricingDbContext db, CancellationToken ct)
     {
         var price = await db.Prices.Include(p => p.Tiers).AsNoTracking().SingleOrDefaultAsync(p => p.Id == id, ct);
-        return price is null ? TypedResults.NotFound() : TypedResults.Ok(new QuoteDto(quantity, price.PriceFor(quantity), price.Currency));
+        // Another tenant's price is "not found" (audit D3, ADR-0093).
+        return price is null || !AdminTenant.Owns(user, price.TenantId) ? TypedResults.NotFound() : TypedResults.Ok(new QuoteDto(quantity, price.PriceFor(quantity), price.Currency));
     }
 
     private static Guid DefaultTenantId(IConfiguration config) =>

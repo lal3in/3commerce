@@ -52,7 +52,7 @@
                     </td>
                     <td style="text-align:center;">@r.PermissionKeys.Count</td>
                     <td style="text-align:right; white-space:nowrap;">
-                        <button @onclick="() => EditRole(r)" disabled="@r.IsSystem" title="@(r.IsSystem ? L["Rbac.Edit.SystemTip"] : L["Rbac.Edit.Tip"])" style="padding:.2rem .6rem;">@L["Common.Edit"]</button>
+                        <button @onclick="() => EditRole(r)" disabled="@(r.IsSystem || r.IsBuiltIn)" title="@(r.IsSystem ? L["Rbac.Edit.SystemTip"] : r.IsBuiltIn ? L["Rbac.Edit.BuiltInTip"] : L["Rbac.Edit.Tip"])" style="padding:.2rem .6rem;">@L["Common.Edit"]</button>
                         <button @onclick="() => DuplicateRole(r)" style="padding:.2rem .6rem;" title="@L["Rbac.Duplicate.Tip"]">@L["Rbac.Duplicate"]</button>
                         <button @onclick="() => DeleteRole(r)" disabled="@(r.IsBuiltIn || r.IsSystem)" title="@(r.IsBuiltIn || r.IsSystem ? L["Rbac.Delete.LockedTip"] : L["Rbac.Delete.Tip"])" style="padding:.2rem .6rem; color:#b91c1c;">@(_confirmingDelete == r.Id ? L["Common.Confirm"] : L["Common.Delete"])</button>
                     </td>

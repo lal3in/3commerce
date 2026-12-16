@@ -102,12 +102,19 @@ public sealed class IdentityBootstrapper(IdentityDbContext db, TimeProvider time
             return await db.Principals.SingleAsync(p => p.Id == existingId, cancellationToken);
         }
 
+        // Platform staff is an explicit flag, never the admin role (audit D3, ADR-0093): an admin user that gets its
+        // principal here (at its first login) is a tenant admin. The one exception is bootstrap — while no active human
+        // platform admin exists at all, the first admin to sign in becomes one, so the platform always has an operator
+        // who can act across tenants (the "at least one active MasterGlobal" invariant, ADR-0023).
+        var bootstrapPlatformAdmin = user.Role == Roles.Admin
+            && !await db.Principals.AnyAsync(
+                p => p.IsPlatformAdmin && p.Type == PrincipalType.Human && p.Status == PrincipalStatus.Active, cancellationToken);
         var principal = new Principal
         {
             Id = Guid.CreateVersion7(),
             Type = PrincipalType.Human,
             DisplayName = user.Email,
-            IsPlatformAdmin = user.Role == Roles.Admin,
+            IsPlatformAdmin = bootstrapPlatformAdmin,
             CreatedAt = time.GetUtcNow(),
         };
         db.Principals.Add(principal);

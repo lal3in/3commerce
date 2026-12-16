@@ -21,7 +21,8 @@ public static class CurrencyEndpoints
     public static IEndpointRouteBuilder MapCurrencies(this IEndpointRouteBuilder app)
     {
         var group = app.MapGroup("/admin/currencies").WithTags("Currencies")
-            .RequireAuthorization(InternalClaimsAuth.AdminPolicy);
+            .RequireAuthorization(InternalClaimsAuth.AdminPolicy)
+            .BindAdminTenant(); // audit D3 (ADR-0093): query/body tenantId bound to the acting tenant
 
         group.MapGet("/", List);
         group.MapPost("/", Create);

@@ -41,9 +41,22 @@ public sealed class OrderSnapshotConsumer(SupportDbContext db) : IConsumer<Order
             // A re-delivered event only ever FILLS a missing owner (the support-order-owner backfill re-sends it for
             // snapshots projected before OrderConfirmed carried UserId). It never overwrites one already recorded,
             // and never touches the money — so a replay stays a no-op for everything else.
+            // The same goes for a missing tenant (audit D3): filled from the event, never overwritten.
+            var changed = false;
             if (existing.UserId is null && m.UserId is { } owner)
             {
                 existing.UserId = owner;
+                changed = true;
+            }
+
+            if (existing.TenantId is null && m.TenantId != Guid.Empty)
+            {
+                existing.TenantId = m.TenantId;
+                changed = true;
+            }
+
+            if (changed)
+            {
                 await db.SaveChangesAsync(context.CancellationToken);
             }
 
@@ -64,6 +77,8 @@ public sealed class OrderSnapshotConsumer(SupportDbContext db) : IConsumer<Order
             // The owner the customer endpoints are gated on (ADR-0018 amendment 2026-11-27). An event published before
             // the contract carried it — or a guest order — reads null, and those endpoints then answer 404.
             UserId = m.UserId,
+            // The order's tenant (audit D3): binds the admin RMA surface and rides on the RMA's RefundRequested.
+            TenantId = m.TenantId == Guid.Empty ? null : m.TenantId,
             GrossMinor = m.AmountMinor,
             Currency = m.Currency,
             // ADR-0077: whether the tax is inside the prices (AU GST / EU VAT) or was added on top (US/CA). A pre-P5 event

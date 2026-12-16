@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using MassTransit;
 using Microsoft.AspNetCore.Http.HttpResults;
 using ThreeCommerce.BuildingBlocks.Contracts.Supply;
@@ -24,19 +25,31 @@ public static class ProductTypeEndpoints
         return app;
     }
 
-    private static async Task<Ok<List<ProductTypePolicyRow>>> List(
-        Guid tenantId, ProductTypeShippingPolicyService svc, CancellationToken ct)
+    // Audit D3 (ADR-0093): the caller's own tenant; a named other tenant only for platform staff.
+    private static async Task<Results<Ok<List<ProductTypePolicyRow>>, ProblemHttpResult>> List(
+        Guid? tenantId, ClaimsPrincipal user, ProductTypeShippingPolicyService svc, CancellationToken ct)
     {
-        var policy = await svc.GetOrDefaultAsync(tenantId, ct);
+        if (AdminTenant.Resolve(user, tenantId, out var tenant) is { } forbidden)
+        {
+            return forbidden;
+        }
+
+        var policy = await svc.GetOrDefaultAsync(tenant, ct);
         var rows = Enum.GetValues<ProductType>()
             .Select(t => new ProductTypePolicyRow(t.ToString(), (int)t, policy.RequiresShipping(t)))
             .ToList();
         return TypedResults.Ok(rows);
     }
 
-    private static async Task<Results<Ok<List<ProductTypePolicyRow>>, BadRequest<string>>> Update(
-        UpdateProductTypePolicyRequest request, ProductTypeShippingPolicyService svc, IPublishEndpoint publisher, CancellationToken ct)
+    private static async Task<Results<Ok<List<ProductTypePolicyRow>>, BadRequest<string>, ProblemHttpResult>> Update(
+        UpdateProductTypePolicyRequest request, ClaimsPrincipal user, ProductTypeShippingPolicyService svc, IPublishEndpoint publisher,
+        CancellationToken ct)
     {
+        if (AdminTenant.Resolve(user, request.TenantId, out var tenant) is { } forbidden)
+        {
+            return forbidden;
+        }
+
         var types = new List<ProductType>();
         foreach (var name in request.RequiresShippingTypes ?? [])
         {
@@ -48,7 +61,7 @@ public static class ProductTypeEndpoints
             types.Add(type);
         }
 
-        var policy = await svc.SetAsync(request.TenantId, types, publisher, ct);
+        var policy = await svc.SetAsync(tenant, types, publisher, ct);
         var rows = Enum.GetValues<ProductType>()
             .Select(t => new ProductTypePolicyRow(t.ToString(), (int)t, policy.RequiresShipping(t)))
             .ToList();

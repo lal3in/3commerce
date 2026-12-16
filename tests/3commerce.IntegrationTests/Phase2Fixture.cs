@@ -72,7 +72,8 @@ public sealed class Phase2Fixture : IAsyncLifetime
         CreateFactory<ThreeCommerce.Entity.Api.IApiMarker, ThreeCommerce.Entity.Infrastructure.EntityDbContext>("entity_db");
 
     /// <summary>Mints the ES256 internal-claims JWT a service expects in X-Internal-Claims.</summary>
-    public string MintInternalClaims(Guid userId, string role, string? email = null, string? tenantId = null, bool emailVerified = false, StepUpClaims? stepUp = null)
+    public string MintInternalClaims(Guid userId, string role, string? email = null, string? tenantId = null, bool emailVerified = false, StepUpClaims? stepUp = null,
+        bool platformAdmin = false)
     {
         var now = DateTime.UtcNow;
         var claims = new Dictionary<string, object>
@@ -88,6 +89,13 @@ public sealed class Phase2Fixture : IAsyncLifetime
         if (!string.IsNullOrWhiteSpace(email))
         {
             claims["email"] = email;
+        }
+
+        // Platform staff (audit D3, ADR-0093): what the gateway mints from Principal.IsPlatformAdmin — tests that isolate
+        // themselves in random tenants act for them as platform staff.
+        if (platformAdmin)
+        {
+            claims["platform_admin"] = "true";
         }
 
         return _jwtHandler.CreateToken(new SecurityTokenDescriptor

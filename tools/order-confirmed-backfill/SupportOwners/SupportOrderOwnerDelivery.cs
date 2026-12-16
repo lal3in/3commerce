@@ -12,11 +12,15 @@ using ThreeCommerce.Support.Infrastructure.Consumers;
 
 namespace ThreeCommerce.Tools.OrderConfirmedBackfill.SupportOwners;
 
-/// <summary>Support's order copies that have no owner. Support's tables carry no tenant and no RLS, so this is unscoped.</summary>
+/// <summary>Support's order copies that have no owner or no tenant (audit D3). Support's tables have no RLS, so this is
+/// unscoped.</summary>
 public sealed class SupportSnapshotSource(SupportDbContext db)
 {
     public Task<List<Guid>> OwnerlessAsync(CancellationToken ct) =>
-        db.OrderSnapshots.AsNoTracking().Where(o => o.UserId == null).Select(o => o.OrderId).ToListAsync(ct);
+        db.OrderSnapshots.AsNoTracking().Where(o => o.UserId == null || o.TenantId == null).Select(o => o.OrderId).ToListAsync(ct);
+
+    public async Task<HashSet<Guid>> TenantlessAsync(CancellationToken ct) =>
+        (await db.OrderSnapshots.AsNoTracking().Where(o => o.TenantId == null).Select(o => o.OrderId).ToListAsync(ct)).ToHashSet();
 }
 
 /// <summary>Ordering's view of those orders, read inside the RLS scope (ADR-0024).</summary>
@@ -59,10 +63,11 @@ public static class SupportOrderOwnerQueues
     public static Uri Address => new($"queue:{QueueName}");
 
     /// <summary>A deterministic message id per order: a repeat send is the SAME message (Support's inbox drops it), and the
-    /// consumer only ever fills a missing owner anyway.</summary>
+    /// consumer only ever fills a missing owner or tenant anyway. "v2" since audit D3 added the tenant fill: an order whose
+    /// owner was filled earlier was consumed under the old id, which the inbox would drop.</summary>
     public static Guid MessageId(Guid orderId)
     {
-        var hash = SHA256.HashData(Encoding.UTF8.GetBytes($"support-order-owner-backfill:{orderId:D}"));
+        var hash = SHA256.HashData(Encoding.UTF8.GetBytes($"support-order-owner-backfill:v2:{orderId:D}"));
         return new Guid(hash.AsSpan(0, 16));
     }
 }

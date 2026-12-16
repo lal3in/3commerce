@@ -29,10 +29,15 @@ public static class OfferEndpoints
         return app;
     }
 
-    private static async Task<Ok<List<OfferDto>>> List(
-        Guid? tenantId, string? product, Guid? supplierId, CatalogDbContext db, IConfiguration config, CancellationToken ct)
+    private static async Task<Results<Ok<List<OfferDto>>, ProblemHttpResult>> List(
+        Guid? tenantId, string? product, Guid? supplierId, ClaimsPrincipal user, CatalogDbContext db, CancellationToken ct)
     {
-        var tid = tenantId ?? DefaultTenantId(config);
+        // Audit D3 (ADR-0093): the caller's own tenant; a named other tenant only for platform staff.
+        if (AdminTenant.Resolve(user, tenantId, out var tid) is { } forbidden)
+        {
+            return forbidden;
+        }
+
         var query = db.Offers.AsNoTracking().Where(o => o.TenantId == tid);
         // Product filter: one term matching by product id OR title. A GUID term matches the exact ProductId
         // (the Catalog page's per-product cost table relies on this). Any other non-empty term is a
@@ -76,14 +81,18 @@ public static class OfferEndpoints
             o.VariantId is { } vid ? skus.GetValueOrDefault(vid) : null)).ToList());
     }
 
-    private static async Task<Results<Created<OfferDto>, BadRequest<string>>> Create(
-        CreateOfferRequest request, CatalogDbContext db, IConfiguration config, TimeProvider clock,
+    private static async Task<Results<Created<OfferDto>, BadRequest<string>, ProblemHttpResult>> Create(
+        CreateOfferRequest request, CatalogDbContext db, TimeProvider clock,
         IPublishEndpoint publisher, IAuditRecorder audit, ClaimsPrincipal user, CancellationToken ct)
     {
+        if (AdminTenant.Resolve(user, request.TenantId, out var tenantId) is { } forbidden)
+        {
+            return forbidden;
+        }
+
         try
         {
             var now = clock.GetUtcNow();
-            var tenantId = request.TenantId ?? DefaultTenantId(config);
             // An offer is uniquely identified by (TenantId, ProductId, VariantId, SupplierId, StorefrontId).
             // Different suppliers on one product (multi-supplier) and the same supplier with a different
             // StorefrontId (per-storefront pricing) are legitimately distinct and must still create. Only the
@@ -133,7 +142,7 @@ public static class OfferEndpoints
         IPublishEndpoint publisher, IAuditRecorder audit, ClaimsPrincipal user, CancellationToken ct)
     {
         var offer = await db.Offers.SingleOrDefaultAsync(o => o.Id == id, ct);
-        if (offer is null)
+        if (offer is null || !AdminTenant.Owns(user, offer.TenantId))
         {
             return TypedResults.NotFound();
         }
@@ -212,10 +221,6 @@ public static class OfferEndpoints
     private static async Task<ProductType> ProductTypeAsync(CatalogDbContext db, Guid productId, CancellationToken ct) =>
         await db.Products.AsNoTracking().Where(p => p.Id == productId).Select(p => p.ProductType).FirstOrDefaultAsync(ct);
 
-    private static Guid DefaultTenantId(IConfiguration config) =>
-        Guid.TryParse(config["Tenancy:DefaultTenantId"], out var tenantId)
-            ? tenantId
-            : new Guid("00000000-0000-0000-0000-000000000001");
 
     private static OfferDto ToDto(Offer o, string productTitle = "", string? variantSku = null) =>
         new(o.Id, o.TenantId, o.ProductId, o.VariantId, o.SupplierId, o.SupplyCategory.ToString(),

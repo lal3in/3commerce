@@ -14,7 +14,8 @@ public static class UsageEndpoints
     public static IEndpointRouteBuilder MapUsage(this IEndpointRouteBuilder app)
     {
         var group = app.MapGroup("/admin/usage").WithTags("Usage")
-            .RequireAuthorization(InternalClaimsAuth.AdminPolicy);
+            .RequireAuthorization(InternalClaimsAuth.AdminPolicy)
+            .BindAdminTenant(); // audit D3 (ADR-0093): query/body tenantId bound to the acting tenant
 
         group.MapPost("/provision", Provision);
         group.MapPost("/record", Record);

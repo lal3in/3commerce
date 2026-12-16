@@ -22,7 +22,8 @@ public static class SellerIdentityEndpoints
     {
         var group = app.MapGroup("/entities")
             .WithTags("Seller identity")
-            .RequireAuthorization(InternalClaimsAuth.AdminPolicy);
+            .RequireAuthorization(InternalClaimsAuth.AdminPolicy)
+            .BindAdminTenant(); // audit D3 (ADR-0093): query/body tenantId bound to the acting tenant
 
         group.MapGet("/seller", GetSeller)
             .WithSummary("The tenant's seller of record with its tax identifiers and establishments (404 when none is designated).");

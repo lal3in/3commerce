@@ -41,7 +41,7 @@ public sealed class InternalClaimsMinter
 
     public string Mint(Guid userId, string role, Guid sessionId, Guid tenantId, string? email = null,
         string? amr = null, DateTimeOffset? authTime = null, bool emailVerified = false, Guid? supplierEntityId = null,
-        string? mfaPosture = null)
+        string? mfaPosture = null, bool platformAdmin = false)
     {
         var now = DateTime.UtcNow;
         var claims = new Dictionary<string, object>
@@ -83,6 +83,13 @@ public sealed class InternalClaimsMinter
         if (!string.IsNullOrWhiteSpace(mfaPosture))
         {
             claims["mfa"] = mfaPosture;
+        }
+
+        // Platform staff (audit D3, ADR-0093): Identity reports the principal's explicit IsPlatformAdmin flag; services
+        // let only a caller carrying it (or the master role) act for another tenant. Omitted for everyone else.
+        if (platformAdmin)
+        {
+            claims["platform_admin"] = "true";
         }
 
         return _handler.CreateToken(new SecurityTokenDescriptor

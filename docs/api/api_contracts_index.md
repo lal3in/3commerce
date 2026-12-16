@@ -15,6 +15,18 @@ seven services below have an exported file; the extracted services and the Notif
 > `GET/PUT /entities/suppliers/me/warehouse`, `GET/POST /entities/suppliers/me/change-requests`). Every other exported file
 > lists exactly the routes the code maps; request/response schemas were not re-verified.
 
+> **Every admin route acts for the acting tenant (audit D3, ADR-0093; Payments: ADR-0091).** The acting tenant is the
+> caller's gateway-minted `tenant` claim. A `?tenantId=` / body `tenantId` an admin route accepts is optional (default =
+> the caller's tenant) and honoured only for the caller's own tenant or for **platform staff** — the `platform_admin`
+> claim the gateway mints from Identity's explicit `Principal.IsPlatformAdmin` (or the `master` role); otherwise **403**
+> problem+json `errorCode: tenant_forbidden`. A row of another tenant addressed by id answers **404**. This covers Ordering
+> (`/admin/orders`, `/admin/promotion-redemptions`), every Catalog admin route (`/admin/products|settings|offers|
+> promotions|product-types|reviews|storefronts…`; `/admin/import-runs` only for callers who may act for the host default
+> tenant the importer writes into), Identity RBAC, Support `/admin/rmas` (an RMA is its order snapshot's tenant's), and —
+> declaratively, `AdminTenant.BindAdminTenant()` — the admin groups of Fulfillment, Marketing, Pricing, Usage,
+> Entitlement, Audit and Entity. Response shapes are unchanged. Not tenant-bound yet: `GET /api/ordering/admin/checkouts`
+> (aggregate saga counts), Support `/admin/tickets`, `/api/workflow/admin/*`.
+
 Kafka event-stream contracts are documented separately in [event-streams.md](./event-streams.md). Message scheduling policy is documented in [message-scheduling.md](./message-scheduling.md). RabbitMQ/MassTransit remains the operational command/saga bus; Kafka carries committed facts only (ADR-0034).
 
 | Service | Contract | Gateway prefix | Source port |
@@ -67,14 +79,14 @@ Internal paths on every service and the Notifications worker (never routed by th
 | PUT | `/admin/users/{id}/email` · POST `/admin/users/{id}/reset-password` | admin | Admin-driven email change / password reset (audited — field names only, never values). The reset (ADR-0084) also revokes every session of the user (+ cache invalidation), clears the lockout and sets must-change-password: the returned `temporaryPassword` signs in only to `PUT /password`. The reset needs a fresh step-up (ADR-0085): 403 `step_up_required` otherwise |
 | POST | `/admin/users/{id}/verify-email` | admin | Operator fallback: mark a user's email verified (attaches their prior guest orders, as `/convert-guest` does) |
 | POST | `/admin/users/{id}/make-supplier` | admin | Turn a user into a Supplier Portal login bound to a supplier entity |
-| GET | `/admin/rbac/roles` · `/admin/rbac/permissions` | admin | Dynamic RBAC catalog (ADR-0025) |
-| POST/DELETE | `/admin/rbac/roles[/{id}]` · PUT `/admin/rbac/roles/{id}/permissions` | admin | Role lifecycle + permission assignment. **Step-up (ADR-0085):** needs a second-factor verification in the last 10 min, else 403 problem `errorCode: step_up_required` (or `mfa_enrollment_required` when the MFA policy requires a factor the caller lacks; no factor + policy not requiring one = allowed, logged). |
-| POST/DELETE | `/admin/rbac/memberships/{membershipId}/roles/{roleId}` | admin | Grant/revoke a role on a tenant membership. **Step-up (ADR-0085):** needs a second-factor verification in the last 10 min, else 403 problem `errorCode: step_up_required` (or `mfa_enrollment_required` when the MFA policy requires a factor the caller lacks; no factor + policy not requiring one = allowed, logged). |
-| GET | `/admin/rbac/principals/{principalId}/effective-permissions` | admin | Effective-permission introspection |
+| GET | `/admin/rbac/roles` · `/admin/rbac/permissions` | admin + PDP `rbac.role.view` (roles) | Dynamic RBAC catalog (ADR-0025). `?tenantId=` optional (default = caller's tenant; another tenant → 403 `tenant_forbidden` unless platform staff, ADR-0093); no permission → 403 `permission_denied` |
+| POST/DELETE | `/admin/rbac/roles[/{id}]` · PUT `/admin/rbac/roles/{id}/permissions` | admin + PDP `rbac.role.manage` | Role lifecycle + permission assignment. Body `tenantId` on create is optional (ADR-0093 tenant rule); another tenant's role by id → 404; PUT permissions of a built-in/system role → **409** problem `errorCode: role_locked` (duplicate it to customise). **Step-up (ADR-0085):** needs a second-factor verification in the last 10 min, else 403 problem `errorCode: step_up_required` (or `mfa_enrollment_required` when the MFA policy requires a factor the caller lacks; no factor + policy not requiring one = allowed, logged). |
+| POST/DELETE | `/admin/rbac/memberships/{membershipId}/roles/{roleId}` | admin + PDP `rbac.role.manage` | Grant/revoke a role on a tenant membership. Another tenant's membership/role → 404; a role of a different tenant than the membership → **409** problem `errorCode: role_tenant_mismatch` (ADR-0093). **Step-up (ADR-0085):** needs a second-factor verification in the last 10 min, else 403 problem `errorCode: step_up_required` (or `mfa_enrollment_required` when the MFA policy requires a factor the caller lacks; no factor + policy not requiring one = allowed, logged). |
+| GET | `/admin/rbac/principals/{principalId}/effective-permissions` | admin + PDP `rbac.role.view` | Effective-permission introspection; `?tenantId=` optional (ADR-0093 tenant rule) |
 
 > `POST /internal/introspection` exists but is **gateway-only** and excluded from OpenAPI — never routed publicly. Like `POST /internal/authz/decide` (the PDP, ADR-0025), it is service-to-service only: the gateway answers **404** for any `/api/{service}/internal[/…]` path (gateway_block_internal_paths — before that fix the identity route's catch-all proxied both from the public origin). A service PEP calls the PDP with `{ principalId: 00000000-…, tenantId, actions, fields, userId }` (the caller's `sub`) and Identity resolves that user's principal inside the tenant (404 = no principal → deny) (refund_permission_enforcement). MFA-pending sessions introspect 401, so they hold no claims anywhere; internal-claims JWTs carry `amr` (`pwd` / `pwd otp`) and `auth_time` once a factor is verified.
 
-> `POST /dev/admins` `{ email, password }` → 201 `{ userId, email }` (409 if the email exists) is mapped **only in Development** and admin-only, excluded from OpenAPI: it creates a throwaway admin in the caller's tenant for the step-up E2E (ADR-0085), which must enrol an admin in MFA after it signed in without touching the shared seed admin.
+> `POST /dev/admins` `{ email, password }` → 201 `{ userId, email }` (409 if the email exists) is mapped **only in Development** and admin-only, excluded from OpenAPI: it creates a throwaway admin in the caller's tenant for the step-up E2E (ADR-0085), which must enrol an admin in MFA after it signed in without touching the shared seed admin. Since audit D3 (ADR-0093) it also takes `platformAdmin` (default `true`; `false` = a TENANT admin, not platform staff) and `tenantId` (an existing tenant; another than the caller's needs platform staff, else 403 `tenant_forbidden`; unknown → 400).
 
 ## Catalog (`/api/catalog`)
 

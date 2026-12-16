@@ -24,7 +24,7 @@ public class CatalogStorefrontAdminTests(Phase2Fixture fixture) : IAsyncLifetime
         _catalog = fixture.CreateCatalogFactory();
         _admin = _catalog.CreateClient();
         _admin.DefaultRequestHeaders.Add(
-            InternalClaimsAuth.HeaderName, fixture.MintInternalClaims(Guid.CreateVersion7(), Roles.Admin));
+            InternalClaimsAuth.HeaderName, fixture.MintInternalClaims(Guid.CreateVersion7(), Roles.Admin, platformAdmin: true));
         return Task.CompletedTask;
     }
 

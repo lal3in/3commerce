@@ -582,6 +582,7 @@
   <data name="Rbac.Badge.Custom" xml:space="preserve"><value>benutzerdefiniert</value></data>
   <data name="Rbac.Edit.Tip" xml:space="preserve"><value>Berechtigungen dieser Rolle bearbeiten.</value></data>
   <data name="Rbac.Edit.SystemTip" xml:space="preserve"><value>Systemrollen werden von der Plattform verwaltet.</value></data>
+  <data name="Rbac.Edit.BuiltInTip" xml:space="preserve"><value>Die Berechtigungen integrierter Rollen legt die Plattform fest. Duplizieren Sie die Rolle, um sie anzupassen.</value></data>
   <data name="Rbac.Duplicate" xml:space="preserve"><value>Duplizieren</value></data>
   <data name="Rbac.Duplicate.Tip" xml:space="preserve"><value>Erstellen Sie eine neue Rolle, vorbelegt mit den Berechtigungen dieser Rolle.</value></data>
   <data name="Rbac.Delete.Tip" xml:space="preserve"><value>Diese benutzerdefinierte Rolle löschen. Zum Bestätigen zweimal klicken.</value></data>

@@ -31,6 +31,21 @@ public static class InternalClaimsAuth
     public const string MasterRole = "master";
 
     /// <summary>
+    /// The gateway-minted claim (value <c>"true"</c>) that marks platform staff: a session whose principal is explicitly
+    /// <c>Principal.IsPlatformAdmin</c> in Identity (audit D3, ADR-0093). The role claim stays <c>admin</c>; this flag is
+    /// what lets a platform admin act for another tenant. A tenant admin never carries it.
+    /// </summary>
+    public const string PlatformAdminClaim = "platform_admin";
+
+    /// <summary>
+    /// Platform staff: the <see cref="PlatformAdminClaim"/> flag the gateway mints from <c>Principal.IsPlatformAdmin</c>,
+    /// or the <see cref="MasterRole"/> (service tokens and older callers). Only platform staff may act across tenants.
+    /// </summary>
+    public static bool IsPlatformStaff(ClaimsPrincipal principal) =>
+        principal.IsInRole(MasterRole)
+        || string.Equals(principal.FindFirstValue(PlatformAdminClaim), "true", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
     /// Supplier self-scope guard: an operator (admin/master) may act on any supplier, but a
     /// <see cref="SupplierRole"/> login may only touch the entity in its <c>supplier_entity</c> claim.
     /// </summary>
@@ -45,10 +60,11 @@ public static class InternalClaimsAuth
     /// <summary>
     /// Cross-tenant guard for admin surfaces that take an explicit tenantId (aui_8 note / rev_9):
     /// a tenant admin may only act on THEIR OWN tenant (the "tenant" claim the gateway minted);
-    /// acting on another tenant requires the platform-scope <see cref="MasterRole"/>.
+    /// acting on another tenant requires platform staff (<see cref="IsPlatformStaff"/>: the explicit
+    /// <see cref="PlatformAdminClaim"/> flag or the <see cref="MasterRole"/>, ADR-0093).
     /// </summary>
     public static bool CanActForTenant(ClaimsPrincipal principal, Guid tenantId) =>
-        principal.IsInRole(MasterRole)
+        IsPlatformStaff(principal)
         || (Guid.TryParse(principal.FindFirstValue("tenant"), out var own) && own == tenantId);
 
     public static IServiceCollection AddInternalClaimsAuth(

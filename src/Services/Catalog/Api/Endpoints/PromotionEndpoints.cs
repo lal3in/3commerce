@@ -30,10 +30,15 @@ public static class PromotionEndpoints
         return app;
     }
 
-    private static async Task<Ok<List<PromotionDto>>> List(
-        Guid? tenantId, Guid? storefrontId, CatalogDbContext db, IConfiguration config, CancellationToken ct)
+    private static async Task<Results<Ok<List<PromotionDto>>, ProblemHttpResult>> List(
+        Guid? tenantId, Guid? storefrontId, ClaimsPrincipal user, CatalogDbContext db, CancellationToken ct)
     {
-        var tid = tenantId ?? DefaultTenantId(config);
+        // Audit D3 (ADR-0093): the caller's own tenant; a named other tenant only for platform staff.
+        if (AdminTenant.Resolve(user, tenantId, out var tid) is { } forbidden)
+        {
+            return forbidden;
+        }
+
         var query = db.Promotions.AsNoTracking().Where(p => p.TenantId == tid);
         if (storefrontId is { } sid)
         {
@@ -52,14 +57,18 @@ public static class PromotionEndpoints
             .ToList());
     }
 
-    private static async Task<Results<Created<PromotionDto>, BadRequest<string>>> Create(
-        CreatePromotionRequest request, CatalogDbContext db, IConfiguration config, TimeProvider clock,
+    private static async Task<Results<Created<PromotionDto>, BadRequest<string>, ProblemHttpResult>> Create(
+        CreatePromotionRequest request, CatalogDbContext db, TimeProvider clock,
         IPublishEndpoint publisher, IAuditRecorder audit, ClaimsPrincipal user, CancellationToken ct)
     {
+        if (AdminTenant.Resolve(user, request.TenantId, out var tenantId) is { } forbidden)
+        {
+            return forbidden;
+        }
+
         try
         {
             var now = clock.GetUtcNow();
-            var tenantId = request.TenantId ?? DefaultTenantId(config);
             // A promotion is identified for operators by its (TenantId, StorefrontId, Name). The same name
             // on a different storefront is a legitimately distinct campaign; the EXACT same key repeated is
             // a duplicate — reject it so a re-run seed can't pile several rows behind one shopper-visible
@@ -132,7 +141,7 @@ public static class PromotionEndpoints
         IPublishEndpoint publisher, IAuditRecorder audit, ClaimsPrincipal user, CancellationToken ct)
     {
         var promotion = await db.Promotions.SingleOrDefaultAsync(p => p.Id == id, ct);
-        if (promotion is null)
+        if (promotion is null || !AdminTenant.Owns(user, promotion.TenantId))
         {
             return TypedResults.NotFound();
         }
@@ -285,10 +294,6 @@ public static class PromotionEndpoints
             p.Combinable, p.IsActive, p.ActiveFrom, p.ActiveUntil,
             p.Code, p.MaxRedemptions, p.MaxRedemptionsPerCustomer, p.AppliesToRenewals);
 
-    private static Guid DefaultTenantId(IConfiguration config) =>
-        Guid.TryParse(config["Tenancy:DefaultTenantId"], out var tenantId)
-            ? tenantId
-            : new Guid("00000000-0000-0000-0000-000000000001");
 
     private static PromotionDto ToDto(Promotion p, string productTitle = "") =>
         new(p.Id, p.TenantId, p.StorefrontId, p.Name, p.Currency, (int)p.Scope, p.Scope.ToString(), p.ProductId,
