@@ -27,3 +27,19 @@ public enum SubscriptionPayOutcome
 /// <summary>The customer's pay attempt: the subscription after it, the outcome, and — for 3-D Secure — the intent to confirm.</summary>
 public sealed record SubscriptionPayResult(
     Subscription Subscription, SubscriptionPayOutcome Outcome, string? PaymentIntentId, string? ClientSecret);
+
+/// <summary>What an operator's Renew came to (audit E3 / money F13). Numeric and append-only.</summary>
+public enum SubscriptionRenewOutcome
+{
+    /// <summary>The current period was charged (it settled, or it went past due — the subscription's status says which).</summary>
+    Charged = 1,
+
+    /// <summary>Refused: the period has not ended and the operator did not confirm billing early. Nothing was charged.</summary>
+    NotDue = 2,
+
+    /// <summary>Refused: the subscription is cancelled. Nothing was charged.</summary>
+    Cancelled = 3,
+}
+
+/// <summary>An operator's Renew: the subscription after it and the outcome.</summary>
+public sealed record SubscriptionRenewResult(Subscription Subscription, SubscriptionRenewOutcome Outcome);

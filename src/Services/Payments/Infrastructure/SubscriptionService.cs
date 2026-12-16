@@ -1,7 +1,10 @@
 using MassTransit;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using System.Globalization;
 using ThreeCommerce.BuildingBlocks.Contracts.Payments;
+using ThreeCommerce.BuildingBlocks.Contracts.Reference;
+using ThreeCommerce.BuildingBlocks.Infrastructure.Audit;
 using ThreeCommerce.Payments.Domain;
 using ThreeCommerce.Payments.Domain.Ledger;
 using ThreeCommerce.Payments.Infrastructure.Providers;
@@ -12,12 +15,16 @@ namespace ThreeCommerce.Payments.Infrastructure;
 /// Subscription lifecycle (mt7_3): set up at confirmation (the first period was paid with the order),
 /// renew by charging the period via the resolved payment provider, mark past-due on failure, cancel.
 /// <paramref name="publisher"/> is the scoped publish endpoint (bus outbox): what it publishes commits with the
-/// renewal's own SaveChanges.
+/// renewal's own SaveChanges. <paramref name="audit"/> records the system's own money decisions (the automatic refund of a
+/// charge for a closed period, audit E3) in the same unit of work.
 /// </summary>
 public sealed class SubscriptionService(
     PaymentsDbContext db, IPaymentProviderRegistry registry, PaymentModeResolver modeResolver, TimeProvider clock,
-    ILogger<SubscriptionService> logger, IPublishEndpoint publisher)
+    ILogger<SubscriptionService> logger, IPublishEndpoint publisher, IAuditRecorder audit)
 {
+    /// <summary>The <c>payments_orphan_payment_refunded_total</c> trigger of a renewal charge that succeeded for a closed period.</summary>
+    public const string ClosedPeriodTrigger = "renewal_period_closed";
+
     public async Task<Subscription> StartAsync(SubscriptionRequested m, CancellationToken ct)
     {
         var existing = await db.Subscriptions.FirstOrDefaultAsync(
@@ -66,14 +73,49 @@ public sealed class SubscriptionService(
         // Load the history so Renew() appends the next Sequence (n+1), not a duplicate first period.
         var subscription = await db.Subscriptions.Include(s => s.Renewals)
             .SingleOrDefaultAsync(s => s.Id == id && s.TenantId == tenantId, ct);
-        if (subscription is null)
+        if (subscription is null || subscription.Status == SubscriptionStatus.Cancelled)
         {
-            return null;
+            return subscription; // a cancelled subscription is never charged (it used to be charged, then refused unbooked)
         }
 
         await ChargeRenewalAsync(subscription, clock.GetUtcNow(), SubscriptionChargeTrigger.Operator, ct, scenario: scenario);
         await db.SaveChangesAsync(ct);
         return subscription;
+    }
+
+    /// <summary>
+    /// An operator's Renew from the admin (audit E3 / money F13): charge the current period now — but never a cancelled
+    /// subscription (<see cref="SubscriptionRenewOutcome.Cancelled"/>, nothing charged), and a period that has not ended yet
+    /// only with the operator's explicit <paramref name="billEarly"/> confirmation (<see cref="SubscriptionRenewOutcome.NotDue"/>
+    /// otherwise). <paramref name="beforeCommit"/> runs after the charge and before the SaveChanges that commits its outcome
+    /// (the renewal + ledger entry, or the dunning), so what it records — the operator's audit entry — commits in the SAME
+    /// unit of work. Null when the subscription is not the tenant's.
+    /// </summary>
+    public async Task<SubscriptionRenewResult?> RenewForOperatorAsync(
+        Guid tenantId, Guid id, bool billEarly, Func<Subscription, CancellationToken, Task> beforeCommit, CancellationToken ct)
+    {
+        var subscription = await db.Subscriptions.Include(s => s.Renewals)
+            .SingleOrDefaultAsync(s => s.Id == id && s.TenantId == tenantId, ct);
+        if (subscription is null)
+        {
+            return null;
+        }
+
+        if (subscription.Status == SubscriptionStatus.Cancelled)
+        {
+            return new SubscriptionRenewResult(subscription, SubscriptionRenewOutcome.Cancelled);
+        }
+
+        var now = clock.GetUtcNow();
+        if (subscription.IsBillingEarly(now) && !billEarly)
+        {
+            return new SubscriptionRenewResult(subscription, SubscriptionRenewOutcome.NotDue);
+        }
+
+        await ChargeAndAdvanceAsync(subscription, now, SubscriptionChargeTrigger.Operator, finalRetry: false, scenario: null, ct);
+        await beforeCommit(subscription, ct);
+        await db.SaveChangesAsync(ct);
+        return new SubscriptionRenewResult(subscription, SubscriptionRenewOutcome.Charged);
     }
 
     /// <summary>
@@ -222,11 +264,10 @@ public sealed class SubscriptionService(
         var subscription = await db.Subscriptions.Include(s => s.Renewals).SingleAsync(s => s.Id == attempt.SubscriptionId, ct);
         if (subscription.Status == SubscriptionStatus.Cancelled || subscription.CurrentPeriodEnd != attempt.PeriodEnd)
         {
-            // Money arrived for a period that is closed (cancelled for non-payment, or settled by another attempt): it
-            // must be refunded by an operator — never silently booked against the wrong period.
-            logger.LogError(
-                "Renewal attempt {Key} of subscription {SubscriptionId} succeeded at the provider but its period is no longer open ({Status}); refund intent {Intent} manually",
-                attempt.IdempotencyKey, subscription.Id, subscription.Status, paymentIntentId);
+            // Money arrived for a period that is closed (cancelled, or settled by another attempt): never booked against the
+            // wrong period, and never left at the provider unrecorded (audit E3 / money F14) — booked as a charge of its own,
+            // then refunded in full through the one refund path (the ADR-0076 orphan pattern).
+            await RefundClosedPeriodChargeAsync(subscription, attempt, paymentIntentId, ct);
             attempt.Outcome = nameof(PaymentOutcome.Succeeded);
             return true;
         }
@@ -274,14 +315,31 @@ public sealed class SubscriptionService(
             // unknown-rate charge the price itself (see RenewalTax). The amount is PINNED to the PERIOD (persisted
             // before the first provider call): every attempt of the period — a retry after a failure, a crash, or a
             // rate change in between — charges the SAME amount.
+            if (subscription.Status == SubscriptionStatus.Cancelled)
+            {
+                throw new SubscriptionRuleException("Cannot charge a cancelled subscription."); // before any provider call
+            }
+
             var accounts = await AccountsAsync(subscription.StorefrontId, ct);
             var tax = await PinRenewalTaxAsync(subscription, accounts, ct);
+            var account = modeResolver.DefaultAccountForHost();
+
+            // An earlier attempt still waiting for 3-D Secure is cancelled at the provider before a new one is made, so the
+            // customer cannot pay the same period twice (audit E3 / money F14). If the provider says that intent already
+            // SUCCEEDED for this very period, the period is settled from it and nothing new is charged.
+            if (await VoidOpenAttemptsAsync(subscription, forCharge: true, ct) is { } paid)
+            {
+                await RenewAndPostAsync(subscription, tax, accounts, account.Provider, paid.PaymentIntentId!, now, ct);
+                paid.Outcome = nameof(PaymentOutcome.Succeeded);
+                paid.SettledAt = StoredTime.Of(now);
+                return new PaymentResponse(paid.PaymentIntentId!, null, PaymentOutcome.Succeeded, null);
+            }
+
             var attempt = await BeginAttemptAsync(subscription, trigger, tax, now, ct);
 
             // When the subscription carries a stored instrument, charge it MERCHANT-INITIATED (off-session) so the
             // renewal doesn't re-trigger SCA — unless the customer is present on the pay page, where the bank may ask
             // for 3-D Secure (CustomerPresent → on-session).
-            var account = modeResolver.DefaultAccountForHost();
             var response = await registry.Resolve(account).AuthorizeAsync(
                 new PaymentRequest(
                     subscription.OrderId, tax.ChargeMinor, subscription.Currency,
@@ -653,7 +711,13 @@ public sealed class SubscriptionService(
         }
     }
 
-    public async Task<Subscription?> CancelAsync(Guid tenantId, Guid id, CancellationToken ct)
+    /// <summary>
+    /// An operator's Cancel: no further renewals, and any attempt still waiting for 3-D Secure is cancelled at the provider
+    /// (a success that still arrives is refunded, <see cref="SettleAttemptAsync"/>). <paramref name="beforeCommit"/> (the
+    /// operator's audit entry) commits in the same SaveChanges as the cancellation.
+    /// </summary>
+    public async Task<Subscription?> CancelAsync(
+        Guid tenantId, Guid id, CancellationToken ct, Func<Subscription, CancellationToken, Task>? beforeCommit = null)
     {
         var subscription = await db.Subscriptions.SingleOrDefaultAsync(s => s.Id == id && s.TenantId == tenantId, ct);
         if (subscription is null)
@@ -661,9 +725,156 @@ public sealed class SubscriptionService(
             return null;
         }
 
-        subscription.Cancel(clock.GetUtcNow());
+        await CancelAndVoidAsync(subscription, ct);
+        if (beforeCommit is not null)
+        {
+            await beforeCommit(subscription, ct);
+        }
+
         await db.SaveChangesAsync(ct);
         return subscription;
+    }
+
+    /// <summary>
+    /// Cancel <paramref name="subscription"/> (tracked) and cancel its attempts still waiting for 3-D Secure at the provider.
+    /// The caller saves. Idempotent: a cancelled subscription with no open attempt changes nothing at the provider.
+    /// </summary>
+    public async Task CancelAndVoidAsync(Subscription subscription, CancellationToken ct)
+    {
+        await VoidOpenAttemptsAsync(subscription, forCharge: false, ct);
+        if (subscription.Status != SubscriptionStatus.Cancelled)
+        {
+            subscription.Cancel(clock.GetUtcNow());
+        }
+    }
+
+    /// <summary>
+    /// Cancels, at the provider, every attempt of <paramref name="subscription"/> still waiting for the customer (3-D Secure,
+    /// RequiresAction) — so an old intent can no longer be paid after a new attempt was made or the subscription ended
+    /// (audit E3 / money F14; <see cref="IPaymentProvider.CancelAsync"/>, ADR-0076). A cancelled intent's attempt becomes
+    /// <c>Cancelled</c>. The caller saves.
+    /// <para>
+    /// <paramref name="forCharge"/> (a new attempt is about to charge): an intent the provider reports as already SUCCEEDED
+    /// for the CURRENT period is returned, so the caller settles the period from it instead of charging again; one the
+    /// provider cannot cancel yet (still processing) aborts the charge (thrown — the attempt is not made, the period stays
+    /// past due without a customer-visible failure). Otherwise (a cancellation) both are left to the provider's final
+    /// event: a success for a closed period is booked and refunded (<see cref="SettleAttemptAsync"/>).
+    /// </para>
+    /// </summary>
+    private async Task<SubscriptionChargeAttempt?> VoidOpenAttemptsAsync(Subscription subscription, bool forCharge, CancellationToken ct)
+    {
+        var open = await db.SubscriptionChargeAttempts
+            .Where(a => a.SubscriptionId == subscription.Id && a.SettledAt == null && a.PaymentIntentId != null
+                && a.Outcome == nameof(PaymentOutcome.RequiresAction))
+            .OrderBy(a => a.CreatedAt)
+            .ToListAsync(ct);
+        if (open.Count == 0)
+        {
+            return null;
+        }
+
+        var provider = registry.Resolve(modeResolver.DefaultAccountForHost());
+        SubscriptionChargeAttempt? paid = null;
+        foreach (var attempt in open)
+        {
+            var result = await provider.CancelAsync(attempt.PaymentIntentId!, $"void-{attempt.IdempotencyKey}", ct);
+            switch (result.Outcome)
+            {
+                case PaymentCancelOutcome.Cancelled:
+                    attempt.Outcome = nameof(PaymentOutcome.Cancelled);
+                    logger.LogInformation(
+                        "Renewal attempt {Key} of subscription {SubscriptionId}: intent {Intent} cancelled at the provider (no longer payable)",
+                        attempt.IdempotencyKey, subscription.Id, attempt.PaymentIntentId);
+                    break;
+                case PaymentCancelOutcome.AlreadySucceeded when forCharge && attempt.PeriodEnd == subscription.CurrentPeriodEnd:
+                    paid ??= attempt;
+                    break;
+                case PaymentCancelOutcome.NotCancellable when forCharge:
+                    throw new InvalidOperationException(
+                        $"Renewal attempt {attempt.IdempotencyKey} of subscription {subscription.Id} is still being processed by the provider; not charging again");
+                default:
+                    logger.LogWarning(
+                        "Renewal attempt {Key} of subscription {SubscriptionId}: intent {Intent} could not be cancelled ({Outcome}); its final event decides",
+                        attempt.IdempotencyKey, subscription.Id, attempt.PaymentIntentId, result.Outcome);
+                    break;
+            }
+        }
+
+        return paid;
+    }
+
+    /// <summary>The charge reference of a renewal attempt that succeeded for a period already closed — never a period's own <c>renew-{id}-{sequence}</c>.</summary>
+    public static string ClosedPeriodChargeReference(Guid subscriptionId, Guid attemptId) =>
+        FormattableString.Invariant($"renew-{subscriptionId}-late-{attemptId:N}");
+
+    /// <summary>Whether <paramref name="chargeReference"/> is a closed-period charge (<see cref="ClosedPeriodChargeReference"/>): its refund ends nothing.</summary>
+    public static bool IsClosedPeriodCharge(string? chargeReference) =>
+        chargeReference is not null && chargeReference.StartsWith("renew-", StringComparison.Ordinal)
+        && chargeReference.Contains("-late-", StringComparison.Ordinal);
+
+    /// <summary>
+    /// A renewal attempt's intent succeeded although its period is closed — settled by another attempt, or the subscription
+    /// was cancelled (audit E3 / money F14, decision D1). The provider holds the customer's money, so the ledger must show it:
+    /// the charge is booked as a Sale of its own (<see cref="ClosedPeriodChargeReference"/>) with a <see cref="Payment"/> of kind
+    /// Renewal (the refund path's handle), and in the same unit of work (bus outbox) its full refund is requested under a
+    /// DERIVED refund id (<see cref="CancelledOrderPayments.RefundIdFor"/>), audited and counted
+    /// (<c>payments_orphan_payment_refunded_total{trigger="renewal_period_closed"}</c>). The period is not touched: no
+    /// renewal row, no settled event, no invoice. Idempotent: a second delivery finds the payment and books nothing more.
+    /// </summary>
+    private async Task RefundClosedPeriodChargeAsync(
+        Subscription subscription, SubscriptionChargeAttempt attempt, string paymentIntentId, CancellationToken ct)
+    {
+        var reference = ClosedPeriodChargeReference(subscription.Id, attempt.Id);
+        if (await db.Payments.AnyAsync(p => p.ChargeReference == reference, ct))
+        {
+            return; // already booked and its refund requested
+        }
+
+        var now = clock.GetUtcNow();
+        var accounts = await AccountsAsync(subscription.StorefrontId, ct);
+        var provider = modeResolver.DefaultAccountForHost().Provider;
+        var gross = attempt.AmountMinor;
+        // The split the period was pinned with (the amount this attempt charged); a pin that disagrees books no tax split.
+        var pinned = await RecurringChargePin.PinnedAsync(db, subscription.PeriodKeyFor(attempt.PeriodEnd), ct);
+        RecurringChargeTaxResult? tax = pinned is { } p && p.ChargeMinor == gross ? p : null;
+        var sale = Ledger.Sale(
+            subscription.OrderId, gross, tax?.TaxMinor ?? 0, 0, subscription.Currency, now,
+            PaymentMethodKind.Card, provider, accounts?.RevenueAccountCode, accounts?.TaxAccountCode, accounts?.ReceivableAccountCode,
+            0, accounts?.ShippingAccountCode, subscription.StorefrontId, reference,
+            $"Subscription {subscription.Id}: charge for a closed period (attempt {attempt.IdempotencyKey}) — refunded automatically",
+            tax is { } split ? OssRenewalTax(subscription, split) : null);
+        if (sale.Lines.Count == 0)
+        {
+            return; // nothing was charged
+        }
+
+        db.JournalEntries.Add(sale);
+        var payment = Payment.ForSettledCharge(
+            PaymentKind.Renewal, subscription.TenantId, sale, accounts?.TaxAccountCode, subscription.OrderId, subscription.Id, paymentIntentId,
+            gross, subscription.Currency, provider, subscription.StorefrontId,
+            subscription.ProviderCustomerId, subscription.ProviderPaymentMethodId, now);
+        db.Payments.Add(payment);
+
+        var refundId = CancelledOrderPayments.RefundIdFor(payment.Id);
+        var why = subscription.Status == SubscriptionStatus.Cancelled ? "the subscription was cancelled" : "the period was already paid";
+        await publisher.Publish(
+            new RefundRequested(
+                refundId, subscription.OrderId, gross,
+                $"Renewal charge for a closed period ({why}) — automatic refund", CancelledOrderPayments.RequestedBy,
+                ChargeReference: reference, Kind: RefundKind.Cancellation, TenantId: subscription.TenantId),
+            ct);
+        await audit.RecordAsync(
+            AuditCategories.Mutation(
+                subscription.TenantId, actorId: null, actorRole: "system", "Payment", payment.Id.ToString(),
+                CancelledOrderPayments.AuditAction,
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"Subscription {subscription.Id} charge {reference} for a closed period ({why}): refund {refundId} of {Money.Amount(gross, subscription.Currency)} {subscription.Currency} ({ClosedPeriodTrigger})")),
+            ct);
+        logger.LogWarning(
+            "Renewal attempt {Key} of subscription {SubscriptionId} succeeded (intent {Intent}, {Amount} {Currency}) for a closed period ({Why}); booked as {Reference} and refunding it in full as {RefundId}",
+            attempt.IdempotencyKey, subscription.Id, paymentIntentId, gross, subscription.Currency, why, reference, refundId);
+        PaymentWebhookMetrics.RecordOrphanRefund(ClosedPeriodTrigger);
     }
 
     /// <summary>The signed-in customer's own subscription (tenant + email claims), or null — 404, never 403.</summary>

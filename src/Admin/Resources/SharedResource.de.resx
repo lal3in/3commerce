@@ -1275,6 +1275,10 @@
   <data name="Subs.Expand.Tip" xml:space="preserve"><value>Abonnent, Abonnement und Verlängerungsverlauf anzeigen.</value></data>
   <data name="Subs.Renew" xml:space="preserve"><value>Verlängern</value></data>
   <data name="Subs.Renew.Tip" xml:space="preserve"><value>Den nächsten Zeitraum über den Zahlungsweg belasten und das Abonnement fortschreiben.</value></data>
+  <data name="Subs.Renew.Early" xml:space="preserve"><value>Bestätigen: vorzeitig abrechnen ({0})</value></data>
+  <data name="Subs.Renew.Early.Tip" xml:space="preserve"><value>Der aktuelle Zeitraum läuft bis {0}. Bei Bestätigung wird die Karte jetzt für diesen Zeitraum belastet, bevor er fällig ist.</value></data>
+  <data name="Subs.Renew.Early.Back.Tip" xml:space="preserve"><value>Nicht vorzeitig abrechnen.</value></data>
+  <data name="Subs.ManagePermissionRequired.Tip" xml:space="preserve"><value>Ihnen fehlt die Berechtigung subscription.manage — bitten Sie einen Administrator, sie einer Ihrer Rollen hinzuzufügen (z. B. Finanzen).</value></data>
   <data name="Subs.Cancel" xml:space="preserve"><value>Kündigen</value></data>
   <data name="Subs.Cancel.Tip" xml:space="preserve"><value>Dieses Abonnement beenden — keine weiteren Verlängerungen.</value></data>
   <data name="Subs.Updating" xml:space="preserve"><value>Wird aktualisiert…</value></data>

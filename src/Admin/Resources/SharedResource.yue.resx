@@ -1275,6 +1275,10 @@
   <data name="Subs.Expand.Tip" xml:space="preserve"><value>顯示訂閱者、訂閱同續訂記錄。</value></data>
   <data name="Subs.Renew" xml:space="preserve"><value>續訂</value></data>
   <data name="Subs.Renew.Tip" xml:space="preserve"><value>經付款通道收取下一個週期費用並推進訂閱。</value></data>
+  <data name="Subs.Renew.Early" xml:space="preserve"><value>確認：提前收費（{0}）</value></data>
+  <data name="Subs.Renew.Early.Tip" xml:space="preserve"><value>目前週期至 {0} 結束。確認後會即刻為該週期扣款，早於到期日。</value></data>
+  <data name="Subs.Renew.Early.Back.Tip" xml:space="preserve"><value>唔提前收費。</value></data>
+  <data name="Subs.ManagePermissionRequired.Tip" xml:space="preserve"><value>你冇 subscription.manage 權限——請管理員將佢加入你嘅其中一個角色（例如財務）。</value></data>
   <data name="Subs.Cancel" xml:space="preserve"><value>取消</value></data>
   <data name="Subs.Cancel.Tip" xml:space="preserve"><value>結束呢個訂閱——唔會再續訂。</value></data>
   <data name="Subs.Updating" xml:space="preserve"><value>更新緊…</value></data>

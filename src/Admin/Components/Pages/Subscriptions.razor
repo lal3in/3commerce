@@ -66,10 +66,21 @@ else
                     }
                     else
                     {
-                        <button disabled="@_busy" @onclick="() => RenewRow(s.Id)" title="@L["Subs.Renew.Tip"]">@L["Subs.Renew"]</button>
+                        @* Renew charges the card now: subscription.manage + an Idempotency-Key per confirmed action; a period that has
+                           not ended needs an explicit "bill early" confirm (audit E3 / ADR-0096). A cancelled one is never charged. *@
                         @if (s.Status != "Cancelled")
                         {
-                            <button disabled="@_busy" @onclick="() => CancelRow(s.Id)" title="@L["Subs.Cancel.Tip"]" style="color:#b91c1c;">@L["Subs.Cancel"]</button>
+                            @if (_confirmEarly?.Id == s.Id)
+                            {
+                                <button disabled="@(_busy || !_canManage)" @onclick="() => ConfirmEarlyAsync(s)" title="@L["Subs.Renew.Early.Tip", s.CurrentPeriodEnd.LocalDateTime.ToString("dd MMM yyyy")]"
+                                        data-testid="renew-bill-early" style="color:#b45309;">@L["Subs.Renew.Early", Money.WithCode(s.PriceMinor, s.Currency)]</button>
+                                <button disabled="@_busy" @onclick="() => _confirmEarly = null" title="@L["Subs.Renew.Early.Back.Tip"]">@L["Common.Cancel"]</button>
+                            }
+                            else
+                            {
+                                <button disabled="@(_busy || !_canManage)" @onclick="() => RenewRow(s)" title="@(_canManage ? L["Subs.Renew.Tip"] : L["Subs.ManagePermissionRequired.Tip"])">@L["Subs.Renew"]</button>
+                                <button disabled="@(_busy || !_canManage)" @onclick="() => CancelRow(s.Id)" title="@(_canManage ? L["Subs.Cancel.Tip"] : L["Subs.ManagePermissionRequired.Tip"])" style="color:#b91c1c;">@L["Subs.Cancel"]</button>
+                            }
                         }
                     }
                 </td>
@@ -217,6 +228,10 @@ else
     private string _filter = "";
     private bool _busy;
     private bool _canRefund;
+    private bool _canManage;
+    // The row whose Renew would bill a period that has not ended yet, armed for the explicit "bill early" confirm, and the
+    // one Idempotency-Key that confirmed request is sent under (a step-up retry re-sends it unchanged).
+    private (Guid Id, string Key)? _confirmEarly;
     private string? _error;
     private string? _status;
     // Expanded rows → their lazily-loaded detail (null while the fetch is in flight).
@@ -235,6 +250,7 @@ else
     protected override async Task OnInitializedAsync()
     {
         _canRefund = await Permissions.HasAsync(AdminPermissions.PaymentRefund);
+        _canManage = await Permissions.HasAsync(AdminPermissions.SubscriptionManage);
         await LoadAsync();
     }
 
@@ -290,15 +306,36 @@ else
         _expanded[id] = await Gateway.GetAsync<SubscriptionDetailDto>($"/api/payments/admin/subscriptions/{id}?tenantId={TenantId}");
     }
 
-    private Task RenewRow(Guid id) => ActAsync(id, "renew", L["Subs.Msg.Renewed"]);
-    private Task CancelRow(Guid id) => ActAsync(id, "cancel", L["Subs.Msg.Cancelled"]);
+    // A period that has not ended is billed only after the explicit confirm; a due or past-due one is charged at once.
+    private Task RenewRow(SubscriptionDto s)
+    {
+        _error = _status = null;
+        if (s.Status is "Active" or "Trialing" && s.CurrentPeriodEnd > DateTimeOffset.UtcNow)
+        {
+            _confirmEarly = (s.Id, NewKey());
+            return Task.CompletedTask;
+        }
 
-    private async Task ActAsync(Guid id, string action, string okMessage)
+        return ActAsync(s.Id, "renew", L["Subs.Msg.Renewed"], NewKey());
+    }
+
+    private Task ConfirmEarlyAsync(SubscriptionDto s) =>
+        _confirmEarly is { } armed && armed.Id == s.Id
+            ? ActAsync(s.Id, "renew", L["Subs.Msg.Renewed"], armed.Key, billEarly: true)
+            : Task.CompletedTask;
+
+    private Task CancelRow(Guid id) => ActAsync(id, "cancel", L["Subs.Msg.Cancelled"], NewKey());
+
+    // One fresh key per confirmed action: a replay of the same request returns the stored answer, a new action is a new key.
+    private static string NewKey() => Guid.NewGuid().ToString("N");
+
+    private async Task ActAsync(Guid id, string action, string okMessage, string idempotencyKey, bool billEarly = false)
     {
         _error = _status = null;
         _busy = true;
         var response = await Gateway.PostAsync(
-            $"/api/payments/admin/subscriptions/{id}/{action}?tenantId={TenantId}", idempotencyKey: $"{action}-{id}");
+            $"/api/payments/admin/subscriptions/{id}/{action}?tenantId={TenantId}{(billEarly ? "&billEarly=true" : "")}", idempotencyKey: idempotencyKey);
+        _confirmEarly = null;
         if (response.IsSuccessStatusCode)
         {
             _acted.Add(id);
@@ -307,10 +344,31 @@ else
         }
         else
         {
-            _error = L["Subs.Msg.Failed", action, (int)response.StatusCode, await GatewayError.ReadAsync(response)];
+            var body = await response.Content.ReadAsStringAsync();
+            if ((int)response.StatusCode == 409 && ErrorCode(body) == "renewal_not_due")
+            {
+                // The page was stale (the period had not ended): ask for the explicit bill-early confirm, under a new key.
+                _confirmEarly = (id, NewKey());
+            }
+
+            _error = L["Subs.Msg.Failed", action, (int)response.StatusCode, GatewayError.Humanize(body)];
         }
 
         _busy = false;
+    }
+
+    private static string? ErrorCode(string body)
+    {
+        try
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(body);
+            return doc.RootElement.ValueKind == System.Text.Json.JsonValueKind.Object
+                && doc.RootElement.TryGetProperty("errorCode", out var code) ? code.GetString() : null;
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return null;
+        }
     }
 
     // ── Refunding a renewal's own charge (admin_recurring_charge_refund_action) ──────────────────────────────────────
