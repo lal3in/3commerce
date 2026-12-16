@@ -40,14 +40,15 @@ public sealed class Phase3Fixture : IAsyncLifetime
     private string PublicKeyPem => _ecdsa.ExportSubjectPublicKeyInfoPem();
 
     /// <summary>Mints an internal-claims JWT (as the gateway would) so tests can call admin endpoints.</summary>
-    public string MintInternalClaims(Guid userId, string role, string? email = null, bool emailVerified = false, Guid? supplierEntity = null, StepUpClaims? stepUp = null)
+    public string MintInternalClaims(Guid userId, string role, string? email = null, bool emailVerified = false, Guid? supplierEntity = null, StepUpClaims? stepUp = null,
+        Guid? tenantId = null, bool platformAdmin = false)
     {
         var claims = new Dictionary<string, object>
         {
             ["sub"] = userId.ToString(),
             ["role"] = role,
             ["sid"] = Guid.NewGuid().ToString(),
-            ["tenant"] = "00000000-0000-0000-0000-000000000001",
+            ["tenant"] = (tenantId ?? new Guid("00000000-0000-0000-0000-000000000001")).ToString(),
             ["email_verified"] = emailVerified ? "true" : "false",
         };
         // A freshly stepped-up operator unless the test says otherwise (ADR-0085).
@@ -61,6 +62,12 @@ public sealed class Phase3Fixture : IAsyncLifetime
         if (supplierEntity is { } se)
         {
             claims["supplier_entity"] = se.ToString();
+        }
+
+        // Platform staff (audit D3, ADR-0093): what the gateway mints from Principal.IsPlatformAdmin.
+        if (platformAdmin)
+        {
+            claims["platform_admin"] = "true";
         }
 
         return _jwt.CreateToken(new SecurityTokenDescriptor

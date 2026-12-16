@@ -146,7 +146,8 @@ public sealed class Phase4Fixture : IAsyncLifetime
     public string CustomerClaims() => MintInternalClaims(CustomerUserId, "customer");
 
     /// <summary>Mints the ES256 internal-claims JWT a service expects, optionally with email/tenant (mt7_6 "/me").</summary>
-    public string MintInternalClaims(Guid userId, string role, string? email = null, string? tenantId = null, StepUpClaims? stepUp = null)
+    public string MintInternalClaims(Guid userId, string role, string? email = null, string? tenantId = null, StepUpClaims? stepUp = null,
+        bool platformAdmin = false)
     {
         var claims = new Dictionary<string, object>
         {
@@ -160,6 +161,12 @@ public sealed class Phase4Fixture : IAsyncLifetime
         if (!string.IsNullOrWhiteSpace(email))
         {
             claims["email"] = email;
+        }
+
+        // Platform staff (audit D3, ADR-0093): what the gateway mints from Principal.IsPlatformAdmin.
+        if (platformAdmin)
+        {
+            claims["platform_admin"] = "true";
         }
 
         return _jwt.CreateToken(new SecurityTokenDescriptor
