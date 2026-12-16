@@ -41,19 +41,19 @@ public class PaymentTenantBackfillTests(Phase4Fixture fixture)
         var seed = $"""
             INSERT INTO payments."Subscriptions" ("Id","TenantId","OrderId","CustomerEmail","ProductId","BillingPeriod","PriceMinor","Currency","Status","CurrentPeriodStart","CurrentPeriodEnd","CreatedAt","UpdatedAt")
             VALUES ('{subId}','{tenantSub}','{subOrder}','b@x.test','{Guid.CreateVersion7()}',2,1000,'EUR',2,now(),now() + interval '1 month',now(),now());
-            INSERT INTO payments."UsageCharges" ("Id","TenantId","CustomerEmail","Kind","Meter","Quantity","UnitPriceMinor","PriceMinor","Currency","Reference","Description","Status","CreatedAt")
-            VALUES ('{Guid.CreateVersion7()}','{tenantUsage}','u@x.test',1,1,1,100,100,'EUR','{usageRef}','usage',1,now());
+            INSERT INTO payments."UsageCharges" ("Id","TenantId","CustomerEmail","Kind","Meter","Quantity","UnitPriceMinor","PriceMinor","Currency","Reference","Description","Status","AttemptCount","CreatedAt","UpdatedAt")
+            VALUES ('{Guid.CreateVersion7()}','{tenantUsage}','u@x.test','Overage','Token',1,100,100,'EUR','{usageRef}','usage','Settled',1,now(),now());
             INSERT INTO payments."PaymentAccounts" ("Id","TenantId","StorefrontId","Name","Provider","Mode","State","IsDefaultForStorefront","CreatedAt","UpdatedAt")
             VALUES ('{Guid.CreateVersion7()}','{tenantStore}','{store}','acct','stripe',1,1,true,now(),now());
             INSERT INTO payments."StorefrontLedgerAccounts" ("StorefrontId","ReceivableAccountCode","RevenueAccountCode","TaxAccountCode","TaxInclusive","UpdatedAt")
             VALUES ('{store}','r','v','t',false,now()), ('{otherStore}','r2','v2','t2',false,now());
-            INSERT INTO payments."Payments" ("Id","OrderId","Kind","ChargeReference","SubscriptionId","StorefrontId","PaymentIntentId","AmountMinor","TaxMinor","Currency","Status","RefundedMinor","SavePaymentMethodRequested","CreatedAt")
+            INSERT INTO payments."Payments" ("Id","OrderId","Kind","ChargeReference","SubscriptionId","StorefrontId","PaymentIntentId","AmountMinor","TaxMinor","ShippingMinor","Currency","Status","RefundedMinor","SavePaymentMethodRequested","CreatedAt")
             VALUES
-              ('{renewalPay}','{subOrder}',2,'renew-{subId}-2','{subId}',NULL,'pi_renew',1000,0,'EUR',2,0,false,now()),
-              ('{usagePay}','00000000-0000-0000-0000-000000000000',3,'{usageRef}',NULL,NULL,'pi_usage',100,0,'EUR',2,0,false,now()),
-              ('{subOrderPay}','{subOrder}',1,NULL,NULL,NULL,'pi_suborder',1000,0,'EUR',2,0,false,now()),
-              ('{storePay}','{storeOrder}',1,NULL,NULL,'{store}','pi_store',5000,0,'EUR',2,0,false,now()),
-              ('{orphanPay}','{orphanOrder}',1,NULL,NULL,NULL,'pi_orphan',700,0,'EUR',2,0,false,now());
+              ('{renewalPay}','{subOrder}',2,'renew-{subId}-2','{subId}',NULL,'pi_renew',1000,0,0,'EUR',2,0,false,now()),
+              ('{usagePay}','00000000-0000-0000-0000-000000000000',3,'{usageRef}',NULL,NULL,'pi_usage',100,0,0,'EUR',2,0,false,now()),
+              ('{subOrderPay}','{subOrder}',1,NULL,NULL,NULL,'pi_suborder',1000,0,0,'EUR',2,0,false,now()),
+              ('{storePay}','{storeOrder}',1,NULL,NULL,'{store}','pi_store',5000,0,0,'EUR',2,0,false,now()),
+              ('{orphanPay}','{orphanOrder}',1,NULL,NULL,NULL,'pi_orphan',700,0,0,'EUR',2,0,false,now());
             INSERT INTO payments."Refunds" ("Id","OrderId","PaymentIntentId","AmountMinor","Status","CreatedAt")
             VALUES
               ('{refundByIntent}','{subOrder}','pi_renew',100,2,now()),
