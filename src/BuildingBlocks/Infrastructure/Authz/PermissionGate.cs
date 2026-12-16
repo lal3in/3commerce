@@ -120,7 +120,9 @@ public sealed partial class PermissionGate(PolicyDecisionClient pdp, IAuditRecor
                         : $"This action requires the '{permissionKey}' permission.",
                     extensions: new Dictionary<string, object?>
                     {
-                        ["errorCode"] = DeniedErrorCode, ["permission"] = permissionKey, ["platformOnly"] = platformOnly,
+                        ["errorCode"] = DeniedErrorCode,
+                        ["permission"] = permissionKey,
+                        ["platformOnly"] = platformOnly,
                     });
         }
     }
