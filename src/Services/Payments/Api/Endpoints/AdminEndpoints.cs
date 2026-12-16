@@ -24,8 +24,9 @@ public static class AdminEndpoints
         group.MapGet("/ledger/balances", ListBalances);
         group.MapGet("/ledger/storefronts/{storefrontId:guid}/chart", StorefrontChart);
         group.MapPost("/refunds", RequestRefund)
-            .WithSummary("Refund an order's payment, or a renewal / usage charge by chargeReference. Requires the payment.refund permission (403 without it) and a fresh MFA step-up (403 step_up_required, ADR-0085).")
+            .WithSummary("Refund an order's payment, or a renewal / usage charge by chargeReference. Requires the payment.refund permission (403 without it) and a fresh MFA step-up (403 step_up_required, ADR-0085). A disputed, charged-back or voided payment is 409 payment_not_refundable (ADR-0094).")
             .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status409Conflict)
             .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
         return app;
     }

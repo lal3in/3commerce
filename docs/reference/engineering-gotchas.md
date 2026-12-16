@@ -588,11 +588,21 @@ Ledger postings (Payments):
   safe with IDENTICAL parameters (Stripe refuses a reused key with different ones — the `existing` branch of
   `AuthorizePaymentConsumer` had dropped `SetupFutureUsage`) and only while the PSP remembers the key (Stripe 24 h;
   checkout re-attaches for 12 h).
-- **`Payment.Status` is an EF concurrency token (ADR-0076).** Every UPDATE of a payment carries
-  `WHERE "Status" = <the status it was read with>`, so two writers that race (the success webhook and the
-  `OrderCancelled` consumer) fail instead of silently overwriting each other: a webhook answers 5xx and is redelivered,
-  a consumer is retried. Load, change and save a payment in ONE context. Changing a payment you loaded earlier in
-  another context, or from a test fixture's stale entity, now throws `DbUpdateConcurrencyException`.
+- **`Payment.Status` and `Payment.RefundedMinor` are EF concurrency tokens (ADR-0076, ADR-0094).** Every UPDATE of
+  a payment carries `WHERE "Status" = … AND "RefundedMinor" = <what it was read with>`, so two writers that race (the
+  success webhook and the `OrderCancelled` consumer; two dispute events; a dispute and a partial refund) fail instead of
+  silently overwriting each other: a webhook answers 409 (`WebhookOutcome.Conflicted`) and is redelivered, a consumer is
+  retried. Load, change and save a payment in ONE context. Changing a payment you loaded earlier in another context, or
+  from a test fixture's stale entity, now throws `DbUpdateConcurrencyException`.
+- **Lock the payment row BEFORE any provider call that moves its money (ADR-0094).** A token only fails at the save —
+  after the PSP has refunded. `ExecuteRefundConsumer` takes `PaymentRowLock.LockAsync` (`SELECT … FOR UPDATE`, inside a
+  transaction) and loads the payment after it; under the consumer outbox's REPEATABLE READ the lock raises `40001` for a
+  row changed after the snapshot, which the retry turns into a decision on fresh data. Copy that for any new money path.
+- **The MassTransit test harness does not observe what a consumer publishes through its EF consumer outbox.**
+  `Harness.Published` stays empty for messages the outbox delivers after the commit (they are sent from the outbox, not
+  the consume context). Register a sink consumer for the outcome messages and wait on `Harness.Consumed` instead
+  (`PaymentsConcurrencyTests.RefundOutcomeSink`). A publish OUTSIDE a consumer (e.g. the webhook processor) is observed
+  normally.
 - **A refund debits contra-revenue, not the sale's revenue account.** `Ledger.Refund` reverses product revenue into
   `revenue.refunds` (or the store's own contra account), so after a sale and its full refund `revenue.sales` still
   shows the credit. A "back to zero" assertion must pair `revenue.*` and check that cash, tax and shipping net to zero.

@@ -121,6 +121,7 @@ public sealed class OpsAlertMetricsTests
     [InlineData(RefundFailureReason.NoCapturedPayment, "no_captured_payment")]
     [InlineData(RefundFailureReason.AmountExceedsRemaining, "amount_exceeds_remaining")]
     [InlineData(RefundFailureReason.ProviderDeclined, "provider_declined")]
+    [InlineData(RefundFailureReason.PaymentDisputed, "payment_disputed")]
     public void A_failed_refund_is_counted_with_its_reason(RefundFailureReason reason, string label)
     {
         using var recorder = new MeterRecorder(PaymentWebhookMetrics.MeterName);
