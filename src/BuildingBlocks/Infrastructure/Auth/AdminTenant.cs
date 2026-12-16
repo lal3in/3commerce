@@ -8,7 +8,7 @@ namespace ThreeCommerce.BuildingBlocks.Infrastructure.Auth;
 /// The tenant an admin request acts for (audit D1, ADR-0091). It comes from the caller's gateway-minted <c>tenant</c>
 /// claim — never from a query or body <c>tenantId</c> on its own. A request MAY name a tenant (the Admin console's tenant
 /// field, the CLI's <c>--tenant</c>), but that tenant is honoured only when <see cref="InternalClaimsAuth.CanActForTenant"/>
-/// allows it: the caller's own tenant, or any tenant for platform staff (<see cref="InternalClaimsAuth.MasterRole"/>).
+/// allows it: the caller's own tenant, or any tenant for platform staff (<see cref="InternalClaimsAuth.IsPlatformStaff"/>).
 /// <list type="bullet">
 /// <item>a named tenant the caller cannot act for → <c>403</c> problem+json, <c>errorCode: tenant_forbidden</c>;</item>
 /// <item>no tenant claim at all → the same <c>403</c> (fail closed: nothing is resolved from configuration);</item>

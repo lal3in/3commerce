@@ -291,6 +291,7 @@ public sealed class AuthService(
             {
                 x.Session,
                 x.User,
+                x.Principal.IsPlatformAdmin,
                 // The step-up posture (ADR-0085): a confirmed factor, else whether the effective MFA policy demands one.
                 Enrolled = db.MfaEnrollments.Any(e => e.UserId == x.User.Id && e.ConfirmedAt != null),
                 TenantPolicy = db.Tenants.Where(t => t.Id == x.User.TenantId).Select(t => (MfaRequirement?)t.MfaPolicy).FirstOrDefault(),
@@ -305,7 +306,8 @@ public sealed class AuthService(
                 row.Session.StrongAuthAt, row.Session.StrongAuthAt != null ? "pwd otp" : "pwd", row.User.EmailVerified,
                 row.User.SupplierEntityId,
                 MfaPostures.Of(row.Enrolled, new MfaPolicy(platformMfa.Minimum, row.TenantPolicy ?? MfaRequirement.Disabled)
-                    .RequiresMfa(row.User.Role == Roles.Admin)));
+                    .RequiresMfa(row.User.Role == Roles.Admin)),
+                row.IsPlatformAdmin);
         if (result is not null)
         {
             await sessionCache.SetAsync(hash, result, ct);

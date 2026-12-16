@@ -51,17 +51,19 @@ public static class DevAdminSeeder
     /// <summary>
     /// Creates one admin user (principal + Staff owner membership + the built-in admin role) in <paramref name="tenantId"/>.
     /// The caller holds the tenant scope. Development-only callers: the seeder above and <c>POST /dev/admins</c>.
+    /// <paramref name="platformAdmin"/> makes the principal platform staff (the seed admin is; ADR-0093) — false gives a
+    /// tenant admin who may act only for <paramref name="tenantId"/>.
     /// </summary>
     public static async Task<Guid> CreateAdminAsync(
         IdentityDbContext db, IPasswordHasher hasher, IdentityBootstrapper bootstrapper, Guid tenantId,
-        string email, string password, DateTimeOffset now, CancellationToken ct)
+        string email, string password, DateTimeOffset now, CancellationToken ct, bool platformAdmin = true)
     {
         var principal = new ThreeCommerce.Identity.Domain.Tenancy.Principal
         {
             Id = Guid.CreateVersion7(),
             Type = ThreeCommerce.Identity.Domain.Tenancy.PrincipalType.Human,
             DisplayName = email.ToLowerInvariant(),
-            IsPlatformAdmin = true,
+            IsPlatformAdmin = platformAdmin,
             CreatedAt = now,
         };
         db.Principals.Add(principal);
