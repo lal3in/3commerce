@@ -216,7 +216,7 @@ public static class StorefrontEndpoints
         CancellationToken cancellationToken)
     {
         var storefront = await db.Storefronts.AsNoTracking().SingleOrDefaultAsync(s => s.Id == id, cancellationToken);
-        if (storefront is null)
+        if (storefront is null || !AdminTenant.Owns(user, storefront.TenantId))
         {
             return TypedResults.NotFound();
         }
@@ -295,21 +295,28 @@ public static class StorefrontEndpoints
         return path.Length == 0 ? string.Empty : path.Split('/')[^1];
     }
 
-    private static async Task<Ok<List<StorefrontResponse>>> List(
-        Guid tenantId,
+    private static async Task<Results<Ok<List<StorefrontResponse>>, ProblemHttpResult>> List(
+        Guid? tenantId,
+        ClaimsPrincipal user,
         CatalogDbContext db,
         CancellationToken cancellationToken)
     {
+        // Audit D3 (ADR-0093): the caller's own tenant; a named other tenant only for platform staff.
+        if (AdminTenant.Resolve(user, tenantId, out var tenant) is { } forbidden)
+        {
+            return forbidden;
+        }
+
         var storefronts = await db.Storefronts.AsNoTracking()
             .Include(s => s.Domains)
-            .Where(s => s.TenantId == tenantId && s.State != StorefrontState.Archived)
+            .Where(s => s.TenantId == tenant && s.State != StorefrontState.Archived)
             .OrderBy(s => s.Name)
             .Select(s => ToResponse(s))
             .ToListAsync(cancellationToken);
         return TypedResults.Ok(storefronts);
     }
 
-    private static async Task<Results<Created<StorefrontResponse>, ValidationProblem, Conflict<string>>> Create(
+    private static async Task<Results<Created<StorefrontResponse>, ValidationProblem, Conflict<string>, ProblemHttpResult>> Create(
         CreateStorefrontRequest request,
         CatalogDbContext db,
         StorefrontPasswordHasher hasher,
@@ -319,12 +326,17 @@ public static class StorefrontEndpoints
         TimeProvider time,
         CancellationToken cancellationToken)
     {
-        if (await db.Storefronts.AnyAsync(s => s.TenantId == request.TenantId && s.Name == request.Name.Trim(), cancellationToken))
+        if (AdminTenant.Resolve(user, request.TenantId, out var tenantId) is { } forbidden)
+        {
+            return forbidden;
+        }
+
+        if (await db.Storefronts.AnyAsync(s => s.TenantId == tenantId && s.Name == request.Name.Trim(), cancellationToken))
         {
             return TypedResults.Conflict($"Storefront '{request.Name}' already exists for this tenant.");
         }
 
-        var currencyError = await ValidateCurrencyAsync(db, request.TenantId, request.Currency, cancellationToken);
+        var currencyError = await ValidateCurrencyAsync(db, tenantId, request.Currency, cancellationToken);
         if (currencyError is not null)
         {
             return TypedResults.ValidationProblem(new Dictionary<string, string[]> { [nameof(request.Currency)] = [currencyError] });
@@ -332,7 +344,7 @@ public static class StorefrontEndpoints
 
         try
         {
-            var storefront = Storefront.Create(request.TenantId, request.Name, time.GetUtcNow());
+            var storefront = Storefront.Create(tenantId, request.Name, time.GetUtcNow());
             storefront.SetVisibility(request.Visibility, HashNewPassword(hasher, request.AccessPassword), time.GetUtcNow());
             storefront.ConfigureCommerce(request.PublicUrl ?? string.Empty, request.Currency ?? "EUR", request.TaxRegime, request.TaxRateBasisPoints, time.GetUtcNow());
             storefront.SetDiscount(request.DiscountBasisPoints, time.GetUtcNow());
@@ -371,7 +383,7 @@ public static class StorefrontEndpoints
         CancellationToken cancellationToken)
     {
         var source = await db.Storefronts.AsNoTracking().SingleOrDefaultAsync(s => s.Id == id, cancellationToken);
-        if (source is null)
+        if (source is null || !AdminTenant.Owns(user, source.TenantId))
         {
             return TypedResults.NotFound();
         }
@@ -457,7 +469,7 @@ public static class StorefrontEndpoints
         CancellationToken cancellationToken)
     {
         var storefront = await db.Storefronts.Include(s => s.Domains).SingleOrDefaultAsync(s => s.Id == id, cancellationToken);
-        if (storefront is null)
+        if (storefront is null || !AdminTenant.Owns(user, storefront.TenantId))
         {
             return TypedResults.NotFound();
         }
@@ -509,7 +521,7 @@ public static class StorefrontEndpoints
         CancellationToken cancellationToken)
     {
         var storefront = await db.Storefronts.Include(s => s.Domains).SingleOrDefaultAsync(s => s.Id == id, cancellationToken);
-        if (storefront is null)
+        if (storefront is null || !AdminTenant.Owns(user, storefront.TenantId))
         {
             return TypedResults.NotFound();
         }
@@ -534,11 +546,12 @@ public static class StorefrontEndpoints
 
     private static async Task<Results<Ok<StorefrontReadinessResponse>, NotFound>> Readiness(
         Guid id,
+        ClaimsPrincipal user,
         CatalogDbContext db,
         CancellationToken cancellationToken)
     {
         var storefront = await db.Storefronts.AsNoTracking().Include(s => s.Domains).SingleOrDefaultAsync(s => s.Id == id, cancellationToken);
-        if (storefront is null)
+        if (storefront is null || !AdminTenant.Owns(user, storefront.TenantId))
         {
             return TypedResults.NotFound();
         }
@@ -555,7 +568,7 @@ public static class StorefrontEndpoints
         IAuditRecorder audit, ClaimsPrincipal user, TimeProvider time, CancellationToken cancellationToken)
     {
         var sf = await db.Storefronts.AsNoTracking().SingleOrDefaultAsync(s => s.Id == id, cancellationToken);
-        if (sf is null)
+        if (sf is null || !AdminTenant.Owns(user, sf.TenantId))
         {
             return TypedResults.NotFound();
         }
@@ -596,7 +609,7 @@ public static class StorefrontEndpoints
         CancellationToken cancellationToken)
     {
         var storefront = await db.Storefronts.Include(s => s.Domains).SingleOrDefaultAsync(s => s.Id == id, cancellationToken);
-        if (storefront is null)
+        if (storefront is null || !AdminTenant.Owns(user, storefront.TenantId))
         {
             return TypedResults.NotFound();
         }
@@ -643,13 +656,15 @@ public static class StorefrontEndpoints
     private static async Task<Results<Created<ProductPublicationResponse>, NotFound, Conflict<string>, ValidationProblem>> AssignProduct(
         Guid id,
         AssignProductRequest request,
+        ClaimsPrincipal user,
         CatalogDbContext db,
         TimeProvider time,
         CancellationToken cancellationToken)
     {
         var storefront = await db.Storefronts.AsNoTracking().SingleOrDefaultAsync(s => s.Id == id, cancellationToken);
         var product = await db.Products.Include(p => p.Variants).SingleOrDefaultAsync(p => p.Id == request.ProductId, cancellationToken);
-        if (storefront is null || product is null || storefront.TenantId != product.TenantId)
+        if (storefront is null || product is null || storefront.TenantId != product.TenantId
+            || !AdminTenant.Owns(user, storefront.TenantId))
         {
             return TypedResults.NotFound();
         }
@@ -677,6 +692,7 @@ public static class StorefrontEndpoints
     private static async Task<Results<Ok<ProductPublicationReadinessResponse>, NotFound>> ProductReadiness(
         Guid id,
         Guid productId,
+        ClaimsPrincipal user,
         CatalogDbContext db,
         ProductTypeShippingPolicyService policySvc,
         CancellationToken cancellationToken)
@@ -684,7 +700,7 @@ public static class StorefrontEndpoints
         var publication = await db.ProductPublications.AsNoTracking().Include(p => p.Variants)
             .SingleOrDefaultAsync(p => p.StorefrontId == id && p.ProductId == productId, cancellationToken);
         var product = await db.Products.AsNoTracking().Include(p => p.Variants).SingleOrDefaultAsync(p => p.Id == productId, cancellationToken);
-        if (publication is null || product is null)
+        if (publication is null || product is null || !AdminTenant.Owns(user, publication.TenantId))
         {
             return TypedResults.NotFound();
         }
@@ -717,7 +733,7 @@ public static class StorefrontEndpoints
         var publication = await db.ProductPublications.Include(p => p.Variants)
             .SingleOrDefaultAsync(p => p.StorefrontId == storefrontId && p.ProductId == productId, cancellationToken);
         var product = await db.Products.Include(p => p.Variants).SingleOrDefaultAsync(p => p.Id == productId, cancellationToken);
-        if (publication is null || product is null)
+        if (publication is null || product is null || !AdminTenant.Owns(user, publication.TenantId))
         {
             return TypedResults.NotFound();
         }
@@ -749,10 +765,10 @@ public static class StorefrontEndpoints
             || v.Prices.Any(p => string.Equals(p.Currency, currency, StringComparison.OrdinalIgnoreCase)));
 
     private static async Task<Results<Ok<List<StorefrontProductResponse>>, NotFound>> ListStorefrontProducts(
-        Guid id, CatalogDbContext db, CancellationToken cancellationToken)
+        Guid id, ClaimsPrincipal user, CatalogDbContext db, CancellationToken cancellationToken)
     {
         var storefront = await db.Storefronts.AsNoTracking().SingleOrDefaultAsync(s => s.Id == id, cancellationToken);
-        if (storefront is null)
+        if (storefront is null || !AdminTenant.Owns(user, storefront.TenantId))
         {
             return TypedResults.NotFound();
         }
@@ -777,11 +793,11 @@ public static class StorefrontEndpoints
     }
 
     private static async Task<Results<Ok<List<ProductStorefrontResponse>>, NotFound>> ListProductStorefronts(
-        Guid productId, CatalogDbContext db, CancellationToken cancellationToken)
+        Guid productId, ClaimsPrincipal user, CatalogDbContext db, CancellationToken cancellationToken)
     {
         var product = await db.Products.AsNoTracking().Include(p => p.Variants).ThenInclude(v => v.Prices)
             .SingleOrDefaultAsync(p => p.Id == productId, cancellationToken);
-        if (product is null)
+        if (product is null || !AdminTenant.Owns(user, product.TenantId))
         {
             return TypedResults.NotFound();
         }
