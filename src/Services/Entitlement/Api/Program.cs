@@ -16,7 +16,11 @@ builder.Services.AddOpenApi();
 builder.Services.AddValidation();
 builder.Services.AddDbContext<EntitlementDbContext>(options =>
     options.UseNpgsql(builder.Configuration.GetConnectionString("Database"), o => o.MigrationsHistoryTable("__EFMigrationsHistory", "public")));
-builder.Services.AddServiceBus<EntitlementDbContext>(builder.Configuration, bus => bus.AddConsumer<EntitlementIssuingConsumer>());
+builder.Services.AddServiceBus<EntitlementDbContext>(builder.Configuration, bus =>
+{
+    bus.AddConsumer<EntitlementIssuingConsumer>();
+    bus.AddConsumer<EntitlementRevocationConsumer>(); // a full refund / lost chargeback revokes the access (ADR-0096)
+});
 builder.Services.AddServiceHealth<EntitlementDbContext>();
 builder.Services.AddInternalClaimsAuth(builder.Configuration, builder.Environment);
 builder.Services.AddSingleton(TimeProvider.System);

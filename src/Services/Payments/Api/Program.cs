@@ -44,6 +44,7 @@ builder.Services.AddServiceBus<PaymentsDbContext>(builder.Configuration, bus =>
     bus.AddConsumer<AuthorizePaymentConsumer>();
     bus.AddConsumer<ExecuteRefundConsumer>();
     bus.AddConsumer<PaymentsOrderCancelledConsumer>(); // a cancelled order's intent is voided, a late success refunded (ADR-0076)
+    bus.AddConsumer<PaymentsSubscriptionReversalConsumer>(); // a full refund / lost chargeback ends the subscription (ADR-0096)
     bus.AddConsumer<RefundPostingConsumer>();
     bus.AddConsumer<SubscriptionRequestedConsumer>();
     bus.AddConsumer<UsageOverageChargeConsumer>();
