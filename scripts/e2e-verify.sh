@@ -542,6 +542,11 @@
 #       records service_health_ready 0 and names the check, Degraded still counts as ready, a process without checks
 #       reports 1 (the heartbeat); AddServiceHealth registers ONE publisher every 30 s; AddServiceBus adds the outbox
 #       backlog sampler; a failed refund is counted with its reason label
+#   A3zz15 Unit · Payments tenant binding (ADR-0091, audit D1; SupplierPayableTests + RefundReversalSplitTests +
+#       OrphanPaymentRefundTests): a payout bank account is never approved by its creator or its last editor (a third
+#       operator approves); a RefundRequested bound to another tenant reaches no payment (RefundFailed NoCapturedPayment,
+#       nothing refunded) while one bound to the payment's tenant refunds it and records the refund under that tenant; an
+#       orphan refund (ADR-0076) is requested and audited under the payment's tenant, not the host default
 #   A4  Integration · spine: outbox atomicity, durable redelivery, inbox idempotency
 #       (every fixture's teardown also fails the run if a test left a service host running —
 #       TestHostTracker; the check below treats an xUnit 'Cleanup Failure' as a failure)
@@ -628,7 +633,8 @@
 #       approval are refused (Denied support.rma.admin_refund / support.rma.approve, the RMA stays Requested) while
 #       its return REQUEST is accepted, and Support's approval reaches RefundIssued with the trial balance 0;
 #       GET /me/permissions lists payment.refund for Finance and Support, not Ops, nothing for an unknown user. The other refund suites (A4e,
-#       A6d, RefundIdempotencyTests …) refund as the seeded bootstrap admin
+#       A6d, RefundIdempotencyTests …) refund as the seeded bootstrap admin; since ADR-0091 every refund names a seeded
+#       payment of the caller's tenant (an unknown order is a 404)
 #   A4j Integration · saved default business identity (ADR-0063 P3b): over HTTP (ProfileBusinessIdentityEndpointTests)
 #       GET /me/business-identity is 204 until a PUT stores the identity normalized (DE123456789 / DE, scheme a
 #       NUMBER, also on GET /me), a PUT without a tax ID drops the old one, DELETE clears it; six malformed bodies
@@ -768,6 +774,20 @@
 #       job still runs; the lock is released when the run ends so the next tick runs. CI's helm lint step also asserts the
 #       prod render fails without database.passwordsSecret, renders no _dev password, has startup/liveness probes and only
 #       renders PDB/HPA when asked
+#   A4ll Integration · Payments admin bound to the caller's tenant (ADR-0091, audit D1; PaymentsTenantBindingTests, Phase4
+#       with the in-process Identity PDP): a NON-platform tenant-B admin (membership + built-in role in B) gets 404 on
+#       tenant A's order + charge refunds, payment-account readiness/update/lifecycle, payout bank-account
+#       update/approve/reject and subscription detail/renew/cancel, 403 tenant_forbidden when it names tenant A (ledger
+#       entries/balances, payment-account list/create, bank-account list/create, instructions, subscriptions), and never
+#       sees A's store postings (entries, balances, chart 404) — nothing of A's moves; tenant A's own admin and master
+#       staff acting for A (CanActForTenant) see A's books/accounts/subscription and refund A's order and charge, executed
+#       AND audited under tenant A; the host default tenant's admin does not see A's books; four-eyes end to end (creator
+#       and re-keying editor get 403 four_eyes_required + a Denied audit entry, a third operator approves). The backfill
+#       (PaymentTenantBackfillTests) migrates a scratch DB to the migration before PaymentTenantBinding, writes the old
+#       shape, migrates: renewal → subscription's tenant, usage charge → its charge's, subscription order → the
+#       subscription's, storefront payment → its payment account's, else the seeded default; refunds → their payment's
+#       (by intent, else the order's), else default; storefront projections → payment account's, else NULL; no zero
+#       tenant and no zero column default left
 #   A5  Integration · Identity auth: register no-enumeration, logout revocation,
 #       /me requires claims, wrong password rejected, reset revokes sessions;
 #       master-admin user mgmt (list / reset temp password — revokes sessions, clears lockout, sets must-change /
@@ -1594,6 +1614,11 @@ run_automated() {
   if dotnet test "$ROOT/tests/3commerce.IntegrationTests" --no-build \
       --filter 'Category!=Integration&FullyQualifiedName~OpsAlertMetricsTests' 2>&1 \
       | grep -q 'Failed: *0'; then pass "A3zz14 alert metrics"; else fail "A3zz14 alert metrics"; fi
+
+  stage "A3zz15 Payments tenant binding (ADR-0091) — four-eyes payout approval, tenant-bound refund execution, orphan refund tenant"
+  if dotnet test "$ROOT/3commerce.sln" --no-build \
+      --filter 'Category!=Integration&(FullyQualifiedName~SupplierPayableTests|FullyQualifiedName~RefundReversalSplitTests|FullyQualifiedName~OrphanPaymentRefundTests)' 2>&1 \
+      | grep -q 'Failed: *0'; then pass "A3zz15 payments tenant binding"; else fail "A3zz15 payments tenant binding"; fi
 
   stage "A4–A6  Integration tests (Testcontainers — Docker required)"
   local out; out="$(dotnet test "$ROOT/tests/3commerce.IntegrationTests" --no-build --filter 'Category=Integration' 2>&1)"

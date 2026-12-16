@@ -338,6 +338,20 @@ Payment account lifecycle data is Payments-owned: tenant defaults plus storefron
 > answered `200` like any other: the sale is booked and refunded in full at once (`RefundRequested`, `Kind`
 > Cancellation), and no `PaymentSucceeded` is published. Metrics `payments_orphan_payment_refunded_total{trigger}` /
 > `payments_cancelled_order_payment_total{outcome}`. No endpoint changed.
+>
+> **Tenant binding (audit D1, ADR-0091).** Every `/admin/*` route above acts for the CALLER'S tenant (the gateway-minted
+> `tenant` claim). The `tenantId` a route accepts — `?tenantId=` on the payment-account, supplier-payout, subscription and
+> ledger reads (now optional everywhere, default = the caller's tenant), body `tenantId` on the payment-account,
+> bank-account and instruction creates — is honoured only when `CanActForTenant` allows it (own tenant, or platform staff
+> with the `master` role); otherwise **403** problem+json `errorCode: tenant_forbidden` (also when the caller carries no
+> tenant). A row loaded by id that belongs to another tenant answers **404** (payment accounts, bank accounts,
+> instructions, subscriptions). `POST /admin/refunds` answers **404** problem when the order / `chargeReference` has no
+> payment of a tenant the caller may act for (checked after the permission + step-up gates, before the idempotency guard);
+> the refund and its audit entry are recorded under the payment's tenant, and `RefundRequested.TenantId` (appended) binds
+> the execution to it. Ledger reads (`entries`, `balances`, `accounts`, `storefronts/{id}/chart`) show only the acting
+> tenant's stores' postings (the host default tenant also sees the shared legacy accounts and stores of no known tenant);
+> another tenant's store chart is **404**. Payout bank-account approval is **four-eyes**: the account's creator or last
+> editor gets **403** problem `errorCode: four_eyes_required` (+ a Denied audit entry). Response shapes are unchanged.
 
 ## Fulfillment (`/api/fulfillment`)
 
