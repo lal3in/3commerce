@@ -335,6 +335,10 @@ namespace ThreeCommerce.Payments.Infrastructure.Migrations
 
                     b.HasIndex("Reference");
 
+                    b.HasIndex(new[] { "Reference" }, "IX_JournalEntries_DisputeReference")
+                        .IsUnique()
+                        .HasFilter("\"Reference\" LIKE '%:chargeback' OR \"Reference\" LIKE '%:chargeback-reinstate'");
+
                     b.ToTable("JournalEntries", "payments");
                 });
 
@@ -591,6 +595,7 @@ namespace ThreeCommerce.Payments.Infrastructure.Migrations
                         .HasColumnType("text");
 
                     b.Property<long>("RefundedMinor")
+                        .IsConcurrencyToken()
                         .HasColumnType("bigint");
 
                     b.Property<bool>("SavePaymentMethodRequested")

@@ -3,7 +3,7 @@ namespace ThreeCommerce.BuildingBlocks.Contracts.Payments;
 /// <summary>
 /// The negative outcome of the single refund execution path (ADR-0014), published whenever a
 /// <see cref="RefundRequested"/> cannot be executed: no captured payment, an amount the remaining
-/// balance cannot cover, or a provider decline.
+/// balance cannot cover, a provider decline, or a disputed / charged-back payment.
 /// <para>
 /// It exists because those cases used to be a LOG LINE and a silent return, which left the requesting
 /// RMA saga parked in RefundPending forever — no refund, no failure, nothing an operator could see.
@@ -24,4 +24,10 @@ public enum RefundFailureReason
 
     /// <summary>The payment provider declined the refund.</summary>
     ProviderDeclined = 3,
+
+    /// <summary>
+    /// The payment is disputed or was charged back (ADR-0094): the dispute already reversed what was still standing, so a
+    /// refund would return the same money twice. Refundable again once the dispute is won.
+    /// </summary>
+    PaymentDisputed = 4,
 }

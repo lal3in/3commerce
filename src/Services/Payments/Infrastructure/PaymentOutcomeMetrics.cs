@@ -61,6 +61,7 @@ public static class PaymentOutcomeMetrics
         RefundFailureReason.NoCapturedPayment => "no_captured_payment",
         RefundFailureReason.AmountExceedsRemaining => "amount_exceeds_remaining",
         RefundFailureReason.ProviderDeclined => "provider_declined",
+        RefundFailureReason.PaymentDisputed => "payment_disputed",
         _ => "other",
     };
 }

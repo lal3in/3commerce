@@ -2,6 +2,7 @@ using MassTransit;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
+using Npgsql;
 using ThreeCommerce.BuildingBlocks.Contracts.Payments;
 using ThreeCommerce.BuildingBlocks.Infrastructure.Redis;
 using ThreeCommerce.Payments.Domain;
@@ -29,6 +30,14 @@ public enum WebhookOutcome
     /// recorded, security-logged — answer 2xx (the owning account's own delivery applies it).
     /// </summary>
     SignerRefused = 5,
+
+    /// <summary>
+    /// Lost a race with another change of the same payment (ADR-0094) — a concurrent dispute event that booked the same
+    /// reversal, a refund or status change that committed meanwhile: nothing applied, NOT recorded — answer non-2xx so
+    /// the provider redelivers it; the redelivery applies it on the winner's state (a reversal already booked is not
+    /// booked again).
+    /// </summary>
+    Conflicted = 6,
 }
 
 /// <summary>
@@ -88,7 +97,39 @@ public sealed partial class PaymentEventProcessor(
     /// usage charge attempt) only when the signature may change THAT payment (<see cref="WebhookSignature.Admits"/>, audit D2,
     /// ADR-0092) — checked once the payment is resolved and before anything is written; refused, nothing is recorded.
     /// </summary>
+    /// <para>
+    /// Two deliveries that change the same payment at once (Stripe sends <c>charge.dispute.created</c> and
+    /// <c>charge.dispute.funds_withdrawn</c> together; a refund may commit meanwhile) cannot both apply: the payment's
+    /// status and refunded amount are concurrency tokens and a dispute reversal / reinstatement reference is unique
+    /// (ADR-0076, ADR-0094). The loser's whole unit of work rolls back and it is answered <see cref="WebhookOutcome.Conflicted"/>.
+    /// </para>
     public async Task<WebhookOutcome> ProcessAsync(PaymentWebhookEvent ev, WebhookSignature signature, CancellationToken ct)
+    {
+        try
+        {
+            return await ApplyAsync(ev, signature, ct);
+        }
+        catch (DbUpdateException e) when (IsLostRace(e))
+        {
+            db.ChangeTracker.Clear(); // the inbox row, the reversal, the staged outbox messages: none of it was committed
+            logger.LogWarning(
+                "Webhook {EventId} ({Kind}) for intent {Intent} lost a race with another change of its payment ({Conflict}); not recorded — the provider redelivers it",
+                ev.EventId, ev.Kind, ev.PaymentIntentId, e is DbUpdateConcurrencyException ? "concurrency token" : PaymentsDbContext.DisputeReferenceIndex);
+            PaymentWebhookMetrics.RecordConflict(ev.Kind.ToString());
+            return WebhookOutcome.Conflicted;
+        }
+    }
+
+    /// <summary>
+    /// A save that lost to a concurrent writer of the same payment: the status / refunded amount it was read with changed
+    /// (<see cref="DbUpdateConcurrencyException"/>), or the dispute reversal / reinstatement it books was booked by the
+    /// other delivery first (23505 on <see cref="PaymentsDbContext.DisputeReferenceIndex"/>).
+    /// </summary>
+    internal static bool IsLostRace(DbUpdateException e) =>
+        e is DbUpdateConcurrencyException
+        || e.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: PaymentsDbContext.DisputeReferenceIndex };
+
+    private async Task<WebhookOutcome> ApplyAsync(PaymentWebhookEvent ev, WebhookSignature signature, CancellationToken ct)
     {
         var dedupeKey = "webhook:" + ev.EventId;
 
@@ -438,7 +479,8 @@ public sealed partial class PaymentEventProcessor(
 
     /// <summary>
     /// Books the dispute reversal exactly once (idempotent on <see cref="Payment.ChargebackReference"/>:
-    /// <c>{orderId}:chargeback</c>, or <c>{chargeReference}:chargeback</c> for a renewal / usage charge) and
+    /// <c>{orderId}:chargeback</c>, or <c>{chargeReference}:chargeback</c> for a renewal / usage charge — unique in the
+    /// ledger, so a concurrent delivery that also found none loses at the commit, ADR-0094) and
     /// flips the payment to <see cref="PaymentStatus.Disputed"/> with the given sub-status. Safe to call from
     /// created / funds-withdrawn / (legacy) chargeback-opened events and from the lost path — only the first
     /// call posts the journal entry and publishes <see cref="PaymentDisputed"/>.
