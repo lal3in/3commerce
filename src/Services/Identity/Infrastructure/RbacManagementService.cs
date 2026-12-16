@@ -11,29 +11,63 @@ namespace ThreeCommerce.Identity.Infrastructure;
 /// </summary>
 public sealed class RbacManagementService(IdentityDbContext db, ISessionCache sessionCache)
 {
-    public async Task SetRolePermissionsAsync(Guid roleId, IReadOnlyList<string> permissionKeys, CancellationToken cancellationToken)
+    /// <summary>
+    /// Replaces a custom role's permissions. A built-in or system role's permission set is code-defined — the bootstrapper
+    /// re-applies its template at every login, so an edit would not stick — and is refused (audit D3): duplicate the role
+    /// to customise it.
+    /// </summary>
+    public async Task<SetRolePermissionsResult> SetRolePermissionsAsync(Guid roleId, IReadOnlyList<string> permissionKeys, CancellationToken cancellationToken)
     {
         var role = await db.Roles.Include(r => r.Permissions)
-            .SingleAsync(r => r.Id == roleId, cancellationToken);
+            .SingleOrDefaultAsync(r => r.Id == roleId, cancellationToken);
+        if (role is null)
+        {
+            return SetRolePermissionsResult.NotFound;
+        }
+
+        if (role.IsBuiltIn || role.IsSystem)
+        {
+            return SetRolePermissionsResult.BuiltIn;
+        }
 
         RbacRules.SetPermissions(role, permissionKeys);
         await InvalidatePrincipalsForRoleAsync(roleId, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
+        return SetRolePermissionsResult.Updated;
     }
 
-    public async Task AssignRoleAsync(Guid membershipId, Guid roleId, CancellationToken cancellationToken)
+    /// <summary>
+    /// Assigns a role to a tenant membership. The role must belong to the membership's own tenant (audit D3): a role of
+    /// another tenant — or a tenant-less template — would grant that tenant's permission set inside this one.
+    /// </summary>
+    public async Task<AssignRoleResult> AssignRoleAsync(Guid membershipId, Guid roleId, CancellationToken cancellationToken)
     {
+        var membershipTenant = await db.TenantMemberships.Where(m => m.Id == membershipId)
+            .Select(m => (Guid?)m.TenantId).SingleOrDefaultAsync(cancellationToken);
+        var roleTenant = await db.Roles.Where(r => r.Id == roleId)
+            .Select(r => new { r.TenantId }).SingleOrDefaultAsync(cancellationToken);
+        if (membershipTenant is null || roleTenant is null)
+        {
+            return AssignRoleResult.NotFound;
+        }
+
+        if (roleTenant.TenantId != membershipTenant)
+        {
+            return AssignRoleResult.TenantMismatch;
+        }
+
         var exists = await db.MembershipRoles.AnyAsync(
             mr => mr.TenantMembershipId == membershipId && mr.RoleId == roleId,
             cancellationToken);
         if (exists)
         {
-            return;
+            return AssignRoleResult.Assigned;
         }
 
         db.MembershipRoles.Add(new MembershipRole { TenantMembershipId = membershipId, RoleId = roleId });
         await InvalidatePrincipalForMembershipAsync(membershipId, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
+        return AssignRoleResult.Assigned;
     }
 
     public async Task RemoveRoleAsync(Guid membershipId, Guid roleId, CancellationToken cancellationToken)
@@ -122,6 +156,20 @@ public sealed class RbacManagementService(IdentityDbContext db, ISessionCache se
             await sessionCache.InvalidateUserAsync(userId, cancellationToken);
         }
     }
+}
+
+public enum SetRolePermissionsResult
+{
+    Updated,
+    NotFound,
+    BuiltIn,
+}
+
+public enum AssignRoleResult
+{
+    Assigned,
+    NotFound,
+    TenantMismatch,
 }
 
 public enum DeleteRoleResult

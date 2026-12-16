@@ -582,6 +582,7 @@
   <data name="Rbac.Badge.Custom" xml:space="preserve"><value>自訂</value></data>
   <data name="Rbac.Edit.Tip" xml:space="preserve"><value>編輯呢個角色嘅權限。</value></data>
   <data name="Rbac.Edit.SystemTip" xml:space="preserve"><value>系統角色由平台管理。</value></data>
+  <data name="Rbac.Edit.BuiltInTip" xml:space="preserve"><value>內置角色嘅權限由平台定義。複製呢個角色先可以自訂。</value></data>
   <data name="Rbac.Duplicate" xml:space="preserve"><value>複製</value></data>
   <data name="Rbac.Duplicate.Tip" xml:space="preserve"><value>建立一個新角色，預先填入呢個角色嘅權限。</value></data>
   <data name="Rbac.Delete.Tip" xml:space="preserve"><value>刪除呢個自訂角色。㩒兩次確認。</value></data>

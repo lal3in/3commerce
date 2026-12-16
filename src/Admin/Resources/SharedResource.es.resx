@@ -582,6 +582,7 @@
   <data name="Rbac.Badge.Custom" xml:space="preserve"><value>personalizado</value></data>
   <data name="Rbac.Edit.Tip" xml:space="preserve"><value>Edite los permisos de este rol.</value></data>
   <data name="Rbac.Edit.SystemTip" xml:space="preserve"><value>Los roles de sistema los gestiona la plataforma.</value></data>
+  <data name="Rbac.Edit.BuiltInTip" xml:space="preserve"><value>Los permisos de los roles integrados los define la plataforma. Duplique el rol para personalizarlo.</value></data>
   <data name="Rbac.Duplicate" xml:space="preserve"><value>Duplicar</value></data>
   <data name="Rbac.Duplicate.Tip" xml:space="preserve"><value>Cree un nuevo rol precargado con los permisos de este rol.</value></data>
   <data name="Rbac.Delete.Tip" xml:space="preserve"><value>Elimine este rol personalizado. Haga clic dos veces para confirmar.</value></data>
