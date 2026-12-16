@@ -27,7 +27,7 @@ public class AuditTimelineProjectionTests(Phase4Fixture fixture)
     private HttpClient AuditAdmin()
     {
         var client = fixture.Audit.CreateClient();
-        client.DefaultRequestHeaders.Add(InternalClaimsAuth.HeaderName, fixture.MintInternalClaims(Guid.CreateVersion7(), "admin"));
+        client.DefaultRequestHeaders.Add(InternalClaimsAuth.HeaderName, fixture.MintInternalClaims(Guid.CreateVersion7(), "admin", platformAdmin: true)); // reads every test tenant (ADR-0093)
         return client;
     }
 

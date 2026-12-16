@@ -60,7 +60,7 @@ public sealed class Phase4Fixture : IAsyncLifetime
     /// Claims of a bootstrap-shaped admin (MasterGlobal principal + Administrator role, seeded at start-up): the
     /// caller every refund-issuing test uses, since the admin role claim alone no longer refunds.
     /// </summary>
-    public string RefundAdminClaims() => MintInternalClaims(_refundAdminUserId, "admin");
+    public string RefundAdminClaims() => MintInternalClaims(_refundAdminUserId, "admin", platformAdmin: true);
 
     public async Task InitializeAsync()
     {

@@ -36,7 +36,7 @@ public class CurrencyCatalogTests(Phase2Fixture fixture) : IAsyncLifetime
         _public = _catalog.CreateClient();
         _admin = _catalog.CreateClient();
         _admin.DefaultRequestHeaders.Add(
-            InternalClaimsAuth.HeaderName, fixture.MintInternalClaims(Guid.CreateVersion7(), Roles.Admin));
+            InternalClaimsAuth.HeaderName, fixture.MintInternalClaims(Guid.CreateVersion7(), Roles.Admin, platformAdmin: true));
 
         using var scope = _catalog.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<CatalogDbContext>();

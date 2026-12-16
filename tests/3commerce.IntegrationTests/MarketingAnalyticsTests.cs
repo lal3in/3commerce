@@ -57,7 +57,7 @@ public class MarketingAnalyticsTests(Phase4Fixture fixture)
 
         // Admin read-back: sanitized payload, coarse IP only.
         using var admin = fixture.Marketing.CreateClient();
-        admin.DefaultRequestHeaders.Add(InternalClaimsAuth.HeaderName, fixture.MintInternalClaims(Guid.CreateVersion7(), "admin"));
+        admin.DefaultRequestHeaders.Add(InternalClaimsAuth.HeaderName, fixture.MintInternalClaims(Guid.CreateVersion7(), "admin", platformAdmin: true));
         var rows = (await admin.GetFromJsonAsync<List<EventRow>>($"/admin/analytics/events?tenantId={tenant}"))!;
         Assert.Equal(2, rows.Count);
         var pageView = Assert.Single(rows, r => r.EventId == id1);

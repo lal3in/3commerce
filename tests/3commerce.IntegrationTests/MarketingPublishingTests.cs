@@ -23,7 +23,7 @@ public class MarketingPublishingTests(Phase4Fixture fixture)
     private HttpClient Admin()
     {
         var client = fixture.Marketing.CreateClient();
-        client.DefaultRequestHeaders.Add(InternalClaimsAuth.HeaderName, fixture.MintInternalClaims(Guid.CreateVersion7(), "admin"));
+        client.DefaultRequestHeaders.Add(InternalClaimsAuth.HeaderName, fixture.MintInternalClaims(Guid.CreateVersion7(), "admin", platformAdmin: true));
         return client;
     }
 

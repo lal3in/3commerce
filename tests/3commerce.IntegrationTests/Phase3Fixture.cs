@@ -141,7 +141,7 @@ public sealed class Phase3Fixture : IAsyncLifetime
     /// Claims of a bootstrap-shaped admin (MasterGlobal principal + Administrator role, seeded at start-up): the
     /// caller every refund-issuing test uses, since the admin role claim alone no longer refunds.
     /// </summary>
-    public string RefundAdminClaims() => MintInternalClaims(_refundAdminUserId, "admin");
+    public string RefundAdminClaims() => MintInternalClaims(_refundAdminUserId, "admin", platformAdmin: true);
 
     /// <summary>
     /// A Catalog host on the SAME broker as Ordering, created on first use: its admin endpoints publish

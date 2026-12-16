@@ -217,7 +217,7 @@ public sealed class RefundAttributionTests(Phase4Fixture fixture) : IAsyncLifeti
         var gross = taxInclusive ? 90_347L : 94_864L;
         await fixture.SeedSucceededPaymentAsync(orderId, grossMinor: gross, taxMinor: 4_517, shippingMinor: taxInclusive ? 474 : 499);
         await fixture.PublishAsync(new OrderConfirmed(
-            orderId, Guid.CreateVersion7(), "buyer@example.com", gross, "USD", Ship,
+            orderId, Phase4Fixture.DefaultTenantId, "buyer@example.com", gross, "USD", Ship,
             [
                 new OrderLineInfo(laptop, null, null, "Laptop", 1, FulfilmentType.Unassigned, BillingMode.OneTime, 85_000, 0, laptopLine,
                     TaxCategory.Standard, 500, taxInclusive ? 80_750 : 85_000, 4_250),
@@ -289,7 +289,7 @@ public sealed class RefundAttributionTests(Phase4Fixture fixture) : IAsyncLifeti
         var (keyboard, keyboardLine, lamp, lampLine) = (Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7());
         await fixture.SeedSucceededPaymentAsync(orderId, grossMinor: 11200, taxMinor: 0);
         await fixture.PublishAsync(new OrderConfirmed(
-            orderId, Guid.CreateVersion7(), "buyer@example.com", 11200, "EUR", Ship,
+            orderId, Phase4Fixture.DefaultTenantId, "buyer@example.com", 11200, "EUR", Ship,
             [
                 new OrderLineInfo(keyboard, null, null, "Keyboard", 2, FulfilmentType.Unassigned, BillingMode.OneTime, 5000, 700, LineId: keyboardLine),
                 new OrderLineInfo(lamp, null, null, "Lamp", 1, FulfilmentType.Unassigned, BillingMode.OneTime, 1900, 0, LineId: lampLine),
