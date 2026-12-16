@@ -324,6 +324,12 @@ namespace ThreeCommerce.Usage.Infrastructure.Migrations
                     b.Property<long>("UsedQuantity")
                         .HasColumnType("bigint");
 
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
                     b.HasKey("Id");
 
                     b.HasIndex("TenantId", "CustomerEmail", "Meter")
@@ -428,7 +434,10 @@ namespace ThreeCommerce.Usage.Infrastructure.Migrations
 
                     b.HasIndex("BalanceId");
 
-                    b.HasIndex("TenantId", "ReferenceId");
+                    b.HasIndex("TenantId", "ReferenceId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_UsageRecords_TenantId_ReferenceId")
+                        .HasFilter("\"ReferenceId\" IS NOT NULL");
 
                     b.ToTable("UsageRecords", "usage");
                 });
