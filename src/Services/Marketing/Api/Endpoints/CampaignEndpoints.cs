@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using System.Security.Claims;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
 using ThreeCommerce.BuildingBlocks.Infrastructure.Auth;
@@ -13,16 +14,17 @@ public static class CampaignEndpoints
     public static IEndpointRouteBuilder MapCampaigns(this IEndpointRouteBuilder app)
     {
         var group = app.MapGroup("/admin/campaigns").WithTags("Campaigns")
-            .RequireAuthorization(InternalClaimsAuth.AdminPolicy);
+            .RequireAuthorization(InternalClaimsAuth.AdminPolicy)
+            .BindAdminTenant(); // audit D3 (ADR-0093): query/body tenantId bound to the acting tenant
 
         group.MapGet("/", List);
         group.MapPost("/", Create);
-        group.MapPost("/{id:guid}/activate", (Guid id, MarketingDbContext db, TimeProvider clock, IConfiguration cfg, CancellationToken ct) =>
-            Transition(id, db, clock, cfg, ct, (c, now) => c.Activate(now)));
-        group.MapPost("/{id:guid}/pause", (Guid id, MarketingDbContext db, TimeProvider clock, IConfiguration cfg, CancellationToken ct) =>
-            Transition(id, db, clock, cfg, ct, (c, now) => c.Pause(now)));
-        group.MapPost("/{id:guid}/end", (Guid id, MarketingDbContext db, TimeProvider clock, IConfiguration cfg, CancellationToken ct) =>
-            Transition(id, db, clock, cfg, ct, (c, now) => c.End(now)));
+        group.MapPost("/{id:guid}/activate", (Guid id, ClaimsPrincipal user, MarketingDbContext db, TimeProvider clock, IConfiguration cfg, CancellationToken ct) =>
+            Transition(id, user, db, clock, cfg, ct, (c, now) => c.Activate(now)));
+        group.MapPost("/{id:guid}/pause", (Guid id, ClaimsPrincipal user, MarketingDbContext db, TimeProvider clock, IConfiguration cfg, CancellationToken ct) =>
+            Transition(id, user, db, clock, cfg, ct, (c, now) => c.Pause(now)));
+        group.MapPost("/{id:guid}/end", (Guid id, ClaimsPrincipal user, MarketingDbContext db, TimeProvider clock, IConfiguration cfg, CancellationToken ct) =>
+            Transition(id, user, db, clock, cfg, ct, (c, now) => c.End(now)));
         return app;
     }
 
@@ -53,10 +55,12 @@ public static class CampaignEndpoints
     }
 
     private static async Task<Results<Ok<CampaignDto>, NotFound, BadRequest<string>>> Transition(
-        Guid id, MarketingDbContext db, TimeProvider clock, IConfiguration config, CancellationToken ct, Action<Campaign, DateTimeOffset> apply)
+        Guid id, ClaimsPrincipal user, MarketingDbContext db, TimeProvider clock, IConfiguration config, CancellationToken ct,
+        Action<Campaign, DateTimeOffset> apply)
     {
         var campaign = await db.Campaigns.SingleOrDefaultAsync(c => c.Id == id, ct);
-        if (campaign is null)
+        // Another tenant's campaign is "not found" (audit D3, ADR-0093).
+        if (campaign is null || !AdminTenant.Owns(user, campaign.TenantId))
         {
             return TypedResults.NotFound();
         }

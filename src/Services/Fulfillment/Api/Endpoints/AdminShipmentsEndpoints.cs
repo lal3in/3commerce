@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using System.Security.Claims;
 using MassTransit;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
@@ -15,7 +16,8 @@ public static class AdminShipmentsEndpoints
     public static IEndpointRouteBuilder MapAdminShipments(this IEndpointRouteBuilder app)
     {
         var group = app.MapGroup("/admin/shipments").WithTags("Shipments")
-            .RequireAuthorization(InternalClaimsAuth.AdminPolicy);
+            .RequireAuthorization(InternalClaimsAuth.AdminPolicy)
+            .BindAdminTenant(); // audit D3 (ADR-0093): query/body tenantId bound to the acting tenant
 
         group.MapGet("/", List);
         group.MapPost("/{id:guid}/tracking", AssignTracking);
@@ -24,7 +26,8 @@ public static class AdminShipmentsEndpoints
         group.MapGet("/{id:guid}/packages", ListPackages);
 
         var packages = app.MapGroup("/admin/packages").WithTags("Packages")
-            .RequireAuthorization(InternalClaimsAuth.AdminPolicy);
+            .RequireAuthorization(InternalClaimsAuth.AdminPolicy)
+            .BindAdminTenant(); // audit D3 (ADR-0093): query/body tenantId bound to the acting tenant
         packages.MapPost("/{id:guid}/label", BuyLabel);
         packages.MapPost("/{id:guid}/tracking/refresh", RefreshTracking);
         return app;
@@ -71,9 +74,10 @@ public static class AdminShipmentsEndpoints
         new(p.Id, p.ShipmentId, p.WeightGrams, p.Carrier?.ToString(), p.TrackingNumber, p.LabelUrl, p.Status.ToString());
 
     private static async Task<Ok<List<ShipmentDto>>> List(
-        Guid? orderId, FulfillmentDbContext db, CancellationToken ct)
+        Guid? orderId, Guid? tenantId, FulfillmentDbContext db, CancellationToken ct)
     {
-        var query = db.Shipments.AsNoTracking().Include(s => s.Lines).AsQueryable();
+        // tenantId is bound to the acting tenant by the group's BindAdminTenant (audit D3, ADR-0093).
+        var query = db.Shipments.AsNoTracking().Include(s => s.Lines).Where(s => s.TenantId == tenantId);
         if (orderId is { } oid)
         {
             query = query.Where(s => s.OrderId == oid);
@@ -88,10 +92,11 @@ public static class AdminShipmentsEndpoints
     }
 
     private static async Task<Results<NoContent, NotFound>> AssignTracking(
-        Guid id, TrackingRequest request, FulfillmentDbContext db, IPublishEndpoint publisher, CancellationToken ct)
+        Guid id, TrackingRequest request, ClaimsPrincipal user, FulfillmentDbContext db, IPublishEndpoint publisher, CancellationToken ct)
     {
         var shipment = await db.Shipments.SingleOrDefaultAsync(s => s.Id == id, ct);
-        if (shipment is null)
+        // Another tenant's shipment is "not found" (audit D3, ADR-0093).
+        if (shipment is null || !AdminTenant.Owns(user, shipment.TenantId))
         {
             return TypedResults.NotFound();
         }

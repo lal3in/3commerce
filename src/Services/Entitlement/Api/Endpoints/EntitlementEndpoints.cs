@@ -12,7 +12,8 @@ public static class EntitlementEndpoints
     public static IEndpointRouteBuilder MapEntitlements(this IEndpointRouteBuilder app)
     {
         var group = app.MapGroup("/admin/entitlements").WithTags("Entitlements")
-            .RequireAuthorization(InternalClaimsAuth.AdminPolicy);
+            .RequireAuthorization(InternalClaimsAuth.AdminPolicy)
+            .BindAdminTenant(); // audit D3 (ADR-0093): query/body tenantId bound to the acting tenant
         group.MapGet("/", List);
 
         // Customer "my access" (mt7_6): scoped to the signed-in customer's tenant + email claims.

@@ -12,7 +12,8 @@ public static class DropshipEndpoints
     public static IEndpointRouteBuilder MapDropship(this IEndpointRouteBuilder app)
     {
         var group = app.MapGroup("/admin/dropship").WithTags("Dropship")
-            .RequireAuthorization(InternalClaimsAuth.AdminPolicy);
+            .RequireAuthorization(InternalClaimsAuth.AdminPolicy)
+            .BindAdminTenant(); // audit D3 (ADR-0093): query/body tenantId bound to the acting tenant
 
         group.MapGet("/orders", ListOrders);
         // Supplier feed — suppliers update availability (not dispatch/tracking) in v1.

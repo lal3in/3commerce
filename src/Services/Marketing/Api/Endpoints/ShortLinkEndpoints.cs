@@ -13,7 +13,8 @@ public static class ShortLinkEndpoints
     public static IEndpointRouteBuilder MapShortLinks(this IEndpointRouteBuilder app)
     {
         var group = app.MapGroup("/admin/short-links").WithTags("ShortLinks")
-            .RequireAuthorization(InternalClaimsAuth.AdminPolicy);
+            .RequireAuthorization(InternalClaimsAuth.AdminPolicy)
+            .BindAdminTenant(); // audit D3 (ADR-0093): query/body tenantId bound to the acting tenant
 
         group.MapGet("/", List);
         group.MapPost("/", Create);

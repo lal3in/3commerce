@@ -11,12 +11,14 @@ public static class OrderHoldEndpoints
     public static IEndpointRouteBuilder MapOrderHolds(this IEndpointRouteBuilder app)
     {
         var orders = app.MapGroup("/admin/orders").WithTags("Holds")
-            .RequireAuthorization(InternalClaimsAuth.AdminPolicy);
+            .RequireAuthorization(InternalClaimsAuth.AdminPolicy)
+            .BindAdminTenant(); // audit D3 (ADR-0093): query/body tenantId bound to the acting tenant
         orders.MapPost("/{orderId:guid}/holds", PlaceHold);
         orders.MapGet("/{orderId:guid}/holds", ListHolds);
 
         var holds = app.MapGroup("/admin/holds").WithTags("Holds")
-            .RequireAuthorization(InternalClaimsAuth.AdminPolicy);
+            .RequireAuthorization(InternalClaimsAuth.AdminPolicy)
+            .BindAdminTenant(); // audit D3 (ADR-0093): query/body tenantId bound to the acting tenant
         holds.MapPost("/{id:guid}/release", ReleaseHold);
         return app;
     }

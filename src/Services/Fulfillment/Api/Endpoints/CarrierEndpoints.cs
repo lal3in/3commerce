@@ -12,7 +12,8 @@ public static class CarrierEndpoints
     public static IEndpointRouteBuilder MapCarriers(this IEndpointRouteBuilder app)
     {
         var group = app.MapGroup("/admin/carriers").WithTags("Carriers")
-            .RequireAuthorization(InternalClaimsAuth.AdminPolicy);
+            .RequireAuthorization(InternalClaimsAuth.AdminPolicy)
+            .BindAdminTenant(); // audit D3 (ADR-0093): query/body tenantId bound to the acting tenant
 
         group.MapPost("/", Configure);
         group.MapGet("/", List);

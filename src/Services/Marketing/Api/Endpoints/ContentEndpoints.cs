@@ -19,7 +19,8 @@ public static class ContentEndpoints
     public static IEndpointRouteBuilder MapContent(this IEndpointRouteBuilder app)
     {
         var admin = app.MapGroup("/admin/content").WithTags("Content")
-            .RequireAuthorization(InternalClaimsAuth.AdminPolicy);
+            .RequireAuthorization(InternalClaimsAuth.AdminPolicy)
+            .BindAdminTenant(); // audit D3 (ADR-0093): query/body tenantId bound to the acting tenant
         admin.MapGet("/", List).WithSummary("List tenant content with status.");
         admin.MapPost("/", Create).WithSummary("Create content (version 1 draft).");
         admin.MapGet("/{id:guid}", Get).WithSummary("Content detail incl. draft payload + version list.");
