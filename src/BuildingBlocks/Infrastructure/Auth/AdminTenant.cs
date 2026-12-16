@@ -87,7 +87,7 @@ public static class AdminTenant
             }
             else if (IsRequestType(parameter.ParameterType)
                      && parameter.ParameterType.GetProperty("TenantId", BindingFlags.Public | BindingFlags.Instance) is
-                         { CanRead: true, CanWrite: true } property
+                     { CanRead: true, CanWrite: true } property
                      && IsTenantType(property.PropertyType))
             {
                 bindings.Add((i, property));
