@@ -6,7 +6,10 @@ namespace ThreeCommerce.Identity.Domain.Authz;
 /// </summary>
 public static class RbacRules
 {
-    /// <summary>A role may never reference a permission absent from the registry.</summary>
+    /// <summary>
+    /// A role may never reference a permission absent from the registry, nor a platform-only one: those are held by
+    /// platform staff alone, never granted through a tenant role (ADR-0092).
+    /// </summary>
     public static void EnsureKnownPermissions(IEnumerable<string> permissionKeys)
     {
         foreach (var key in permissionKeys)
@@ -14,6 +17,11 @@ public static class RbacRules
             if (!PermissionRegistry.IsKnown(key))
             {
                 throw new DomainRuleException($"Unknown permission '{key}'. Permissions are code-defined (PermissionRegistry).");
+            }
+
+            if (PermissionRegistry.IsPlatformOnly(key))
+            {
+                throw new DomainRuleException($"Permission '{key}' is held by platform staff only; no role can grant it.");
             }
         }
     }

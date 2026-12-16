@@ -1250,13 +1250,20 @@
   <data name="Sec.Policy.Name.Privileged" xml:space="preserve"><value>Required for privileged</value></data>
   <data name="Sec.Policy.Name.All" xml:space="preserve"><value>Required for all</value></data>
   <data name="Sec.Webhooks" xml:space="preserve"><value>Webhook signing secrets</value></data>
-  <data name="Sec.Webhooks.Intro" xml:space="preserve"><value>Provider webhook secrets (e.g. Stripe's &lt;code&gt;whsec_…&lt;/code&gt;). Values are stored server-side and only ever shown masked. To rotate: add the new secret (both verify), switch the provider, then deactivate the old one.</value></data>
+  <data name="Sec.Webhooks.Intro" xml:space="preserve"><value>Provider webhook secrets (e.g. Stripe's &lt;code&gt;whsec_…&lt;/code&gt;). Values are stored server-side and only ever shown masked. To rotate: add the new secret (both verify), switch the provider, then deactivate the old one. Platform staff only: a secret bound to a payment account applies only that account's payments; activating an account registers its own.</value></data>
   <data name="Sec.Col.Provider" xml:space="preserve"><value>Provider</value></data>
   <data name="Sec.Col.Secret" xml:space="preserve"><value>Secret</value></data>
   <data name="Sec.Col.Label" xml:space="preserve"><value>Label</value></data>
   <data name="Sec.Secret.Active" xml:space="preserve"><value>active</value></data>
   <data name="Sec.Secret.Deactivated" xml:space="preserve"><value>deactivated</value></data>
   <data name="Sec.Deactivate" xml:space="preserve"><value>Deactivate</value></data>
+  <data name="Sec.Deactivate.Confirm" xml:space="preserve"><value>Confirm deactivate</value></data>
+  <data name="Sec.Col.Account" xml:space="preserve"><value>Account</value></data>
+  <data name="Sec.Col.Account.Tip" xml:space="preserve"><value>The payment account whose provider endpoint this secret signs for. A secret verifies only that account's payments; a platform secret verifies the platform's own (renewals, usage charges, storefronts without an account) and an account's only while it has no secret of its own.</value></data>
+  <data name="Sec.Account.Platform" xml:space="preserve"><value>platform</value></data>
+  <data name="Sec.NewSecret.Account" xml:space="preserve"><value>payment account id (optional)</value></data>
+  <data name="Sec.NewSecret.Account.Tip" xml:space="preserve"><value>Bind the secret to one payment account (its id from Payment accounts); leave empty for a platform secret.</value></data>
+  <data name="Sec.Error.SecretAccount" xml:space="preserve"><value>The payment account id is not a valid id.</value></data>
   <data name="Sec.Deactivate.Tip" xml:space="preserve"><value>Stop accepting webhooks signed with this secret. Do this only after the provider has cut over to a newer one.</value></data>
   <data name="Sec.NewSecret.Provider.Tip" xml:space="preserve"><value>The provider whose webhook this secret signs — matches the /webhooks/{provider} route.</value></data>
   <data name="Sec.NewSecret.Value" xml:space="preserve"><value>whsec_…</value></data>

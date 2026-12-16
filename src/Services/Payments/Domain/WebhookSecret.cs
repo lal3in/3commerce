@@ -1,11 +1,15 @@
 namespace ThreeCommerce.Payments.Domain;
 
 /// <summary>
-/// A provider webhook signing secret (mt6_7 registry half, def_2). Platform-scoped — inbound
-/// webhooks carry no tenant. The secret must be recoverable to verify HMAC signatures, so it is
-/// stored as pasted from the provider dashboard; admin surfaces only ever see <see cref="Masked"/>.
-/// Rotation = add the new secret, keep the old one active until the provider cut-over, then
-/// deactivate it — verification tries every active secret, newest first.
+/// A provider webhook signing secret (mt6_7 registry half, def_2). The secret must be recoverable to verify HMAC
+/// signatures, so it is stored as pasted from the provider dashboard (or as the provider returned it when an account's
+/// endpoint was registered); admin surfaces only ever see <see cref="Masked"/>. Rotation = add the new secret, keep the old
+/// one active until the provider cut-over, then deactivate it — every active secret of the same owner verifies.
+/// <para>
+/// Owned by a <see cref="PaymentAccount"/> (and so a tenant) or by the platform (audit D2, ADR-0092): an event about a
+/// payment is applied only when a secret of the account that settled it signed it (a platform secret only while that account
+/// has none of its own) — a secret of another tenant's account verifies the signature but changes nothing.
+/// </para>
 /// </summary>
 public class WebhookSecret
 {
@@ -15,6 +19,12 @@ public class WebhookSecret
     public required string Provider { get; init; }
 
     public required string Secret { get; init; }
+
+    /// <summary>
+    /// The payment account whose provider endpoint this secret signs for; null = a platform secret (the platform's own
+    /// endpoint: renewals, usage charges, and payments settled through the host default account).
+    /// </summary>
+    public Guid? PaymentAccountId { get; init; }
 
     /// <summary>Operator note, e.g. "live key rotated 2026-07".</summary>
     public string? Label { get; set; }

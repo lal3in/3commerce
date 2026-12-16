@@ -1,6 +1,7 @@
 @page "/security"
 @attribute [Authorize(Roles = "admin")]
 @inject GatewayClient Gateway
+@inject AdminPermissions Permissions
 @rendermode AdminRenderModes.InteractiveServerNoPrerender
 
 <LoggingErrorBoundary>
@@ -78,7 +79,10 @@
     }
 </section>
 
-<section style="background:#fff;border:1px solid #e5e7eb;border-radius:8px;padding:1rem;max-width:640px;margin-top:1rem;">
+@* Webhook signing secrets decide which PSP events are believed for every tenant: platform staff only (audit D2, ADR-0092). *@
+@if (_canManageSecrets)
+{
+<section data-testid="webhook-secrets" style="background:#fff;border:1px solid #e5e7eb;border-radius:8px;padding:1rem;max-width:640px;margin-top:1rem;">
     <h2 style="margin-top:0;font-size:1.05rem;">@L["Sec.Webhooks"]</h2>
     <p style="color:#6b7280;font-size:.9rem;">
         @((MarkupString)L["Sec.Webhooks.Intro"].Value)
@@ -90,22 +94,29 @@
     else
     {
         <table style="border-collapse:collapse;width:100%;font-size:.9rem;">
-            <thead><tr style="text-align:left;color:#6b7280;"><th>@L["Sec.Col.Provider"]</th><th>@L["Sec.Col.Secret"]</th><th>@L["Sec.Col.Label"]</th><th>@L["Common.Status"]</th><th></th></tr></thead>
+            <thead><tr style="text-align:left;color:#6b7280;"><th>@L["Sec.Col.Provider"]</th><th>@L["Sec.Col.Account"]</th><th>@L["Sec.Col.Secret"]</th><th>@L["Sec.Col.Label"]</th><th>@L["Common.Status"]</th><th></th></tr></thead>
             <tbody>
             @foreach (var s in _secrets)
             {
                 <tr style="border-top:1px solid #f3f4f6;">
                     <td>@s.Provider</td>
+                    <td title="@L["Sec.Col.Account.Tip"]">@(s.PaymentAccountId is { } account ? account.ToString()[..8] + "…" : L["Sec.Account.Platform"].Value)</td>
                     <td><code>@s.Masked</code></td>
                     <td>@s.Label</td>
                     <td>@(s.Active ? L["Sec.Secret.Active"] : L["Sec.Secret.Deactivated"])</td>
                     <td>
                         @if (s.Active)
                         {
-                            <button @onclick="() => DeactivateSecret(s.Id)" disabled="@_busy" style="padding:.2rem .5rem;"
+                            @* Two clicks: the first arms, the button then reads "Confirm deactivate" (destructive — webhooks signed
+                               only with this secret stop being applied). *@
+                            <button @onclick="() => DeactivateSecret(s.Id)" disabled="@_busy" style="padding:.2rem .5rem;@(_confirmDeactivate == s.Id ? "color:#b91c1c;" : "")"
                                     title="@L["Sec.Deactivate.Tip"]">
-                                @L["Sec.Deactivate"]
+                                @(_confirmDeactivate == s.Id ? L["Sec.Deactivate.Confirm"] : L["Sec.Deactivate"])
                             </button>
+                            @if (_confirmDeactivate == s.Id)
+                            {
+                                <button @onclick="() => _confirmDeactivate = null" disabled="@_busy" style="padding:.2rem .5rem;margin-left:.3rem;">@L["Common.Cancel"]</button>
+                            }
                         }
                     </td>
                 </tr>
@@ -123,10 +134,13 @@
                    title="@L["Sec.NewSecret.Value.Tip"]" />
             <input @bind="_newSecretLabel" placeholder="@L["Sec.NewSecret.Label"]" style="width:10rem;padding:.4rem;"
                    title="@L["Sec.NewSecret.Label.Tip"]" />
+            <input @bind="_newSecretAccount" placeholder="@L["Sec.NewSecret.Account"]" style="width:18rem;padding:.4rem;"
+                   aria-label="@L["Sec.NewSecret.Account"]" title="@L["Sec.NewSecret.Account.Tip"]" />
             <button @onclick="AddSecret" disabled="@_busy" title="@L["Sec.AddSecret.Tip"]" style="padding:.4rem .8rem;">@L["Sec.AddSecret"]</button>
         </div>
     }
 </section>
+}
 </LoggingErrorBoundary>
 
 @code {
@@ -138,6 +152,9 @@
     private string _newSecretProvider = "stripe";
     private string _newSecretValue = "";
     private string _newSecretLabel = "";
+    private string _newSecretAccount = "";
+    private bool _canManageSecrets;
+    private Guid? _confirmDeactivate;
     private EnrollStartDto? _enrollStart;
     private List<string>? _recoveryCodes;
     private string _confirmCode = "";
@@ -153,18 +170,32 @@
         _mfa = await Gateway.GetAsync<MfaStatusDto>("/api/identity/mfa/status");
         _policy = await Gateway.GetAsync<MfaPolicyDto>("/api/identity/mfa/policy");
         _selectedPolicy = _policy is null ? 0 : (int)_policy.TenantPolicy;
-        _secrets = await Gateway.GetListAsync<WebhookSecretDto>("/api/payments/admin/webhook-secrets");
+        _canManageSecrets = await Permissions.HasPlatformAsync(AdminPermissions.WebhookSecretManage);
+        _secrets = _canManageSecrets ? await Gateway.GetListAsync<WebhookSecretDto>("/api/payments/admin/webhook-secrets") : null;
     }
 
     private async Task AddSecret()
     {
         _busy = true; _error = null; _status = null;
+        Guid? account = null;
+        if (!string.IsNullOrWhiteSpace(_newSecretAccount))
+        {
+            if (!Guid.TryParse(_newSecretAccount.Trim(), out var parsed))
+            {
+                _error = L["Sec.Error.SecretAccount"];
+                _busy = false;
+                return;
+            }
+
+            account = parsed;
+        }
+
         var response = await Gateway.PostAsync("/api/payments/admin/webhook-secrets",
-            new { provider = _newSecretProvider, secret = _newSecretValue, label = _newSecretLabel });
+            new { provider = _newSecretProvider, secret = _newSecretValue, label = _newSecretLabel, paymentAccountId = account });
         if (response.IsSuccessStatusCode)
         {
             _status = L["Sec.Status.SecretAdded"];
-            _newSecretValue = ""; _newSecretLabel = "";
+            _newSecretValue = ""; _newSecretLabel = ""; _newSecretAccount = "";
             _secrets = await Gateway.GetListAsync<WebhookSecretDto>("/api/payments/admin/webhook-secrets");
         }
         else
@@ -177,7 +208,15 @@
 
     private async Task DeactivateSecret(Guid id)
     {
-        _busy = true; _error = null; _status = null;
+        _error = null; _status = null;
+        if (_confirmDeactivate != id)
+        {
+            _confirmDeactivate = id; // first click arms; the button now reads "Confirm deactivate"
+            return;
+        }
+
+        _confirmDeactivate = null;
+        _busy = true;
         var response = await Gateway.PostAsync($"/api/payments/admin/webhook-secrets/{id}/deactivate");
         if (response.IsSuccessStatusCode)
         {
@@ -252,5 +291,5 @@
     private sealed record MfaPolicyDto(int PlatformMinimum, int TenantPolicy, int Effective);
     private sealed record EnrollStartDto(string SecretBase32, string OtpauthUri);
     private sealed record RecoveryCodesDto(string Message, List<string> RecoveryCodes);
-    private sealed record WebhookSecretDto(Guid Id, string Provider, string Masked, string? Label, bool Active, DateTimeOffset CreatedAt, DateTimeOffset? DeactivatedAt);
+    private sealed record WebhookSecretDto(Guid Id, string Provider, string Masked, string? Label, bool Active, DateTimeOffset CreatedAt, DateTimeOffset? DeactivatedAt, Guid? PaymentAccountId);
 }

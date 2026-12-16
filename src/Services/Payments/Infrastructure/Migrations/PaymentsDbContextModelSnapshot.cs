@@ -566,6 +566,9 @@ namespace ThreeCommerce.Payments.Infrastructure.Migrations
                         .HasMaxLength(400)
                         .HasColumnType("character varying(400)");
 
+                    b.Property<Guid?>("PaymentAccountId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("PaymentIntentId")
                         .IsRequired()
                         .HasColumnType("text");
@@ -1511,6 +1514,9 @@ namespace ThreeCommerce.Payments.Infrastructure.Migrations
                         .HasMaxLength(128)
                         .HasColumnType("character varying(128)");
 
+                    b.Property<Guid?>("PaymentAccountId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("Provider")
                         .IsRequired()
                         .HasMaxLength(32)
@@ -1521,6 +1527,8 @@ namespace ThreeCommerce.Payments.Infrastructure.Migrations
                         .HasColumnType("text");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("PaymentAccountId", "Active");
 
                     b.HasIndex("Provider", "Active");
 
@@ -1638,6 +1646,14 @@ namespace ThreeCommerce.Payments.Infrastructure.Migrations
                         .HasForeignKey("SubscriptionId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("ThreeCommerce.Payments.Domain.WebhookSecret", b =>
+                {
+                    b.HasOne("ThreeCommerce.Payments.Domain.PaymentAccount", null)
+                        .WithMany()
+                        .HasForeignKey("PaymentAccountId")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("ThreeCommerce.Payments.Domain.Ledger.JournalEntry", b =>

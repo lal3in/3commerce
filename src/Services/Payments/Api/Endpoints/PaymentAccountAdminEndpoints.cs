@@ -31,13 +31,29 @@ public static class PaymentAccountAdminEndpoints
         group.MapGet("/{id:guid}/readiness", Readiness);
         group.MapPost("/{id:guid}/submit", (Guid id, PaymentsDbContext db, IPublishEndpoint publisher, IAuditRecorder audit, ClaimsPrincipal user, CancellationToken ct) =>
             Transition(id, "submit", db, publisher, audit, user, a => a.SubmitForApproval(DateTimeOffset.UtcNow), ct));
+        // The account's webhook endpoint follows its lifecycle; the secret it rotates in (activate) or retires (suspend) is
+        // audited in the same unit of work as the transition (audit D2, ADR-0092).
         group.MapPost("/{id:guid}/activate", (Guid id, PaymentsDbContext db, IPublishEndpoint publisher, IAuditRecorder audit, WebhookRegistrationService webhooks, ClaimsPrincipal user, CancellationToken ct) =>
             Transition(id, "activate", db, publisher, audit, user, a => a.Activate(DateTimeOffset.UtcNow), ct,
-                postAction: webhooks.SyncOnActivateAsync))
+                postAction: async (account, token) =>
+                {
+                    if (await webhooks.SyncOnActivateAsync(account, token) is { } rotated)
+                    {
+                        await audit.RecordAsync(user.Mutation(account.TenantId, "WebhookSecret", rotated.Id.ToString(),
+                            "payments.webhook_secret.rotate", $"{rotated.Provider} endpoint of account {account.Id} registered"), token);
+                    }
+                }))
             .RequireStepUp("payments.payment_account.activate");
         group.MapPost("/{id:guid}/suspend", (Guid id, PaymentsDbContext db, IPublishEndpoint publisher, IAuditRecorder audit, WebhookRegistrationService webhooks, ClaimsPrincipal user, CancellationToken ct) =>
             Transition(id, "suspend", db, publisher, audit, user, a => a.Suspend(DateTimeOffset.UtcNow), ct,
-                postAction: webhooks.DisableOnSuspendAsync))
+                postAction: async (account, token) =>
+                {
+                    foreach (var retired in await webhooks.DisableOnSuspendAsync(account, token))
+                    {
+                        await audit.RecordAsync(user.Mutation(account.TenantId, "WebhookSecret", retired.Id.ToString(),
+                            "payments.webhook_secret.deactivate", $"{retired.Provider} endpoint of account {account.Id} disabled"), token);
+                    }
+                }))
             .RequireStepUp("payments.payment_account.suspend");
         group.MapPost("/{id:guid}/archive", (Guid id, PaymentsDbContext db, IPublishEndpoint publisher, IAuditRecorder audit, ClaimsPrincipal user, CancellationToken ct) =>
             Transition(id, "archive", db, publisher, audit, user, a => a.Archive(DateTimeOffset.UtcNow), ct))

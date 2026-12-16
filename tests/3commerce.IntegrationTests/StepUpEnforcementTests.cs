@@ -51,18 +51,24 @@ public class StepUpEnforcementTests(Phase4Fixture fixture)
             _ => new { },
         };
 
-        using (var stale = Payments(fixture.MintInternalClaims(Guid.CreateVersion7(), "admin", stepUp: StepUpClaims.Stale)))
+        // Webhook secrets are platform staff only (audit D2, ADR-0092) — refused before the step-up for anyone else — so
+        // those routes are driven by a platform admin; the rest by any operator.
+        var operatorId = path.StartsWith("/admin/webhook-secrets", StringComparison.Ordinal)
+            ? await PdpTestSupport.SeedStaffUserAsync(fixture.Identity, "admin", platformAdmin: true)
+            : Guid.CreateVersion7();
+
+        using (var stale = Payments(fixture.MintInternalClaims(operatorId, "admin", stepUp: StepUpClaims.Stale)))
         {
             await AssertStepUpRequiredAsync(await stale.SendAsync(Request(method, url, body)));
         }
 
-        using (var missing = Payments(fixture.MintInternalClaims(Guid.CreateVersion7(), "admin", stepUp: StepUpClaims.Missing)))
+        using (var missing = Payments(fixture.MintInternalClaims(operatorId, "admin", stepUp: StepUpClaims.Missing)))
         {
             await AssertStepUpRequiredAsync(await missing.SendAsync(Request(method, url, body)));
         }
 
         // Fresh: the gate lets it through — the handler answers (created, or 404 for the unknown id), never the 403.
-        using var fresh = Payments(fixture.MintInternalClaims(Guid.CreateVersion7(), "admin"));
+        using var fresh = Payments(fixture.MintInternalClaims(operatorId, "admin"));
         var response = await fresh.SendAsync(Request(method, url, body));
         Assert.NotEqual(HttpStatusCode.Forbidden, response.StatusCode);
     }

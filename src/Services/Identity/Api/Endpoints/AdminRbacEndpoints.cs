@@ -40,7 +40,8 @@ public static class AdminRbacEndpoints
             .OrderBy(p => p.Key)
             .Select(p => new PermissionResponse(p.Key, p.Description, p.RiskLevel))
             .ToListAsync(cancellationToken);
-        return TypedResults.Ok(items);
+        // The permissions a role can be given: a platform-only one is never grantable (ADR-0092), so it isn't offered.
+        return TypedResults.Ok(items.Where(p => !PermissionRegistry.IsPlatformOnly(p.Key)).ToList());
     }
 
     private static async Task<Ok<List<RoleResponse>>> ListRoles(

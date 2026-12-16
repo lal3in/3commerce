@@ -11,7 +11,12 @@ namespace ThreeCommerce.Identity.Domain.Authz;
 /// </summary>
 public static class PermissionRegistry
 {
-    public sealed record PermissionDef(string Key, string Description, PermissionRiskLevel Risk);
+    /// <param name="PlatformOnly">
+    /// Held only by platform staff (a <c>MasterGlobal</c> principal, who is granted every permission), never by a tenant
+    /// role: no default role carries it and <see cref="RbacRules"/> refuses it in any role (ADR-0092). The services that
+    /// check it also require the caller to be platform staff, so a role that somehow held it would still grant nothing.
+    /// </param>
+    public sealed record PermissionDef(string Key, string Description, PermissionRiskLevel Risk, bool PlatformOnly = false);
 
     public sealed record RoleTemplate(string Key, string Name, string Description, bool IsBuiltIn, IReadOnlyList<string> PermissionKeys);
 
@@ -43,6 +48,9 @@ public static class PermissionRegistry
         new("payment.view", "View payments", PermissionRiskLevel.Low),
         new("payment.refund", "Issue refunds", PermissionRiskLevel.High),
         new("ledger.view", "View the double-entry ledger", PermissionRiskLevel.Low),
+        // Webhook signing secrets verify inbound PSP events for every tenant: platform staff only (audit D2, ADR-0092).
+        new("payment.webhook_secret.manage", "Register/deactivate payment-provider webhook signing secrets (platform staff only)",
+            PermissionRiskLevel.High, PlatformOnly: true),
 
         // Suppliers
         new("supplier.view", "View suppliers", PermissionRiskLevel.Low),
@@ -56,9 +64,19 @@ public static class PermissionRegistry
 
     public static IReadOnlyList<string> AllPermissionKeys { get; } = Permissions.Select(p => p.Key).ToArray();
 
+    /// <summary>The keys a tenant role may hold: every permission except the <see cref="PermissionDef.PlatformOnly"/> ones.</summary>
+    public static IReadOnlyList<string> TenantPermissionKeys { get; } =
+        Permissions.Where(p => !p.PlatformOnly).Select(p => p.Key).ToArray();
+
     private static readonly HashSet<string> KeySet = AllPermissionKeys.ToHashSet(StringComparer.Ordinal);
 
+    private static readonly HashSet<string> PlatformOnlySet =
+        Permissions.Where(p => p.PlatformOnly).Select(p => p.Key).ToHashSet(StringComparer.Ordinal);
+
     public static bool IsKnown(string key) => KeySet.Contains(key);
+
+    /// <summary>True for a permission only platform staff hold (ADR-0092).</summary>
+    public static bool IsPlatformOnly(string key) => PlatformOnlySet.Contains(key);
 
     private static readonly Dictionary<string, PermissionRiskLevel> RiskByKey =
         Permissions.ToDictionary(p => p.Key, p => p.Risk, StringComparer.Ordinal);
@@ -69,7 +87,7 @@ public static class PermissionRegistry
 
     public static IReadOnlyList<RoleTemplate> DefaultRoles { get; } =
     [
-        new("admin", "Administrator", "Full access to the tenant.", IsBuiltIn: true, AllPermissionKeys),
+        new("admin", "Administrator", "Full access to the tenant.", IsBuiltIn: true, TenantPermissionKeys),
         new("ops", "Operations", "Orders, fulfillment, and mission control.", IsBuiltIn: true,
             ["order.view", "order.manage", "fulfillment.view", "fulfillment.manage", "mission_control.view", "support.ticket.view"]),
         new("finance", "Finance", "Payments, refunds, ledger, and audit.", IsBuiltIn: true,

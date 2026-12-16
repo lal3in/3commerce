@@ -23,6 +23,12 @@ public enum WebhookOutcome
 
     /// <summary>The intent stayed unknown for the whole retry window; recorded unmatched and alerted on — answer 2xx.</summary>
     AcceptedUnmatched = 4,
+
+    /// <summary>
+    /// Signed only by secrets that may not change this payment — another account's (ADR-0092): nothing applied, nothing
+    /// recorded, security-logged — answer 2xx (the owning account's own delivery applies it).
+    /// </summary>
+    SignerRefused = 5,
 }
 
 /// <summary>
@@ -47,7 +53,7 @@ public enum WebhookOutcome
 /// stays cancelled. Failure / void events for a cancelled order publish nothing either: its saga has already finished.
 /// </para>
 /// </summary>
-public sealed class PaymentEventProcessor(
+public sealed partial class PaymentEventProcessor(
     PaymentsDbContext db,
     IPublishEndpoint publisher,
     IDedupeStore dedupe,
@@ -73,7 +79,16 @@ public sealed class PaymentEventProcessor(
     private TimeSpan UnmatchedRetryWindow { get; } = TimeSpan.FromHours(
         configuration?.GetValue<double?>("Payments:Webhooks:UnmatchedRetryWindowHours") is { } hours and >= 0 ? hours : 24);
 
-    public async Task<WebhookOutcome> ProcessAsync(PaymentWebhookEvent ev, CancellationToken ct)
+    /// <summary>Processes an event raised inside the platform (the Development-only simulate hooks): no signature to bind.</summary>
+    public Task<WebhookOutcome> ProcessAsync(PaymentWebhookEvent ev, CancellationToken ct) =>
+        ProcessAsync(ev, WebhookSignature.Internal, ct);
+
+    /// <summary>
+    /// Processes an inbound provider event that <paramref name="signature"/> verified. It changes a payment (or a renewal /
+    /// usage charge attempt) only when the signature may change THAT payment (<see cref="WebhookSignature.Admits"/>, audit D2,
+    /// ADR-0092) — checked once the payment is resolved and before anything is written; refused, nothing is recorded.
+    /// </summary>
+    public async Task<WebhookOutcome> ProcessAsync(PaymentWebhookEvent ev, WebhookSignature signature, CancellationToken ct)
     {
         var dedupeKey = "webhook:" + ev.EventId;
 
@@ -118,6 +133,18 @@ public sealed class PaymentEventProcessor(
                 logger.LogInformation(
                     "Webhook {EventId} attached intent {Intent} to order {OrderId}'s payment ahead of the authorization", ev.EventId, ev.PaymentIntentId, orderId);
             }
+        }
+
+        if (payment is not null && !signature.Admits(new WebhookOwner(payment.TenantId, payment.PaymentAccountId)))
+        {
+            return Refuse(ev, signature, payment.TenantId, payment.PaymentAccountId);
+        }
+
+        // A renewal / usage charge attempt settles through the platform's own default account (no Payment row yet).
+        if (payment is null && await ChargeAttemptTenantAsync(ev.PaymentIntentId, ct) is { } attemptTenant
+            && !signature.Admits(new WebhookOwner(attemptTenant, null)))
+        {
+            return Refuse(ev, signature, attemptTenant, null);
         }
 
         if (payment is null
@@ -291,6 +318,32 @@ public sealed class PaymentEventProcessor(
             await publisher.Publish(new PaymentFailed(payment.OrderId, payment.PaymentIntentId, reason), ct);
         }
     }
+
+    /// <summary>
+    /// Leaves an event unapplied because none of the secrets that signed it may change this payment (ADR-0092): every staged
+    /// change (the inbox row, an attached intent id) is dropped, nothing is recorded, so the owning account's own delivery of
+    /// the same event still applies it. Security-logged with ids only — a forged event, or another account's endpoint
+    /// receiving the event too (several endpoints on one PSP account).
+    /// </summary>
+    private WebhookOutcome Refuse(PaymentWebhookEvent ev, WebhookSignature signature, Guid ownerTenant, Guid? ownerAccount)
+    {
+        db.ChangeTracker.Clear();
+        LogSignerRefused(logger, ev.EventId, ev.Kind, ev.PaymentIntentId, ownerTenant, ownerAccount?.ToString() ?? "platform", signature.Describe());
+        PaymentWebhookMetrics.RecordSignerRefused(ev.Kind.ToString());
+        return WebhookOutcome.SignerRefused;
+    }
+
+    [LoggerMessage(EventId = 4206, EventName = "WebhookSignerRefused", Level = LogLevel.Warning,
+        Message = "Security: webhook {EventId} ({Kind}) for intent {Intent} of tenant {TenantId} / account {AccountId} was signed only by secrets that may not change it ({Signers}); not applied")]
+    private static partial void LogSignerRefused(
+        ILogger logger, string eventId, PaymentWebhookKind kind, string intent, Guid tenantId, string accountId, string signers);
+
+    /// <summary>The tenant of the renewal / usage charge attempt that created the intent, or null when it is no attempt's.</summary>
+    private async Task<Guid?> ChargeAttemptTenantAsync(string paymentIntentId, CancellationToken ct) =>
+        paymentIntentId is not { Length: > 0 }
+            ? null
+            : await db.SubscriptionChargeAttempts.Where(a => a.PaymentIntentId == paymentIntentId).Select(a => (Guid?)a.TenantId).FirstOrDefaultAsync(ct)
+              ?? await db.UsageChargeAttempts.Where(a => a.PaymentIntentId == paymentIntentId).Select(a => (Guid?)a.TenantId).FirstOrDefaultAsync(ct);
 
     /// <summary>Whether the intent belongs to a subscription renewal or usage charge attempt (they have no Payment row until settled).</summary>
     private async Task<bool> IsChargeAttemptAsync(string paymentIntentId, CancellationToken ct) =>

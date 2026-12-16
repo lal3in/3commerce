@@ -5,9 +5,11 @@ using ThreeCommerce.Payments.Domain;
 namespace ThreeCommerce.Payments.Infrastructure;
 
 /// <summary>
-/// Webhook signing-secret registry (def_2 / mt6_7). Resolution order: active registry secrets
-/// newest-first, then the legacy config key as a fallback so dev keeps working with zero rows.
-/// Rotation: create the new secret, let the provider cut over (both verify), deactivate the old.
+/// Webhook signing-secret registry (def_2 / mt6_7). Every active secret of a provider may verify a delivery's signature;
+/// which of them may then change a payment is decided against the payment's account (<see cref="WebhookSignature"/>, audit
+/// D2, ADR-0092). The legacy config key is a PLATFORM secret, used only while the registry has no active platform secret
+/// for the provider, so dev keeps working with zero rows. Rotation: add the new secret, let the provider cut over (both
+/// verify), deactivate the old. The writes only stage their change — the caller commits it with its audit entry.
 /// </summary>
 public sealed class WebhookSecretService(PaymentsDbContext db, IConfiguration configuration, TimeProvider time)
 {
@@ -17,21 +19,30 @@ public sealed class WebhookSecretService(PaymentsDbContext db, IConfiguration co
         ["stripe"] = "Stripe:WebhookSecret",
     };
 
-    public async Task<IReadOnlyList<string>> GetActiveSecretsAsync(string provider, CancellationToken ct)
+    public static string Normalize(string provider) => provider.Trim().ToLowerInvariant();
+
+    /// <summary>The provider's active secrets, newest first, each with its owning account and that account's tenant.</summary>
+    public async Task<IReadOnlyList<WebhookSecretCandidate>> GetCandidatesAsync(string provider, CancellationToken ct)
     {
-        var normalized = provider.Trim().ToLowerInvariant();
-        var secrets = await db.WebhookSecrets
+        var normalized = Normalize(provider);
+        var candidates = await db.WebhookSecrets.AsNoTracking()
             .Where(s => s.Provider == normalized && s.Active)
             .OrderByDescending(s => s.CreatedAt)
-            .Select(s => s.Secret)
+            .Select(s => new WebhookSecretCandidate(
+                s.Id,
+                s.PaymentAccountId,
+                db.PaymentAccounts.Where(a => a.Id == s.PaymentAccountId).Select(a => (Guid?)a.TenantId).FirstOrDefault(),
+                s.Secret))
             .ToListAsync(ct);
-        if (secrets.Count > 0)
+
+        if (!candidates.Any(c => c.PaymentAccountId is null)
+            && ConfigFallbacks.TryGetValue(normalized, out var key)
+            && configuration[key] is { Length: > 0 } fallback)
         {
-            return secrets;
+            candidates.Add(new WebhookSecretCandidate(null, null, null, fallback));
         }
 
-        var fallback = ConfigFallbacks.TryGetValue(normalized, out var key) ? configuration[key] : null;
-        return string.IsNullOrEmpty(fallback) ? [] : [fallback];
+        return candidates;
     }
 
     public async Task<List<WebhookSecret>> ListAsync(string? provider, CancellationToken ct)
@@ -39,39 +50,54 @@ public sealed class WebhookSecretService(PaymentsDbContext db, IConfiguration co
         var query = db.WebhookSecrets.AsNoTracking();
         if (!string.IsNullOrWhiteSpace(provider))
         {
-            var normalized = provider.Trim().ToLowerInvariant();
+            var normalized = Normalize(provider);
             query = query.Where(s => s.Provider == normalized);
         }
 
         return await query.OrderBy(s => s.Provider).ThenByDescending(s => s.CreatedAt).ToListAsync(ct);
     }
 
-    public async Task<WebhookSecret> CreateAsync(string provider, string secret, string? label, CancellationToken ct)
+    /// <summary>Stages a new active secret (for <paramref name="paymentAccountId"/>'s endpoint, or the platform's when null).</summary>
+    public WebhookSecret Add(string provider, string secret, string? label, Guid? paymentAccountId)
     {
         var entity = new WebhookSecret
         {
             Id = Guid.CreateVersion7(),
-            Provider = provider.Trim().ToLowerInvariant(),
+            Provider = Normalize(provider),
             Secret = secret,
             Label = string.IsNullOrWhiteSpace(label) ? null : label.Trim(),
+            PaymentAccountId = paymentAccountId,
             CreatedAt = time.GetUtcNow(),
         };
         db.WebhookSecrets.Add(entity);
-        await db.SaveChangesAsync(ct);
         return entity;
     }
 
-    public async Task<bool> DeactivateAsync(Guid id, CancellationToken ct)
+    /// <summary>Stages the deactivation of an active secret; null when there is no such active secret.</summary>
+    public async Task<WebhookSecret?> DeactivateAsync(Guid id, CancellationToken ct)
     {
         var entity = await db.WebhookSecrets.SingleOrDefaultAsync(s => s.Id == id, ct);
         if (entity is null || !entity.Active)
         {
-            return false;
+            return null;
         }
 
         entity.Active = false;
         entity.DeactivatedAt = time.GetUtcNow();
-        await db.SaveChangesAsync(ct);
-        return true;
+        return entity;
+    }
+
+    /// <summary>Stages the deactivation of every active secret of <paramref name="paymentAccountId"/> (its endpoint was disabled).</summary>
+    public async Task<List<WebhookSecret>> DeactivateForAccountAsync(Guid paymentAccountId, CancellationToken ct)
+    {
+        var active = await db.WebhookSecrets.Where(s => s.PaymentAccountId == paymentAccountId && s.Active).ToListAsync(ct);
+        var now = time.GetUtcNow();
+        foreach (var secret in active)
+        {
+            secret.Active = false;
+            secret.DeactivatedAt = now;
+        }
+
+        return active;
     }
 }
