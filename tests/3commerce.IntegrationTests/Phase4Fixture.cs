@@ -173,20 +173,46 @@ public sealed class Phase4Fixture : IAsyncLifetime
         });
     }
 
+    /// <summary>The seeded default tenant: the tenant every fixture-minted operator acts for unless a test says otherwise.</summary>
+    public static readonly Guid DefaultTenantId = Guid.Parse("00000000-0000-0000-0000-000000000001");
+
     /// <summary>Seeds a captured payment so the refund path has something to reverse (<paramref name="shippingMinor"/> = the
-    /// shipping income the sale booked, net of its tax — ADR-0077).</summary>
-    public async Task SeedSucceededPaymentAsync(Guid orderId, long grossMinor, long taxMinor, long shippingMinor = 0)
+    /// shipping income the sale booked, net of its tax — ADR-0077). It belongs to <paramref name="tenantId"/> (default: the
+    /// seeded default tenant, the fixture operators' own) — the admin refund endpoint only reaches the caller's tenant's
+    /// payments (ADR-0091).</summary>
+    public async Task SeedSucceededPaymentAsync(Guid orderId, long grossMinor, long taxMinor, long shippingMinor = 0, Guid? tenantId = null)
     {
         using var scope = Payments.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<PaymentsDbContext>();
         db.Payments.Add(new Payment
         {
             Id = Guid.CreateVersion7(),
+            TenantId = tenantId ?? DefaultTenantId,
             OrderId = orderId,
             PaymentIntentId = $"pi_seed_{orderId:N}",
             AmountMinor = grossMinor,
             TaxMinor = taxMinor,
             ShippingMinor = shippingMinor,
+            Currency = "EUR",
+            Status = PaymentStatus.Succeeded,
+            CreatedAt = DateTimeOffset.UtcNow,
+        });
+        await db.SaveChangesAsync();
+    }
+
+    /// <summary>Seeds a settled usage charge's own payment (kind UsageCharge, no order), refundable by its <paramref name="chargeReference"/>.</summary>
+    public async Task SeedChargePaymentAsync(string chargeReference, long grossMinor, Guid? tenantId = null)
+    {
+        using var scope = Payments.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<PaymentsDbContext>();
+        db.Payments.Add(new Payment
+        {
+            Id = Guid.CreateVersion7(),
+            TenantId = tenantId ?? DefaultTenantId,
+            Kind = PaymentKind.UsageCharge,
+            ChargeReference = chargeReference,
+            PaymentIntentId = $"pi_seed_{Guid.NewGuid():N}",
+            AmountMinor = grossMinor,
             Currency = "EUR",
             Status = PaymentStatus.Succeeded,
             CreatedAt = DateTimeOffset.UtcNow,
@@ -296,6 +322,18 @@ public sealed class Phase4Fixture : IAsyncLifetime
         }
 
         return factory;
+    }
+
+    /// <summary>Creates an empty database in the shared container and returns its connection string (a migration test's scratch DB).</summary>
+    public async Task<string> CreateScratchDatabaseAsync(string database)
+    {
+        await _postgres.ExecScriptAsync($"CREATE DATABASE {database};");
+        return new Npgsql.NpgsqlConnectionStringBuilder(
+            _postgres.GetConnectionString().Replace("Database=postgres", $"Database={database}", StringComparison.Ordinal))
+        {
+            MaxPoolSize = 5,
+            MinPoolSize = 0,
+        }.ConnectionString;
     }
 
     private async Task ExecInDbAsync(string database, string sql)

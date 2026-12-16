@@ -19,10 +19,15 @@ public class SupplierPayoutAdminTests(Phase4Fixture fixture)
     private sealed record InstructionDto(Guid Id, Guid TenantId, Guid SupplierEntityId, Guid BankAccountId,
         string Cadence, bool Active, DateTimeOffset CreatedAt);
 
-    private HttpClient Admin()
+    // An admin OF the test's tenant (its gateway-minted tenant claim): the admin surfaces act only for the caller's own
+    // tenant (audit D1, ADR-0091). Each call mints a NEW operator, so a create and its approval are made by two people
+    // (four-eyes) unless a test passes the same <paramref name="userId"/>.
+    private HttpClient Admin(Guid? tenant = null, Guid? userId = null)
     {
         var client = fixture.Payments.CreateClient();
-        client.DefaultRequestHeaders.Add(InternalClaimsAuth.HeaderName, fixture.MintInternalClaims(Guid.CreateVersion7(), "admin"));
+        client.DefaultRequestHeaders.Add(
+            InternalClaimsAuth.HeaderName,
+            fixture.MintInternalClaims(userId ?? Guid.CreateVersion7(), "admin", tenantId: tenant?.ToString()));
         return client;
     }
 
@@ -31,7 +36,8 @@ public class SupplierPayoutAdminTests(Phase4Fixture fixture)
     {
         var tenant = Guid.NewGuid();
         var supplier = Guid.NewGuid();
-        using var admin = Admin();
+        using var admin = Admin(tenant);
+        using var checker = Admin(tenant); // a second operator approves (four-eyes, ADR-0091)
 
         var created = await (await admin.PostAsJsonAsync("/admin/supplier-payouts/bank-accounts", new
         {
@@ -45,7 +51,7 @@ public class SupplierPayoutAdminTests(Phase4Fixture fixture)
         })).Content.ReadFromJsonAsync<BankAccountDto>();
         Assert.Equal("PendingApproval", created!.State);
 
-        var approved = await (await admin.PostAsJsonAsync($"/admin/supplier-payouts/bank-accounts/{created.Id}/approve",
+        var approved = await (await checker.PostAsJsonAsync($"/admin/supplier-payouts/bank-accounts/{created.Id}/approve",
             new { reason = "verified by operator" })).Content.ReadFromJsonAsync<BankAccountDto>();
         Assert.Equal("Active", approved!.State);
 
@@ -68,10 +74,11 @@ public class SupplierPayoutAdminTests(Phase4Fixture fixture)
     {
         var tenant = Guid.NewGuid();
         var supplier = Guid.NewGuid();
-        using var admin = Admin();
+        using var admin = Admin(tenant);
+        using var checker = Admin(tenant); // a second operator approves (four-eyes, ADR-0091)
 
         var created = await CreateBankAccountAsync(admin, tenant, supplier, "vault://bank/edit-me");
-        (await admin.PostAsJsonAsync($"/admin/supplier-payouts/bank-accounts/{created.Id}/approve",
+        (await checker.PostAsJsonAsync($"/admin/supplier-payouts/bank-accounts/{created.Id}/approve",
             new { reason = "verified by operator" })).EnsureSuccessStatusCode();
 
         // Label-only change: state stays Active.
@@ -105,10 +112,11 @@ public class SupplierPayoutAdminTests(Phase4Fixture fixture)
     {
         var tenant = Guid.NewGuid();
         var supplier = Guid.NewGuid();
-        using var admin = Admin();
+        using var admin = Admin(tenant);
+        using var checker = Admin(tenant); // a second operator approves (four-eyes, ADR-0091)
 
         var first = await CreateBankAccountAsync(admin, tenant, supplier, "vault://bank/first");
-        (await admin.PostAsJsonAsync($"/admin/supplier-payouts/bank-accounts/{first.Id}/approve",
+        (await checker.PostAsJsonAsync($"/admin/supplier-payouts/bank-accounts/{first.Id}/approve",
             new { reason = "verified by operator" })).EnsureSuccessStatusCode();
 
         var instruction = await (await admin.PostAsJsonAsync("/admin/supplier-payouts/instructions", new
@@ -127,7 +135,7 @@ public class SupplierPayoutAdminTests(Phase4Fixture fixture)
 
         // Re-point to a second approved account.
         var second = await CreateBankAccountAsync(admin, tenant, supplier, "vault://bank/second");
-        (await admin.PostAsJsonAsync($"/admin/supplier-payouts/bank-accounts/{second.Id}/approve",
+        (await checker.PostAsJsonAsync($"/admin/supplier-payouts/bank-accounts/{second.Id}/approve",
             new { reason = "verified by operator" })).EnsureSuccessStatusCode();
 
         var repointed = await (await admin.PutAsJsonAsync($"/admin/supplier-payouts/instructions/{instruction.Id}",
@@ -162,7 +170,7 @@ public class SupplierPayoutAdminTests(Phase4Fixture fixture)
     {
         var tenant = Guid.NewGuid();
         var supplier = Guid.NewGuid();
-        using var admin = Admin();
+        using var admin = Admin(tenant);
 
         var created = await (await admin.PostAsJsonAsync("/admin/supplier-payouts/bank-accounts", new
         {

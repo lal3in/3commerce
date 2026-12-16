@@ -55,11 +55,16 @@ public class RefundPermissionTests(Phase4Fixture fixture)
     {
         var user = await PdpTestSupport.SeedStaffUserAsync(fixture.Identity, roleKey);
         using var payments = Payments(user);
+        // The refund endpoint reaches only a payment of the caller's tenant (ADR-0091), so each target is a real payment.
+        var orderId = Guid.CreateVersion7();
+        await fixture.SeedSucceededPaymentAsync(orderId, grossMinor: 5_000, taxMinor: 0);
+        var charge = $"renew-{Guid.NewGuid():N}-2";
+        await fixture.SeedChargePaymentAsync(charge, 5_000);
 
-        var byOrder = await payments.SendAsync(RefundRequest($"perm-{Guid.NewGuid():N}", Guid.CreateVersion7(), 500));
+        var byOrder = await payments.SendAsync(RefundRequest($"perm-{Guid.NewGuid():N}", orderId, 500));
         Assert.Equal(HttpStatusCode.Accepted, byOrder.StatusCode);
 
-        var byCharge = await payments.SendAsync(RefundRequest($"perm-{Guid.NewGuid():N}", Guid.Empty, 500, $"renew-{Guid.NewGuid():N}:2"));
+        var byCharge = await payments.SendAsync(RefundRequest($"perm-{Guid.NewGuid():N}", Guid.Empty, 500, charge));
         Assert.Equal(HttpStatusCode.Accepted, byCharge.StatusCode);
     }
 
@@ -71,6 +76,7 @@ public class RefundPermissionTests(Phase4Fixture fixture)
         var denier = await PdpTestSupport.SeedStaffUserAsync(fixture.Identity, roleKey);
         var finance = await PdpTestSupport.SeedStaffUserAsync(fixture.Identity, "finance");
         var orderId = Guid.CreateVersion7();
+        await fixture.SeedSucceededPaymentAsync(orderId, grossMinor: 5_000, taxMinor: 0);
         var key = $"perm-{Guid.NewGuid():N}";
 
         using (var denied = Payments(denier))
@@ -109,7 +115,9 @@ public class RefundPermissionTests(Phase4Fixture fixture)
     public async Task The_bootstrap_admin_keeps_refunding()
     {
         using var payments = With(fixture.Payments.CreateClient(), fixture.RefundAdminClaims());
-        var response = await payments.SendAsync(RefundRequest($"perm-{Guid.NewGuid():N}", Guid.CreateVersion7(), 100));
+        var orderId = Guid.CreateVersion7();
+        await fixture.SeedSucceededPaymentAsync(orderId, grossMinor: 5_000, taxMinor: 0);
+        var response = await payments.SendAsync(RefundRequest($"perm-{Guid.NewGuid():N}", orderId, 100));
         Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
     }
 

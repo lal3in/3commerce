@@ -39,7 +39,7 @@ public class StepUpEnforcementTests(Phase4Fixture fixture)
         {
             "/admin/payment-accounts" => new
             {
-                tenantId = Guid.CreateVersion7(),
+                tenantId = Phase4Fixture.DefaultTenantId, // the caller's own tenant (ADR-0091)
                 storefrontId = Guid.CreateVersion7(),
                 name = "Step-up",
                 provider = "stripe",
@@ -72,7 +72,7 @@ public class StepUpEnforcementTests(Phase4Fixture fixture)
     {
         var create = new
         {
-            tenantId = Guid.CreateVersion7(),
+            tenantId = Phase4Fixture.DefaultTenantId,
             storefrontId = Guid.CreateVersion7(),
             name = "Step-up",
             provider = "stripe",
@@ -95,6 +95,7 @@ public class StepUpEnforcementTests(Phase4Fixture fixture)
     {
         var finance = await PdpTestSupport.SeedStaffUserAsync(fixture.Identity, "finance");
         var orderId = Guid.CreateVersion7();
+        await fixture.SeedSucceededPaymentAsync(orderId, grossMinor: 20_000, taxMinor: 0);
         var key = $"stepup-{Guid.NewGuid():N}";
 
         using (var stale = Payments(fixture.MintInternalClaims(finance, "admin", stepUp: StepUpClaims.Stale)))

@@ -43,10 +43,11 @@ public sealed class ReadinessOutboxOrderingTests(Phase4Fixture fixture, ITestOut
     {
         _handle = fixture.Catalog.Services.GetRequiredService<IBus>().ConnectConsumeObserver(_arrivals);
         fixture.Payments.Services.GetRequiredService<ILoggerFactory>().AddProvider(_paymentsErrors);
-        using var admin = fixture.Payments.CreateClient();
-        admin.DefaultRequestHeaders.Add(InternalClaimsAuth.HeaderName, fixture.MintInternalClaims(Guid.CreateVersion7(), "admin"));
-
         var tenant = Guid.CreateVersion7();
+        using var admin = fixture.Payments.CreateClient();
+        // An admin of the test's tenant (ADR-0091: the payment-account endpoints act only for the caller's own tenant).
+        admin.DefaultRequestHeaders.Add(
+            InternalClaimsAuth.HeaderName, fixture.MintInternalClaims(Guid.CreateVersion7(), "admin", tenantId: tenant.ToString()));
         var storefronts = new List<Guid>();
         for (var round = 0; round < Rounds; round++)
         {

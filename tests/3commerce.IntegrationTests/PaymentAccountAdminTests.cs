@@ -15,10 +15,13 @@ public class PaymentAccountAdminTests(Phase4Fixture fixture)
     private sealed record AccountDto(Guid Id, Guid TenantId, Guid StorefrontId, string Name, string Provider,
         string Mode, string State, bool IsDefaultForStorefront, string? ExternalAccountRef, DateTimeOffset CreatedAt);
 
-    private HttpClient Admin()
+    // An admin OF the test's tenant (its gateway-minted tenant claim): the admin surfaces act only for the caller's own
+    // tenant (audit D1, ADR-0091), so each test isolates itself as that tenant's operator.
+    private HttpClient Admin(Guid? tenant = null)
     {
         var client = fixture.Payments.CreateClient();
-        client.DefaultRequestHeaders.Add(InternalClaimsAuth.HeaderName, fixture.MintInternalClaims(Guid.CreateVersion7(), "admin"));
+        client.DefaultRequestHeaders.Add(
+            InternalClaimsAuth.HeaderName, fixture.MintInternalClaims(Guid.CreateVersion7(), "admin", tenantId: tenant?.ToString()));
         return client;
     }
 
@@ -27,7 +30,7 @@ public class PaymentAccountAdminTests(Phase4Fixture fixture)
     {
         var tenant = Guid.NewGuid();
         var storefront = Guid.NewGuid();
-        using var admin = Admin();
+        using var admin = Admin(tenant);
 
         var created = await (await admin.PostAsJsonAsync("/admin/payment-accounts",
             new { tenantId = tenant, storefrontId = storefront, name = "Main", provider = "stripe", mode = 1, isDefaultForStorefront = true }))
@@ -46,7 +49,7 @@ public class PaymentAccountAdminTests(Phase4Fixture fixture)
     {
         var tenant = Guid.NewGuid();
         var storefront = Guid.NewGuid();
-        using var admin = Admin();
+        using var admin = Admin(tenant);
 
         var created = await (await admin.PostAsJsonAsync("/admin/payment-accounts",
             new { tenantId = tenant, storefrontId = storefront, name = "Live", provider = "stripe", mode = 2, isDefaultForStorefront = false }))
@@ -62,7 +65,7 @@ public class PaymentAccountAdminTests(Phase4Fixture fixture)
     {
         var tenant = Guid.NewGuid();
         var storefront = Guid.NewGuid();
-        using var admin = Admin();
+        using var admin = Admin(tenant);
 
         var created = await (await admin.PostAsJsonAsync("/admin/payment-accounts",
             new { tenantId = tenant, storefrontId = storefront, name = "Old name", provider = "stripe", mode = 1, isDefaultForStorefront = false }))
@@ -87,7 +90,7 @@ public class PaymentAccountAdminTests(Phase4Fixture fixture)
     {
         var tenant = Guid.NewGuid();
         var storefront = Guid.NewGuid();
-        using var admin = Admin();
+        using var admin = Admin(tenant);
 
         var created = await (await admin.PostAsJsonAsync("/admin/payment-accounts",
             new { tenantId = tenant, storefrontId = storefront, name = "Main", provider = "stripe", mode = 1, isDefaultForStorefront = false }))
@@ -111,7 +114,7 @@ public class PaymentAccountAdminTests(Phase4Fixture fixture)
     {
         var tenant = Guid.NewGuid();
         var storefront = Guid.NewGuid();
-        using var admin = Admin();
+        using var admin = Admin(tenant);
 
         var first = await (await admin.PostAsJsonAsync("/admin/payment-accounts",
             new { tenantId = tenant, storefrontId = storefront, name = "First", provider = "stripe", mode = 1, isDefaultForStorefront = true }))
@@ -134,7 +137,7 @@ public class PaymentAccountAdminTests(Phase4Fixture fixture)
     {
         var tenant = Guid.NewGuid();
         var storefront = Guid.NewGuid();
-        using var admin = Admin();
+        using var admin = Admin(tenant);
 
         var created = await (await admin.PostAsJsonAsync("/admin/payment-accounts",
             new { tenantId = tenant, storefrontId = storefront, name = "Doomed", provider = "stripe", mode = 1, isDefaultForStorefront = false }))
@@ -151,7 +154,7 @@ public class PaymentAccountAdminTests(Phase4Fixture fixture)
         var tenant = new Guid("00000000-0000-0000-0000-000000000001");
         var source = Guid.NewGuid();
         var target = Guid.NewGuid();
-        using var admin = Admin();
+        using var admin = Admin(tenant);
 
         var created = await (await admin.PostAsJsonAsync("/admin/payment-accounts",
             new { tenantId = tenant, storefrontId = source, name = "Source acct", provider = "stripe", mode = 1, isDefaultForStorefront = true }))
