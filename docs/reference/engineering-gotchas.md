@@ -144,6 +144,16 @@ you are touching before you push.
   are re-verified from stored + 1..9 ticks (ADR-0029 amendment 2026-11-04). That works only because Npgsql truncates.
   A rounding store would need a wider window, and the wider window would admit a 1 µs shift.
   `AuditChainPostgresTests` pins the truncation.
+- **Every admin route acts for the caller's tenant now, and `admin` is NOT platform staff (ADR-0093).** Ordering, Catalog,
+  Identity RBAC, Support RMAs and the `BindAdminTenant()` groups (Fulfillment, Marketing, Pricing, Usage, Entitlement,
+  Audit, Entity) refuse a named foreign `tenantId` (403 `tenant_forbidden`) and 404 another tenant's row by id. Only the
+  `platform_admin` claim (minted from `Principal.IsPlatformAdmin`) or `master` crosses tenants — so a test that seeds
+  data under a random tenant and calls admin routes with the default fixture operator must mint
+  `MintInternalClaims(…, platformAdmin: true)` (Phase3/Phase4) or an operator of that tenant. The RBAC endpoints also ask
+  the PDP (`rbac.role.view/manage`): a random `sub` is `403 permission_denied` — seed one with
+  `PdpTestSupport.SeedStaffUserAsync`. `BindAdminTenant()` REWRITES a missing `tenantId` argument / body `TenantId` to
+  the caller's own tenant before the handler runs (endpoint-filter `Arguments[i] =`), so a handler's
+  `?? DefaultTenantId(config)` fallback is dead code behind it; by-id lookups still need an explicit `AdminTenant.Owns`.
 - **Payments admin tests act as THEIR tenant (ADR-0091).** The Payments admin routes take the tenant from the `tenant`
   claim, and a named `tenantId` is honoured only under `CanActForTenant`. Every fixture's `MintInternalClaims` defaults
   the claim to the seeded default tenant `…0001`. A test that isolates itself with `tenantId = Guid.NewGuid()` therefore
