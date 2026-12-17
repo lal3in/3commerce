@@ -1214,6 +1214,9 @@
 #       "Refunded" with no Refund button, the API agreeing (refundedMinor, payment status 4) — POST /admin/refunds by
 #       chargeReference (admin_recurring_charge_refund_action, e2e-admin/subscription-charge-refund.spec.ts; needs
 #       --data full); the partial refund leaves the subscription Active, the full one cancels it (D2, ADR-0096);
+#       the admin Subscriptions page (e2e-admin/subscriptions.spec.ts) renders its localized table and a row's renewal
+#       history, and a Renew of a period that has not ended first asks "Confirm: bill early" — a double click on Renew
+#       charges nothing (it lands on "Not now"), the confirm bills exactly one period (ADR-0096);
 #       broken-image guards: zero broken images on the storefront (e2e/broken-images.spec.ts) and the
 #       admin Catalog (e2e-admin/broken-images.spec.ts), where a thumbnail or image-URL preview whose
 #       host is unreachable (request aborted) degrades to the bundled /img/image-placeholder.svg, and a
