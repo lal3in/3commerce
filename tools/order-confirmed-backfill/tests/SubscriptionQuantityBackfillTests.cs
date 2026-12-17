@@ -139,9 +139,9 @@ public class SubscriptionQuantityBackfillTests
 
     // ---- Helpers --------------------------------------------------------------------------------------
 
-    /// <summary>StartAsync touches only the DbContext and the clock; the rail, mode resolver and publisher are unused.</summary>
+    /// <summary>StartAsync touches only the DbContext and the clock; the rail, mode resolver, publisher and audit are unused.</summary>
     private static SubscriptionService PaymentsSubscriptionService(PaymentsDbContext db) =>
-        new(db, null!, null!, TimeProvider.System, NullLogger<SubscriptionService>.Instance, null!);
+        new(db, null!, null!, TimeProvider.System, NullLogger<SubscriptionService>.Instance, null!, null!);
 
     private static Order RecurringOrder(int qty, long unit, long renewalDiscount)
     {

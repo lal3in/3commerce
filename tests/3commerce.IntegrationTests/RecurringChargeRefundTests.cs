@@ -63,6 +63,10 @@ public class RecurringChargeRefundTests(Phase3Fixture fixture)
         var refundId = await RefundAsync(admin, order.OrderId, 1_083, reference);
         await WaitAsync(async () => (await PaymentAsync(p => p.ChargeReference == reference)).Status == PaymentStatus.Refunded, "renewal not refunded");
 
+        // The renewal's money went back in full: the subscription ends — no further renewals (audit E3 / money F21, decision
+        // D2, ADR-0096; the Entitlement side of EntitlementsRevoked is DigitalFulfilmentTests').
+        await WaitAsync(async () => (await SubscriptionOfAsync(order.OrderId)).Status == SubscriptionStatus.Cancelled, "subscription not cancelled");
+
         var sale = await EntryAsync(reference);
         var refund = await EntryAsync(refundId.ToString());
         foreach (var account in sale.Lines.Concat(refund.Lines).Select(l => l.AccountCode).Distinct())

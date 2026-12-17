@@ -219,7 +219,7 @@ public class SubscriptionRenewalOutcomeTests
 
     private static SubscriptionService NewService(PaymentsDbContext db, RecordingProvider provider, DateTimeOffset? at = null, RecordingPublisher? publisher = null) =>
         new(db, new SingleProviderRegistry(provider), Resolver(), new FixedTime(at ?? Now.AddMonths(1)), new ListLogger<SubscriptionService>(),
-            publisher ?? new RecordingPublisher());
+            publisher ?? new RecordingPublisher(), new RecordingAudit());
 
     private static SubscriptionService Nightly(PaymentsDbContext db, RecordingProvider provider, DateTimeOffset at) => NewService(db, provider, at);
 

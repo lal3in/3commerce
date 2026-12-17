@@ -185,7 +185,7 @@ public class SettledChargeEventTests
     private static SubscriptionService Renewals(PaymentsDbContext db, RecordingProvider provider, RecordingPublisher publisher, DateTimeOffset at) =>
         new(db, new SingleProviderRegistry(provider),
             new PaymentModeResolver(PaymentTestSupport.Config(("Payments:Mode", "Sandbox")), PaymentTestSupport.Env(Environments.Development)),
-            new FixedTime(at), new ListLogger<SubscriptionService>(), publisher);
+            new FixedTime(at), new ListLogger<SubscriptionService>(), publisher, new RecordingAudit());
 
     private static Guid AddStore(PaymentsDbContext db, int? bps, bool inclusive)
     {

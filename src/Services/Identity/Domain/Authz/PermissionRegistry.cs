@@ -47,6 +47,8 @@ public static class PermissionRegistry
         // Money
         new("payment.view", "View payments", PermissionRiskLevel.Low),
         new("payment.refund", "Issue refunds", PermissionRiskLevel.High),
+        // Renew (charge a period now, or bill one early) and cancel subscriptions (audit E3 / money F13, ADR-0096).
+        new("subscription.manage", "Renew (charge now) and cancel subscriptions", PermissionRiskLevel.High),
         new("ledger.view", "View the double-entry ledger", PermissionRiskLevel.Low),
         // Webhook signing secrets verify inbound PSP events for every tenant: platform staff only (audit D2, ADR-0092).
         new("payment.webhook_secret.manage", "Register/deactivate payment-provider webhook signing secrets (platform staff only)",
@@ -91,7 +93,7 @@ public static class PermissionRegistry
         new("ops", "Operations", "Orders, fulfillment, and mission control.", IsBuiltIn: true,
             ["order.view", "order.manage", "fulfillment.view", "fulfillment.manage", "mission_control.view", "support.ticket.view"]),
         new("finance", "Finance", "Payments, refunds, ledger, and audit.", IsBuiltIn: true,
-            ["payment.view", "payment.refund", "ledger.view", "audit.view", "order.view"]),
+            ["payment.view", "payment.refund", "subscription.manage", "ledger.view", "audit.view", "order.view"]),
         // Support keeps refunding (owner decision 2026-11-05): approving a return / an instant RMA refund needs
         // payment.refund since refund_permission_enforcement. Built-in role permissions are re-applied from this
         // template on every seed (SeedPermissionRegistryAsync), so existing tenants' Support role gains it too.

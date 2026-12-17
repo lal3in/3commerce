@@ -566,6 +566,19 @@
 #       and never reaches the provider, a Voided one fails NoCapturedPayment ("voided"), a won dispute makes it refundable
 #       again; a concurrency failure or a 23505 on IX_JournalEntries_DisputeReference is a lost webhook race (another
 #       constraint is not), answered 409
+#   A3zz19 Unit · subscriptions renew, cancel and refund safely (ADR-0096, audit E3 / money F13 F14 F21, D2;
+#       SubscriptionRenewSafetyTests + SubscriptionDunningTests + EntitlementRevocationTests): an operator renew of a period
+#       that has not ended is NotDue without billEarly (nothing attempted) and charged once with it; a cancelled
+#       subscription is never charged (operator or dev renew); the operator's audit runs right before the ONE save that
+#       commits the renewal + its ledger entry, nothing saved after; a new attempt cancels the earlier 3-D Secure intent
+#       (void-{key}, attempt Cancelled), settles the period from one the provider says already succeeded (no second
+#       charge) and charges nothing while one is still processing (PastDue Error); a success for a closed period (settled
+#       elsewhere / cancelled) is booked as renew-{id}-late-{attempt} + a Renewal Payment and refunded once through the
+#       real refund consumer (derived refund id, Cancellation, orphan audit, ledger balanced, subscription still Active,
+#       redelivery books nothing); a full refund of a recurring order cancels every subscription of the order, voids an
+#       open intent, publishes EntitlementsRevoked (whole order) + audits each; a partial refund changes nothing; a lost
+#       chargeback of a renewal cancels only its subscription and revokes only its line, once; Entitlement cancels the
+#       whole order's access or only the named line, never another order's / tenant's, idempotently
 #   A4  Integration · spine: outbox atomicity, durable redelivery, inbox idempotency
 #       (every fixture's teardown also fails the run if a test left a service host running —
 #       TestHostTracker; the check below treats an xUnit 'Cleanup Failure' as a failure)
@@ -839,6 +852,14 @@
 #       failing; a dispute that raced a partial refund books only the remainder; two refunds through the real consumer in
 #       the EF consumer outbox are both applied (RefundedMinor = their sum) or the second is refused AmountExceedsRemaining
 #       with exactly ONE provider call; the ledger balances
+#   A4lq Integration · operator renew is safe (ADR-0096, audit E3 / money F13; SubscriptionRenewEndpointTests, real
+#       Payments host + in-process PDP + Postgres + bus outbox): no Idempotency-Key 400; an Ops member (no
+#       subscription.manage) 403 permission_denied; a period not ended 409 renewal_not_due; billEarly with the SAME key
+#       sent twice at once + a replay → ONE new period and ONE renewal payment (the concurrent one 200 or 409
+#       renewal_in_progress); the renew + cancel audit entries reach the timeline; a cancelled subscription 409
+#       subscription_cancelled. Also (same ADR): SubscriptionRenewalDunningTests' retry cancels the earlier 3-D Secure
+#       intent; RecurringChargeRefundTests' full renewal refund cancels the subscription; DigitalFulfilmentTests'
+#       EntitlementsRevoked over the bus cancels only the named line
 #   A4lp Integration · usage metering stays right under concurrency (ADR-0095, audit E2 / messaging F5;
 #       UsageMeteringConcurrencyTests, real Postgres + the real migrations + the EF bus/consumer outbox, races made
 #       deterministic): two records held against each other both count and 25 at once give the exact total; ten first
@@ -1186,12 +1207,16 @@
 #       listed under "Usage payments due" with a "Complete payment" link on /account; the pay page names the reason,
 #       the kind + units and the amount; paying shows ONLY the confirmation (no stale amount due), a second visit reads
 #       "Paid" and /account no longer links it (usage_charge_pay_page, e2e/usage-charge-pay-page.spec.ts; needs --data full);
-#       a seeded subscription renewed on the LocalMock rail is refunded from the admin Subscriptions renewal history:
+#       a seeded subscription renewed on the LocalMock rail (its period has not ended: 409 renewal_not_due without
+#       billEarly, then billEarly=true — ADR-0096) is refunded from the admin Subscriptions renewal history:
 #       period 1 reads "Order" (no Refund), the new period "Not refunded"; Refund prefills the full amount, more than
 #       the charge is refused in the form, half + a reason → "Confirm refund of …" → "Partially refunded", the rest →
 #       "Refunded" with no Refund button, the API agreeing (refundedMinor, payment status 4) — POST /admin/refunds by
 #       chargeReference (admin_recurring_charge_refund_action, e2e-admin/subscription-charge-refund.spec.ts; needs
-#       --data full);
+#       --data full); the partial refund leaves the subscription Active, the full one cancels it (D2, ADR-0096);
+#       the admin Subscriptions page (e2e-admin/subscriptions.spec.ts) renders its localized table and a row's renewal
+#       history, and a Renew of a period that has not ended first asks "Confirm: bill early" — a double click on Renew
+#       charges nothing (it lands on "Not now"), the confirm bills exactly one period (ADR-0096);
 #       broken-image guards: zero broken images on the storefront (e2e/broken-images.spec.ts) and the
 #       admin Catalog (e2e-admin/broken-images.spec.ts), where a thumbnail or image-URL preview whose
 #       host is unreachable (request aborted) degrades to the bundled /img/image-placeholder.svg, and a
@@ -1698,6 +1723,11 @@ run_automated() {
   if dotnet test "$ROOT/3commerce.sln" --no-build \
       --filter 'Category!=Integration&FullyQualifiedName~RefundRefusalTests' 2>&1 \
       | grep -q 'Failed: *0'; then pass "A3zz18 refund refusals"; else fail "A3zz18 refund refusals"; fi
+
+  stage "A3zz19 Subscriptions renew/cancel/refund safely (ADR-0096) — bill early, cancelled, same-UoW audit, 3DS voiding, closed-period refund, D2 reversal"
+  if dotnet test "$ROOT/3commerce.sln" --no-build \
+      --filter 'Category!=Integration&(FullyQualifiedName~SubscriptionRenewSafetyTests|FullyQualifiedName~SubscriptionDunningTests|FullyQualifiedName~EntitlementRevocationTests)' 2>&1 \
+      | grep -q 'Failed: *0'; then pass "A3zz19 subscription renew safety"; else fail "A3zz19 subscription renew safety"; fi
 
   stage "A4–A6  Integration tests (Testcontainers — Docker required)"
   local out; out="$(dotnet test "$ROOT/tests/3commerce.IntegrationTests" --no-build --filter 'Category=Integration' 2>&1)"

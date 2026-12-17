@@ -11,6 +11,9 @@ public sealed class AdminPermissions(GatewayClient gateway)
     /// <summary>Issue refunds — Payments <c>POST /admin/refunds</c>, Support instant refund + RMA approval.</summary>
     public const string PaymentRefund = "payment.refund";
 
+    /// <summary>Renew (charge now / bill early) and cancel subscriptions — Payments <c>POST /admin/subscriptions/{id}/renew|cancel</c> (ADR-0096).</summary>
+    public const string SubscriptionManage = "subscription.manage";
+
     /// <summary>Register / deactivate webhook signing secrets — platform staff only (audit D2, ADR-0092).</summary>
     public const string WebhookSecretManage = "payment.webhook_secret.manage";
 

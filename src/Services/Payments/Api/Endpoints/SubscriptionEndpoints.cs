@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
 using ThreeCommerce.BuildingBlocks.Infrastructure.Audit;
 using ThreeCommerce.BuildingBlocks.Infrastructure.Auth;
+using ThreeCommerce.BuildingBlocks.Infrastructure.Authz;
 using ThreeCommerce.BuildingBlocks.Infrastructure.Scheduling;
 using ThreeCommerce.Payments.Domain;
 using ThreeCommerce.Payments.Infrastructure;
@@ -38,8 +39,10 @@ public static class SubscriptionEndpoints
 
         group.MapGet("/", List);
         group.MapGet("/{id:guid}", Detail);
-        group.MapPost("/{id:guid}/renew", Renew);
-        group.MapPost("/{id:guid}/cancel", Cancel);
+        group.MapPost("/{id:guid}/renew", Renew)
+            .WithSummary("Charge the current period now. Requires the subscription.manage permission, a fresh MFA step-up (ADR-0085) and an Idempotency-Key; a period that has not ended needs billEarly=true (409 renewal_not_due otherwise), a cancelled subscription is 409 subscription_cancelled, a renewal already running is 409 renewal_in_progress (ADR-0096).");
+        group.MapPost("/{id:guid}/cancel", Cancel)
+            .WithSummary("Cancel: no further renewals; an attempt still waiting for 3-D Secure is cancelled at the provider. Requires the subscription.manage permission (ADR-0096).");
 
         // Customer "my subscriptions" (mt7_6): scoped to the signed-in customer's tenant + email claims.
         app.MapGet("/me/subscriptions", Mine).WithTags("Subscriptions")
@@ -188,51 +191,116 @@ public static class SubscriptionEndpoints
         return TypedResults.Ok(ToDetailDto(subscription, charges));
     }
 
-    private static async Task<Results<Ok<SubscriptionDto>, NotFound, ProblemHttpResult>> Renew(
-        Guid id, Guid? tenantId, SubscriptionService subscriptions, PaymentsDbContext db,
-        IAuditRecorder audit, ClaimsPrincipal user, CancellationToken ct)
+    /// <summary>
+    /// An operator's Renew (audit E3 / money F13, ADR-0096). Gates, in order, each before anything is charged or stored
+    /// under the key: the Idempotency-Key (400), the <c>subscription.manage</c> permission (403 + Denied audit), a fresh
+    /// step-up (403 step_up_required), the acting tenant (403 / 404), one renewal of the subscription at a time (409
+    /// renewal_in_progress). Then, under the idempotency guard (a replayed key returns the stored answer — a double click
+    /// charges once): a cancelled subscription is refused (409 subscription_cancelled), and a period that has not ended
+    /// only with <paramref name="billEarly"/> (409 renewal_not_due). The audit entry commits with the charge's outcome.
+    /// </summary>
+    private static async Task<Results<Ok<SubscriptionDto>, NotFound, BadRequest<string>, ProblemHttpResult>> Renew(
+        Guid id, Guid? tenantId, bool? billEarly, HttpContext http, SubscriptionService subscriptions, PaymentsDbContext db,
+        PermissionGate permissions, StepUpGate stepUp, IIdempotencyGuard idempotency, IAuditRecorder audit, ClaimsPrincipal user,
+        CancellationToken ct)
     {
+        var key = http.Request.Headers["Idempotency-Key"].ToString();
+        if (string.IsNullOrWhiteSpace(key))
+        {
+            return TypedResults.BadRequest("Idempotency-Key header is required.");
+        }
+
+        if (await permissions.DenyUnlessAllowedAsync(
+                user, ManagePermission, "Subscription", id.ToString(), "payments.subscription.renew", db, ct) is { } denied)
+        {
+            return denied;
+        }
+
+        // A renewal moves money: a fresh second factor too (ADR-0085), before the key stores anything.
+        if (stepUp.DenyUnlessFresh(user, "payments.subscription.renew") is { } stale)
+        {
+            return stale;
+        }
+
         if (AdminTenant.Resolve(user, tenantId, out var tenant) is { } forbidden)
         {
             return forbidden;
         }
 
-        var subscription = await subscriptions.RenewAsync(tenant, id, ct);
-        if (subscription is null)
+        if (await subscriptions.GetAsync(tenant, id, ct) is null)
         {
             return TypedResults.NotFound();
         }
 
-        // Timeline visibility (mc1): a manual renew records an audit event carrying the resulting status, so
-        // both a successful renewal and a dunning past-due land on Mission Control's activity timeline.
-        // RenewAsync already saved the renewal, so the audit publish is flushed by our own SaveChanges here
-        // (same scoped DbContext + bus outbox — publishing without a following Save would strand the row).
-        await audit.RecordAsync(user.Mutation(
-            subscription.TenantId, "Subscription", subscription.Id.ToString(), "payments.subscription.renew", subscription.Status.ToString()), ct);
-        await db.SaveChangesAsync(ct);
-        return TypedResults.Ok(ToDto(subscription));
+        await using var chargeLock = await SubscriptionChargeLock.TryAcquireAsync(db, id, ct);
+        if (chargeLock is null)
+        {
+            return TypedResults.Problem(
+                statusCode: StatusCodes.Status409Conflict, title: "Renewal in progress",
+                detail: "This subscription is being renewed right now; nothing more was charged. Refresh to see the outcome.",
+                extensions: new Dictionary<string, object?> { ["errorCode"] = "renewal_in_progress" });
+        }
+
+        var early = billEarly == true;
+        var response = await idempotency.ExecuteAsync(
+            $"subscription-renew:{id}:{key}",
+            new { id, billEarly = early },
+            async token =>
+            {
+                var result = await subscriptions.RenewForOperatorAsync(
+                        tenant, id, early,
+                        // Timeline visibility (mc1) + the admin-mutation rule: recorded in the SAME unit of work as the charge's
+                        // outcome (the renewal + its ledger entry, or the dunning), carrying the resulting status.
+                        (subscription, t) => audit.RecordAsync(user.Mutation(
+                            subscription.TenantId, "Subscription", subscription.Id.ToString(), "payments.subscription.renew",
+                            early ? $"{subscription.Status} (billed early)" : subscription.Status.ToString()), t),
+                        token)
+                    ?? throw new InvalidOperationException($"subscription {id} vanished during renewal");
+                return new RenewSubscriptionResponse(result.Outcome, ToDto(result.Subscription));
+            },
+            ct);
+
+        return response.Outcome switch
+        {
+            SubscriptionRenewOutcome.NotDue => TypedResults.Problem(
+                statusCode: StatusCodes.Status409Conflict, title: "Renewal not due",
+                detail: $"The current period runs until {response.Subscription.CurrentPeriodEnd:O}. Confirm billing early (billEarly=true) to charge it now.",
+                extensions: new Dictionary<string, object?>
+                {
+                    ["errorCode"] = "renewal_not_due",
+                    ["currentPeriodEnd"] = response.Subscription.CurrentPeriodEnd,
+                }),
+            SubscriptionRenewOutcome.Cancelled => TypedResults.Problem(
+                statusCode: StatusCodes.Status409Conflict, title: "Subscription cancelled",
+                detail: "A cancelled subscription is never charged.",
+                extensions: new Dictionary<string, object?> { ["errorCode"] = "subscription_cancelled" }),
+            _ => TypedResults.Ok(response.Subscription),
+        };
     }
 
     private static async Task<Results<Ok<SubscriptionDto>, NotFound, ProblemHttpResult>> Cancel(
-        Guid id, Guid? tenantId, SubscriptionService subscriptions, PaymentsDbContext db,
+        Guid id, Guid? tenantId, SubscriptionService subscriptions, PaymentsDbContext db, PermissionGate permissions,
         IAuditRecorder audit, ClaimsPrincipal user, CancellationToken ct)
     {
+        if (await permissions.DenyUnlessAllowedAsync(
+                user, ManagePermission, "Subscription", id.ToString(), "payments.subscription.cancel", db, ct) is { } denied)
+        {
+            return denied;
+        }
+
         if (AdminTenant.Resolve(user, tenantId, out var tenant) is { } forbidden)
         {
             return forbidden;
         }
 
-        var subscription = await subscriptions.CancelAsync(tenant, id, ct);
-        if (subscription is null)
-        {
-            return TypedResults.NotFound();
-        }
-
-        await audit.RecordAsync(user.Mutation(
-            subscription.TenantId, "Subscription", subscription.Id.ToString(), "payments.subscription.cancel", subscription.Status.ToString()), ct);
-        await db.SaveChangesAsync(ct);
-        return TypedResults.Ok(ToDto(subscription));
+        // The audit entry commits with the cancellation (the admin-mutation rule), not in a second SaveChanges.
+        var subscription = await subscriptions.CancelAsync(tenant, id, ct, (s, t) => audit.RecordAsync(user.Mutation(
+            s.TenantId, "Subscription", s.Id.ToString(), "payments.subscription.cancel", s.Status.ToString()), t));
+        return subscription is null ? TypedResults.NotFound() : TypedResults.Ok(ToDto(subscription));
     }
+
+    /// <summary>The registry permission an operator's Renew and Cancel require (Identity PermissionRegistry, ADR-0096).</summary>
+    public const string ManagePermission = "subscription.manage";
 
     private static Guid DefaultTenantId(IConfiguration config) =>
         Guid.TryParse(config["Tenancy:DefaultTenantId"], out var tenantId)
@@ -290,6 +358,9 @@ public record MySubscriptionDto(
     Guid Id, Guid OrderId, Guid ProductId, Guid? VariantId, string BillingPeriod, long PriceMinor, int Quantity, string Currency, string Status,
     DateTimeOffset CurrentPeriodStart, DateTimeOffset CurrentPeriodEnd, long? AmountDueMinor, string? FailureReason,
     DateTimeOffset? NextRetryAt, DateTimeOffset? CancelsAfter);
+
+/// <summary>What an operator's Renew stored under its Idempotency-Key: the outcome (a number) and the subscription after it.</summary>
+public record RenewSubscriptionResponse(SubscriptionRenewOutcome Outcome, SubscriptionDto Subscription);
 
 /// <summary>Optionally pay with (and from now on renew on) another of the customer's saved cards.</summary>
 public record PaySubscriptionRequest(Guid? SavedPaymentMethodId);

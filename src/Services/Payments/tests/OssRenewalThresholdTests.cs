@@ -187,7 +187,7 @@ public class OssRenewalThresholdTests
     private static SubscriptionService Renewals(PaymentsDbContext db, RecordingProvider provider, RecordingPublisher publisher, DateTimeOffset? at = null) =>
         new(db, new SingleProviderRegistry(provider),
             new PaymentModeResolver(PaymentTestSupport.Config(("Payments:Mode", "Sandbox")), PaymentTestSupport.Env(Environments.Development)),
-            new FixedTime(at ?? RenewalAt), new ListLogger<SubscriptionService>(), publisher);
+            new FixedTime(at ?? RenewalAt), new ListLogger<SubscriptionService>(), publisher, new RecordingAudit());
 
     /// <summary>A German-style store: 19 % EXCLUSIVE (so the charge shows the rate), in <paramref name="jurisdiction"/>.</summary>
     private static Guid AddStore(PaymentsDbContext db, string jurisdiction)

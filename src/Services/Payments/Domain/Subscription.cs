@@ -111,7 +111,16 @@ public sealed class Subscription
     public static IReadOnlyList<int> RetryDays => DunningSchedule.RetryDays;
 
     /// <summary>The period's identity: the renewal key the amount is pinned to (<c>RecurringChargePin</c>).</summary>
-    public string PeriodKey => $"renew-{Id}-{CurrentPeriodEnd:O}";
+    public string PeriodKey => PeriodKeyFor(CurrentPeriodEnd);
+
+    /// <summary>The key of the period ending at <paramref name="periodEnd"/> (an attempt's <c>PeriodEnd</c> finds its period's pin).</summary>
+    public string PeriodKeyFor(DateTimeOffset periodEnd) => $"renew-{Id}-{periodEnd:O}";
+
+    /// <summary>
+    /// Whether an operator's Renew would bill the current period EARLY (audit E3 / money F13): an Active or Trialing
+    /// subscription whose period has not ended yet. A past-due period is owed, and a cancelled one is never charged.
+    /// </summary>
+    public bool IsBillingEarly(DateTimeOffset now) => IsActive && CurrentPeriodEnd > now;
 
     /// <summary>The provider idempotency key of the NEXT attempt of the current period.</summary>
     public string NextAttemptKey => DunningSchedule.AttemptKey(PeriodKey, AttemptCount);
