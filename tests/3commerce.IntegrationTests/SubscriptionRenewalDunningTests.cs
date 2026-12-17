@@ -137,6 +137,7 @@ public class SubscriptionRenewalDunningTests(Phase3Fixture fixture)
             Assert.Equal(2, provider.Requests.Count);
             Assert.Equal(provider.Requests[0].IdempotencyKey + "-a1", provider.Requests[1].IdempotencyKey);
             Assert.All(provider.Requests, r => Assert.Equal(2_165, r.AmountMinor));
+            Assert.Single(provider.Cancels); // the first attempt's 3-D Secure intent was cancelled before the retry (audit E3)
             var lines = await EntryLinesAsync($"renew-{subscription.Id}-2");
             Assert.Equal(165, lines.Where(l => l.AccountCode == $"tax.store-{store:N}").Sum(l => l.CreditMinor));
             Assert.Equal(subscription.CurrentPeriodEnd, (await StoredAsync(subscription.Id)).CurrentPeriodStart);
@@ -541,7 +542,14 @@ public class SubscriptionRenewalDunningTests(Phase3Fixture fixture)
         public Task<SetupIntentResult> CreateSetupIntentAsync(string providerCustomerId, CancellationToken ct) => throw new NotSupportedException();
         public Task<SavedPaymentMethodDetails> GetPaymentMethodAsync(string providerPaymentMethodId, CancellationToken ct) => throw new NotSupportedException();
         public Task<ProviderRefundResult> RefundAsync(string paymentIntentId, long amountMinor, string idempotencyKey, CancellationToken ct) => throw new NotSupportedException();
-        public Task<ProviderCancelResult> CancelAsync(string paymentIntentId, string idempotencyKey, CancellationToken ct) => throw new NotSupportedException();
+        /// <summary>Intents cancelled before a new attempt (audit E3: an earlier 3-D Secure intent is no longer payable).</summary>
+        public List<string> Cancels { get; } = [];
+
+        public Task<ProviderCancelResult> CancelAsync(string paymentIntentId, string idempotencyKey, CancellationToken ct)
+        {
+            Cancels.Add(paymentIntentId);
+            return Task.FromResult(new ProviderCancelResult(PaymentCancelOutcome.Cancelled));
+        }
         public PaymentWebhookEvent? ParseWebhook(string payload, string signatureHeader, IReadOnlyList<string> secrets) => null;
     }
 

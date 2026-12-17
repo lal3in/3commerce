@@ -2219,6 +2219,21 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "name": "billEarly",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -2232,10 +2247,41 @@
               }
             }
           },
+          "400": {
+            "description": "Idempotency-Key header is required.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "permission_denied (subscription.manage) / step_up_required / tenant_forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
           "404": {
             "description": "Not Found"
+          },
+          "409": {
+            "description": "renewal_not_due (+ currentPeriodEnd) / subscription_cancelled / renewal_in_progress / idempotency_conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           }
-        }
+        },
+        "summary": "Charge the current period now. Requires the subscription.manage permission, a fresh MFA step-up (ADR-0085) and an Idempotency-Key; a period that has not ended needs billEarly=true (409 renewal_not_due otherwise), a cancelled subscription is 409 subscription_cancelled, a renewal already running is 409 renewal_in_progress (ADR-0096)."
       }
     },
     "/admin/subscriptions/{id}/cancel": {
@@ -2273,10 +2319,21 @@
               }
             }
           },
+          "403": {
+            "description": "permission_denied (subscription.manage) / tenant_forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
           "404": {
             "description": "Not Found"
           }
-        }
+        },
+        "summary": "Cancel: no further renewals; an attempt still waiting for 3-D Secure is cancelled at the provider. Requires the subscription.manage permission (ADR-0096)."
       }
     },
     "/admin/jobs": {

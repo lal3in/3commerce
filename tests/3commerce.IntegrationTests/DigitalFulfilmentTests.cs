@@ -44,6 +44,31 @@ public class DigitalFulfilmentTests(Phase4Fixture fixture)
     }
 
     [Fact]
+    public async Task A_revocation_over_the_bus_cancels_the_orders_access()
+    {
+        // audit E3 / money F21 (decision D2, ADR-0096): Payments publishes EntitlementsRevoked when a recurring purchase is
+        // fully refunded or charged back; the Entitlement host consumes it and cancels the order's access.
+        var tenant = Guid.NewGuid();
+        var plan = Guid.NewGuid();
+        var orderId = Guid.CreateVersion7();
+        var lines = new List<OrderLineInfo>
+        {
+            new(plan, null, null, "Monthly plan", 1, FulfilmentType.Subscription, BillingMode.Recurring, 1500),
+            new(Guid.NewGuid(), null, null, "E-book", 1, FulfilmentType.DigitalDownload, BillingMode.OneTime, 500),
+        };
+        await fixture.PublishAsync(new OrderConfirmed(orderId, tenant, "buyer@example.com", 2000, "EUR", Ship, lines));
+        await PollAsync(() => EntitlementsAsync(tenant, orderId), e => e.Count == 2, "No entitlements were issued.");
+
+        await fixture.PublishAsync(new ThreeCommerce.BuildingBlocks.Contracts.Payments.EntitlementsRevoked(
+            tenant, orderId, [new ThreeCommerce.BuildingBlocks.Contracts.Payments.RevokedEntitlementLine(plan, null)], "refunded", DateTimeOffset.UtcNow));
+
+        var revoked = await PollAsync(
+            () => EntitlementsAsync(tenant, orderId), e => e.Any(x => x.Status == EntitlementStatus.Cancelled), "The access was not revoked.");
+        Assert.Equal(EntitlementStatus.Cancelled, revoked.Single(e => e.ProductId == plan).Status);
+        Assert.Equal(EntitlementStatus.Active, revoked.Single(e => e.ProductId != plan).Status); // only the named line
+    }
+
+    [Fact]
     public async Task Digital_line_issues_an_entitlement_and_creates_no_shipment()
     {
         var tenant = Guid.NewGuid();

@@ -12,7 +12,9 @@ import { capture } from "../e2e-support/screenshots";
  * charge "Not refunded"; Refund opens a form prefilled with the full amount; an amount above what is left is refused
  * in the form; half the charge with a reason → the confirm step names the amount → "Partially refunded" with the
  * refunded amount; the rest → "Refunded" and no Refund button. The API agrees at each step (refundedMinor, payment
- * status). Requires dev-up --data full (seeded subscriptions); skips otherwise.
+ * status). A FULL refund of a renewal's charge ends the subscription (audit E3 / D2, ADR-0096): it is Cancelled, a partial
+ * refund left it Active. The seeded subscription's period has not ended, so the renew confirms billing early
+ * (billEarly=true, ADR-0096). Requires dev-up --data full (seeded subscriptions); skips otherwise.
  */
 const GATEWAY = process.env.GATEWAY_URL ?? "http://localhost:8080";
 const TENANT_ID = "00000000-0000-0000-0000-000000000001";
@@ -20,7 +22,7 @@ const PAYMENT_REFUNDED = 4; // PaymentStatus.Refunded — enums cross HTTP as nu
 
 type Subscription = { id: string; status: string };
 type Renewal = { sequence: number; amountMinor: number; currency: string; chargeReference?: string | null; refundedMinor?: number | null; paymentStatus?: number | null };
-type Detail = { id: string; renewals: Renewal[] };
+type Detail = { id: string; status: string; renewals: Renewal[] };
 type Manifest = { subscriptions?: Record<string, { id?: string }> };
 
 function manifestSubscriptions(): Record<string, { id?: string }> {
@@ -88,7 +90,13 @@ test.describe("Subscriptions — refund a renewal's charge (admin_recurring_char
     test.skip(!subscriptionId, "no active subscription seeded (needs dev-up --data full)");
 
     // Renew it now: the LocalMock rail settles the charge, which records the renewal's own payment (its chargeReference).
-    const renewed = await request.post(`${GATEWAY}/api/payments/admin/subscriptions/${subscriptionId}/renew?tenantId=${TENANT_ID}`, {
+    // Its period has not ended, so the operator confirms billing early (without it: 409 renewal_not_due, ADR-0096).
+    const notDue = await request.post(`${GATEWAY}/api/payments/admin/subscriptions/${subscriptionId}/renew?tenantId=${TENANT_ID}`, {
+      headers: { "Idempotency-Key": `e2e-charge-refund-not-due-${Date.now()}` },
+    });
+    expect(notDue.status(), `renew without billEarly: ${await notDue.text()}`).toBe(409);
+    expect(((await notDue.json()) as { errorCode?: string }).errorCode).toBe("renewal_not_due");
+    const renewed = await request.post(`${GATEWAY}/api/payments/admin/subscriptions/${subscriptionId}/renew?tenantId=${TENANT_ID}&billEarly=true`, {
       headers: { "Idempotency-Key": `e2e-charge-refund-renew-${Date.now()}` },
     });
     expect(renewed.ok(), `renew: ${renewed.status()} ${await renewed.text()}`).toBeTruthy();
@@ -146,6 +154,7 @@ test.describe("Subscriptions — refund a renewal's charge (admin_recurring_char
     await capture(history, "renewal-charge-partially-refunded", { docName: "admin-subscription-charge-refund.png" });
     const partial = (await detail(request, subscriptionId!)).renewals.find((r) => r.chargeReference === reference)!;
     expect(partial.refundedMinor).toBe(half);
+    expect((await detail(request, subscriptionId!)).status, "a partial refund changes nothing (D2)").toBe("Active");
 
     // The rest: the form now defaults to what is left, and the charge ends fully refunded with no Refund button.
     await row.getByRole("button", { name: /^refund$/i }).click();
@@ -160,5 +169,7 @@ test.describe("Subscriptions — refund a renewal's charge (admin_recurring_char
     const full = (await detail(request, subscriptionId!)).renewals.find((r) => r.chargeReference === reference)!;
     expect(full.refundedMinor).toBe(charge.amountMinor);
     expect(full.paymentStatus).toBe(PAYMENT_REFUNDED);
+    // The renewal's money went back in full: the subscription ends — no further renewals (audit E3 / D2, ADR-0096).
+    await expect.poll(async () => (await detail(request, subscriptionId!)).status, { timeout: 15_000 }).toBe("Cancelled");
   });
 });
