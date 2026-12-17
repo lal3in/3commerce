@@ -86,9 +86,9 @@ public class PaymentsTenantBindingTests(Phase4Fixture fixture)
 
         // Subscriptions: naming A is refused; A's subscription is not found in B (detail, renew, cancel).
         await AssertTenantForbiddenAsync(await b.GetAsync($"/admin/subscriptions/?tenantId={a.Tenant}"));
-        await AssertTenantForbiddenAsync(await b.PostAsync($"/admin/subscriptions/{a.SubscriptionId}/renew?tenantId={a.Tenant}", null));
+        await AssertTenantForbiddenAsync(await b.SendAsync(Renew($"/admin/subscriptions/{a.SubscriptionId}/renew?tenantId={a.Tenant}")));
         Assert.Equal(HttpStatusCode.NotFound, (await b.GetAsync($"/admin/subscriptions/{a.SubscriptionId}")).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await b.PostAsync($"/admin/subscriptions/{a.SubscriptionId}/renew", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await b.SendAsync(Renew($"/admin/subscriptions/{a.SubscriptionId}/renew"))).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await b.PostAsync($"/admin/subscriptions/{a.SubscriptionId}/cancel", null)).StatusCode);
 
         // Nothing of A's moved.
@@ -236,6 +236,10 @@ public class PaymentsTenantBindingTests(Phase4Fixture fixture)
             Content = JsonContent.Create(new { orderId, amountMinor = amount, reason = "tenant binding", chargeReference }),
             Headers = { { "Idempotency-Key", $"d1-{Guid.NewGuid():N}" } },
         };
+
+    // An operator's Renew carries an Idempotency-Key (audit E3, ADR-0096): without one it is a 400 before any tenant check.
+    private static HttpRequestMessage Renew(string url) =>
+        new(HttpMethod.Post, url) { Headers = { { "Idempotency-Key", $"d1-renew-{Guid.NewGuid():N}" } } };
 
     private static object BankAccount(Guid tenant, string token) => new
     {

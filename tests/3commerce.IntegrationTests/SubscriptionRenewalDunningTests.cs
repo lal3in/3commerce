@@ -388,7 +388,8 @@ public class SubscriptionRenewalDunningTests(Phase3Fixture fixture)
 
     private static SubscriptionService Service(IServiceProvider sp, ScriptedProvider provider, TimeProvider clock) =>
         new(sp.GetRequiredService<PaymentsDbContext>(), new ScriptedRegistry(provider), sp.GetRequiredService<PaymentModeResolver>(),
-            clock, sp.GetRequiredService<ILogger<SubscriptionService>>(), sp.GetRequiredService<IPublishEndpoint>());
+            clock, sp.GetRequiredService<ILogger<SubscriptionService>>(), sp.GetRequiredService<IPublishEndpoint>(),
+            sp.GetRequiredService<ThreeCommerce.BuildingBlocks.Infrastructure.Audit.IAuditRecorder>());
 
     private async Task<Subscription> StoredAsync(Guid subscriptionId)
     {
