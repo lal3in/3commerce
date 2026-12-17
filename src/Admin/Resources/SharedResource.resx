@@ -1327,6 +1327,7 @@
   <data name="Subs.Renew.Tip" xml:space="preserve"><value>Charge the current period via the payment rail and advance the subscription. A period that has not ended is billed only after you confirm billing early.</value></data>
   <data name="Subs.Renew.Early" xml:space="preserve"><value>Confirm: bill early ({0})</value></data>
   <data name="Subs.Renew.Early.Tip" xml:space="preserve"><value>The current period runs until {0}. Confirming charges the card now for that period, before it is due.</value></data>
+  <data name="Subs.Renew.Early.Back" xml:space="preserve"><value>Not now</value></data>
   <data name="Subs.Renew.Early.Back.Tip" xml:space="preserve"><value>Don't bill early.</value></data>
   <data name="Subs.ManagePermissionRequired.Tip" xml:space="preserve"><value>You don't have the subscription.manage permission — ask an administrator to add it to one of your roles (e.g. Finance).</value></data>
   <data name="Subs.Cancel" xml:space="preserve"><value>Cancel</value></data>

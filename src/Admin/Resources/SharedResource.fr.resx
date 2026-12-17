@@ -1277,6 +1277,7 @@
   <data name="Subs.Renew.Tip" xml:space="preserve"><value>Débiter la période suivante via le circuit de paiement et faire avancer l'abonnement.</value></data>
   <data name="Subs.Renew.Early" xml:space="preserve"><value>Confirmer : facturer en avance ({0})</value></data>
   <data name="Subs.Renew.Early.Tip" xml:space="preserve"><value>La période en cours se termine le {0}. Confirmer débite la carte maintenant pour cette période, avant son échéance.</value></data>
+  <data name="Subs.Renew.Early.Back" xml:space="preserve"><value>Pas maintenant</value></data>
   <data name="Subs.Renew.Early.Back.Tip" xml:space="preserve"><value>Ne pas facturer en avance.</value></data>
   <data name="Subs.ManagePermissionRequired.Tip" xml:space="preserve"><value>Vous n'avez pas l'autorisation subscription.manage — demandez à un administrateur de l'ajouter à l'un de vos rôles (p. ex. Finance).</value></data>
   <data name="Subs.Cancel" xml:space="preserve"><value>Annuler</value></data>

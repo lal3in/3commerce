@@ -1277,6 +1277,7 @@
   <data name="Subs.Renew.Tip" xml:space="preserve"><value>Cobrar el siguiente período a través de la pasarela de pago y avanzar la suscripción.</value></data>
   <data name="Subs.Renew.Early" xml:space="preserve"><value>Confirmar: cobrar por adelantado ({0})</value></data>
   <data name="Subs.Renew.Early.Tip" xml:space="preserve"><value>El período actual dura hasta el {0}. Al confirmar se cobra ahora a la tarjeta ese período, antes de su vencimiento.</value></data>
+  <data name="Subs.Renew.Early.Back" xml:space="preserve"><value>Ahora no</value></data>
   <data name="Subs.Renew.Early.Back.Tip" xml:space="preserve"><value>No cobrar por adelantado.</value></data>
   <data name="Subs.ManagePermissionRequired.Tip" xml:space="preserve"><value>No tiene el permiso subscription.manage: pida a un administrador que lo añada a uno de sus roles (p. ej. Finanzas).</value></data>
   <data name="Subs.Cancel" xml:space="preserve"><value>Cancelar</value></data>

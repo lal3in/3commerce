@@ -1277,6 +1277,7 @@
   <data name="Subs.Renew.Tip" xml:space="preserve"><value>通过支付通道收取下一周期费用并推进订阅。</value></data>
   <data name="Subs.Renew.Early" xml:space="preserve"><value>确认：提前计费（{0}）</value></data>
   <data name="Subs.Renew.Early.Tip" xml:space="preserve"><value>当前周期至 {0} 结束。确认后将立即为该周期扣款，早于到期日。</value></data>
+  <data name="Subs.Renew.Early.Back" xml:space="preserve"><value>暂不</value></data>
   <data name="Subs.Renew.Early.Back.Tip" xml:space="preserve"><value>不提前计费。</value></data>
   <data name="Subs.ManagePermissionRequired.Tip" xml:space="preserve"><value>您没有 subscription.manage 权限——请管理员将其添加到您的某个角色（例如财务）。</value></data>
   <data name="Subs.Cancel" xml:space="preserve"><value>取消</value></data>

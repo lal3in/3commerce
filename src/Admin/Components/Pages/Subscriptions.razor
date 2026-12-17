@@ -72,9 +72,10 @@ else
                         {
                             @if (_confirmEarly?.Id == s.Id)
                             {
+                                @* "Not now" sits where Renew was, so a double click on Renew lands on it — never on the confirm. *@
+                                <button disabled="@_busy" @onclick="() => _confirmEarly = null" title="@L["Subs.Renew.Early.Back.Tip"]" data-testid="renew-bill-early-back">@L["Subs.Renew.Early.Back"]</button>
                                 <button disabled="@(_busy || !_canManage)" @onclick="() => ConfirmEarlyAsync(s)" title="@L["Subs.Renew.Early.Tip", s.CurrentPeriodEnd.LocalDateTime.ToString("dd MMM yyyy")]"
                                         data-testid="renew-bill-early" style="color:#b45309;">@L["Subs.Renew.Early", Money.WithCode(s.PriceMinor, s.Currency)]</button>
-                                <button disabled="@_busy" @onclick="() => _confirmEarly = null" title="@L["Subs.Renew.Early.Back.Tip"]">@L["Common.Cancel"]</button>
                             }
                             else
                             {
