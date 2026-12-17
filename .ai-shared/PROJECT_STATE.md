@@ -51,6 +51,9 @@ Last updated: 2026-11-27 (`develop` = `test` = `main` = `6c290572`, #354 — eve
   usage auto top-ups charge the default saved card off-session (add-a-card email when there is none)
   and an unpaid usage charge has an on-session pay page; saved cards with a billing address;
   `PaymentCustomers` and saved cards under FORCE RLS; refunds require `payment.refund` via the PEP.
+  Operator renew/cancel need `subscription.manage` (renew: step-up, Idempotency-Key, bill-early confirm, never a
+  cancelled one); earlier 3DS intents are cancelled before a new attempt, a late success for a closed period is
+  booked + auto-refunded, and a full refund / lost chargeback cancels the subscription + revokes access (ADR-0096).
 - **Tax invoicing phase 0 (ADR-0063, 2026-10/11)**: per-line tax breakdown behind `ITaxStrategy` (P1);
   EU OSS-aware strategy with a versioned EU-27 rate table (P1b) + follow-ups — OSS renewals at the
   destination rate, special territories / Northern Ireland, per-line destination for mixed carts,
