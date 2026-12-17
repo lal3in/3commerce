@@ -155,7 +155,7 @@ public class RecurringChargeAmountTests
         var subscription = await StartAsync(db, store, 1000, "USD", taxInclusive: false);
         var provider = new RecordingProvider { ThrowFirst = 1 };
         var service = new SubscriptionService(db, new SingleProviderRegistry(provider), Resolver(), new FixedTime(Now.AddMonths(1)),
-            new ListLogger<SubscriptionService>(), new RecordingPublisher());
+            new ListLogger<SubscriptionService>(), new RecordingPublisher(), new RecordingAudit());
 
         var failed = await service.RenewAsync(TenantId, subscription.Id, default);  // provider down → dunned
         Assert.Equal(SubscriptionStatus.PastDue, failed!.Status);
@@ -204,7 +204,7 @@ public class RecurringChargeAmountTests
         };
         // 13:00 on the day the first periods end: past the schedule's default 12:00 run time.
         var nightly = new SubscriptionService(db, new SingleProviderRegistry(provider), Resolver(),
-            new FixedTime(Now.AddMonths(1).AddHours(13)), new ListLogger<SubscriptionService>(), new RecordingPublisher());
+            new FixedTime(Now.AddMonths(1).AddHours(13)), new ListLogger<SubscriptionService>(), new RecordingPublisher(), new RecordingAudit());
 
         await nightly.AutoRenewDueAsync(default);
 
@@ -221,7 +221,7 @@ public class RecurringChargeAmountTests
             // The failed renewal is retryable: same key, same pinned amount, then it commits.
             await using var retryDb = NewDb(name);
             var retry = new SubscriptionService(retryDb, new SingleProviderRegistry(provider), Resolver(),
-                new FixedTime(Now.AddMonths(1).AddHours(14)), new ListLogger<SubscriptionService>(), new RecordingPublisher());
+                new FixedTime(Now.AddMonths(1).AddHours(14)), new ListLogger<SubscriptionService>(), new RecordingPublisher(), new RecordingAudit());
             await retry.RenewAsync(TenantId, failedSub.Id, default);
             Assert.Equal(failed, provider.Requests[^1].IdempotencyKey);
             Assert.All(provider.Requests, r => Assert.Equal(1083, r.AmountMinor));
@@ -298,7 +298,7 @@ public class RecurringChargeAmountTests
     {
         var provider = new RecordingProvider();
         var log = new ListLogger<SubscriptionService>();
-        return (new SubscriptionService(db, new SingleProviderRegistry(provider), Resolver(), new FixedTime(Now.AddMonths(1)), log, new RecordingPublisher()), provider, log);
+        return (new SubscriptionService(db, new SingleProviderRegistry(provider), Resolver(), new FixedTime(Now.AddMonths(1)), log, new RecordingPublisher(), new RecordingAudit()), provider, log);
     }
 
     private static Guid AddStore(PaymentsDbContext db, int? bps, bool inclusive)

@@ -324,7 +324,7 @@ public class RecurringChargePaymentTests
         new(PaymentTestSupport.Config(("Payments:Mode", "Sandbox")), PaymentTestSupport.Env(Environments.Development));
 
     private static SubscriptionService Service(PaymentsDbContext db, RecordingProvider rail) =>
-        new(db, new SingleProviderRegistry(rail), Modes(), new FixedTime(Now.AddMonths(1)), new ListLogger<SubscriptionService>(), new RecordingPublisher());
+        new(db, new SingleProviderRegistry(rail), Modes(), new FixedTime(Now.AddMonths(1)), new ListLogger<SubscriptionService>(), new RecordingPublisher(), new RecordingAudit());
 
     private static PaymentEventProcessor Processor(PaymentsDbContext db, RecordingProvider rail, RecordingPublisher publisher) =>
         new(db, publisher, new NoDedupe(), new FixedTime(Now.AddMonths(1)), new ListLogger<PaymentEventProcessor>(), Service(db, rail),

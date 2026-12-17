@@ -168,7 +168,7 @@ public class OssRenewalTaxTests
         PaymentsDbContext db, RecordingProvider provider, RecordingPublisher publisher, DateTimeOffset at, ListLogger<SubscriptionService>? log = null) =>
         new(db, new SingleProviderRegistry(provider),
             new PaymentModeResolver(PaymentTestSupport.Config(("Payments:Mode", "Sandbox")), PaymentTestSupport.Env(Environments.Development)),
-            new FixedTime(at), log ?? new ListLogger<SubscriptionService>(), publisher);
+            new FixedTime(at), log ?? new ListLogger<SubscriptionService>(), publisher, new RecordingAudit());
 
     private static Guid AddStore(PaymentsDbContext db, int bps, bool inclusive)
     {

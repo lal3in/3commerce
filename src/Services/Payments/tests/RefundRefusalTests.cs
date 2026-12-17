@@ -133,7 +133,7 @@ public class RefundRefusalTests
 
     private static PaymentEventProcessor Processor(PaymentsDbContext db, RecordingProvider rail) =>
         new(db, new RecordingPublisher(), new NoDedupe(), new FixedTime(Now), new ListLogger<PaymentEventProcessor>(),
-            new SubscriptionService(db, new SingleProviderRegistry(rail), Modes(), new FixedTime(Now), new ListLogger<SubscriptionService>(), new RecordingPublisher()),
+            new SubscriptionService(db, new SingleProviderRegistry(rail), Modes(), new FixedTime(Now), new ListLogger<SubscriptionService>(), new RecordingPublisher(), new RecordingAudit()),
             UsageBilling.For(db, rail, new FixedTime(Now)), CancelledOrders.For(db));
 
     private static async Task WebhookAsync(string name, RecordingProvider rail, string eventId, PaymentWebhookKind kind, string intent)

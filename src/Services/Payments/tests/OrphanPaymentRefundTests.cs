@@ -369,7 +369,7 @@ public class OrphanPaymentRefundTests
             var modes = scope.ServiceProvider.GetRequiredService<PaymentModeResolver>();
             var processor = new PaymentEventProcessor(
                 db, publisher, new NoDedupe(), TimeProvider.System, new ListLogger<PaymentEventProcessor>(),
-                new SubscriptionService(db, new SingleProviderRegistry(rail), modes, TimeProvider.System, new ListLogger<SubscriptionService>(), publisher),
+                new SubscriptionService(db, new SingleProviderRegistry(rail), modes, TimeProvider.System, new ListLogger<SubscriptionService>(), publisher, new RecordingAudit()),
                 UsageBilling.For(db, rail, TimeProvider.System, publisher),
                 new CancelledOrderPayments(db, publisher, Audit, new ListLogger<CancelledOrderPayments>()));
             await processor.ProcessAsync(ev, default);

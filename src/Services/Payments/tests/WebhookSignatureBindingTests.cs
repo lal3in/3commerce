@@ -182,7 +182,7 @@ public class WebhookSignatureBindingTests
         var modes = new PaymentModeResolver(PaymentTestSupport.Config(("Payments:Mode", "Sandbox")), PaymentTestSupport.Env(Environments.Development));
         return new PaymentEventProcessor(
             db, publisher, new NoDedupe(), clock, new ListLogger<PaymentEventProcessor>(),
-            new SubscriptionService(db, new SingleProviderRegistry(rail), modes, clock, new ListLogger<SubscriptionService>(), publisher),
+            new SubscriptionService(db, new SingleProviderRegistry(rail), modes, clock, new ListLogger<SubscriptionService>(), publisher, new RecordingAudit()),
             UsageBilling.For(db, rail, clock, publisher),
             CancelledOrders.For(db, publisher),
             PaymentTestSupport.Config());

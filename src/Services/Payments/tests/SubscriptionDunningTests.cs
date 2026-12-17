@@ -235,7 +235,7 @@ public class SubscriptionDunningTests
     }
 
     [Fact]
-    public async Task Money_arriving_for_a_closed_period_is_not_booked()
+    public async Task Money_arriving_for_a_closed_period_is_never_booked_to_the_period_but_booked_and_refunded()
     {
         var name = $"dun_{Guid.NewGuid():N}";
         await using var db = NewDb(name);
@@ -246,14 +246,22 @@ public class SubscriptionDunningTests
         var stale = (await NewDb(name).SubscriptionChargeAttempts.SingleAsync()).PaymentIntentId!;
         provider.Outcome = PaymentOutcome.Succeeded;
         await RunNightlyAsync(name, provider, new RecordingPublisher(), FirstFailure.AddDays(1)); // the retry settles the period
+        // The retry first cancelled the stale 3-D Secure intent at the provider (audit E3 / money F14)…
+        Assert.Equal(stale, Assert.Single(provider.Cancels).Intent);
 
+        // …but the customer completed it anyway (a race with the cancel): the money is booked as a charge of its own and its
+        // refund requested — never booked to the period that is already paid.
+        var publisher = new RecordingPublisher();
         await using var webhookDb = NewDb(name);
-        Assert.True(await Service(webhookDb, provider, new RecordingPublisher(), FirstFailure.AddDays(2)).SettleAttemptAsync(stale, default));
+        Assert.True(await Service(webhookDb, provider, publisher, FirstFailure.AddDays(2)).SettleAttemptAsync(stale, default));
         await webhookDb.SaveChangesAsync();
 
         await using var fresh = NewDb(name);
-        Assert.Single(await fresh.JournalEntries.ToListAsync());                            // the period is not booked twice
+        Assert.Equal(2, await fresh.JournalEntries.CountAsync());                           // the period's sale + the late charge
+        Assert.Single(await fresh.SubscriptionRenewals.Where(r => r.SubscriptionId == subscription.Id && r.Sequence > 1).ToListAsync()); // one renewal, not two
         Assert.Equal(subscription.CurrentPeriodEnd.AddMonths(1), (await fresh.Subscriptions.AsNoTracking().SingleAsync()).CurrentPeriodEnd);
+        var refund = Assert.Single(publisher.Published.OfType<RefundRequested>());
+        Assert.StartsWith($"renew-{subscription.Id}-late-", refund.ChargeReference);
     }
 
     // ---- Helpers --------------------------------------------------------------------------------------
@@ -270,7 +278,7 @@ public class SubscriptionDunningTests
     private static SubscriptionService Service(PaymentsDbContext db, RecordingProvider provider, RecordingPublisher publisher, DateTimeOffset at) =>
         new(db, new SingleProviderRegistry(provider),
             new PaymentModeResolver(PaymentTestSupport.Config(("Payments:Mode", "Sandbox")), PaymentTestSupport.Env(Environments.Development)),
-            new FixedTime(at), new ListLogger<SubscriptionService>(), publisher);
+            new FixedTime(at), new ListLogger<SubscriptionService>(), publisher, new RecordingAudit());
 
     private static Guid AddStore(PaymentsDbContext db, int? bps, bool inclusive)
     {
