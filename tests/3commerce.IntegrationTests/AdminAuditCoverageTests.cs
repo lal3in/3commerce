@@ -124,7 +124,12 @@ public class AdminAuditCoverageTests(Phase4Fixture fixture)
             var email = $"audit-{Guid.NewGuid():N}@example.test";
             var provision = await usage.PostAsJsonAsync("/admin/usage/provision", new
             {
-                customerEmail = email, meter = 1, includedQuantity = 100, overageAllowed = false, overageUnitPriceMinor = 0, currency = "USD",
+                customerEmail = email,
+                meter = 1,
+                includedQuantity = 100,
+                overageAllowed = false,
+                overageUnitPriceMinor = 0,
+                currency = "USD",
             });
             Assert.Equal(HttpStatusCode.OK, provision.StatusCode);
             var balanceId = (await provision.Content.ReadFromJsonAsync<BalanceDto>())!.Id;
