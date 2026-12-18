@@ -566,6 +566,11 @@
 #       and never reaches the provider, a Voided one fails NoCapturedPayment ("voided"), a won dispute makes it refundable
 #       again; a concurrency failure or a 23505 on IX_JournalEntries_DisputeReference is a lost webhook race (another
 #       constraint is not), answered 409
+#   A3zz20 Unit · Stripe processing fees (ADR-0097, audit E4 / money F24; ProcessingFeeTests): the adapter reads the fee from
+#       the latest charge's expanded balance transaction (a missing one is an error, never a zero fee); the sale books
+#       Dr fees / Cr cash once and balances; a refund never touches the fee lines. Integration (A4–A6, DropshipRedeliveryTests +
+#       OrderStatusConcurrencyTests): a dropship redelivery resumes the committed Pending SupplierOrder and submits under one
+#       idempotency key; an RMA refund of a Delivered order sets Refunded / PartiallyRefunded (money F16, F22)
 #   A3zz19 Unit · subscriptions renew, cancel and refund safely (ADR-0096, audit E3 / money F13 F14 F21, D2;
 #       SubscriptionRenewSafetyTests + SubscriptionDunningTests + EntitlementRevocationTests): an operator renew of a period
 #       that has not ended is NotDue without billEarly (nothing attempted) and charged once with it; a cancelled
@@ -1728,6 +1733,11 @@ run_automated() {
   if dotnet test "$ROOT/3commerce.sln" --no-build \
       --filter 'Category!=Integration&(FullyQualifiedName~SubscriptionRenewSafetyTests|FullyQualifiedName~SubscriptionDunningTests|FullyQualifiedName~EntitlementRevocationTests)' 2>&1 \
       | grep -q 'Failed: *0'; then pass "A3zz19 subscription renew safety"; else fail "A3zz19 subscription renew safety"; fi
+
+  stage "A3zz20 Stripe processing fee read from the balance transaction, booked once, never refunded (ADR-0097)"
+  if dotnet test "$ROOT/3commerce.sln" --no-build \
+      --filter 'Category!=Integration&FullyQualifiedName~ProcessingFeeTests' 2>&1 \
+      | grep -q 'Failed: *0'; then pass "A3zz20 processing fee"; else fail "A3zz20 processing fee"; fi
 
   stage "A4–A6  Integration tests (Testcontainers — Docker required)"
   local out; out="$(dotnet test "$ROOT/tests/3commerce.IntegrationTests" --no-build --filter 'Category=Integration' 2>&1)"
