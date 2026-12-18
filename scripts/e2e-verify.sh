@@ -566,7 +566,7 @@
 #       and never reaches the provider, a Voided one fails NoCapturedPayment ("voided"), a won dispute makes it refundable
 #       again; a concurrency failure or a 23505 on IX_JournalEntries_DisputeReference is a lost webhook race (another
 #       constraint is not), answered 409
-#   A3zz20 Unit · every admin mutation endpoint records an audit entry (ADR-0097, audit E5 / money F19, security F-P, messaging F4;
+#   A3zz20 Unit · every admin mutation endpoint records an audit entry (ADR-0098, audit E5 / money F19, security F-P, messaging F4;
 #       AdminMutationAuditGuardTests): scans the service endpoint sources for POST/PUT/PATCH/DELETE routes of an admin group
 #       and requires the handler to reference the audit recorder; the few exceptions (object-store upload, dev bootstrap, a
 #       signed preview link, change requests audited in their service) are listed with a reason, and a stale exception fails
@@ -874,7 +874,7 @@
 #       new period), and two closes at once bill and roll once; Payments' charge-failed consumer racing a record keeps both
 #       changes to the prepaid credit (40001 → retry); the UsageMeteringConcurrency migration re-references a pre-existing
 #       duplicate (#dup-{id}) and nulls a blank reference
-#   A4lq Integration · admin changes are audited in their own SaveChanges (ADR-0097, audit E5; AdminAuditCoverageTests on the
+#   A4lq Integration · admin changes are audited in their own SaveChanges (ADR-0098, audit E5; AdminAuditCoverageTests on the
 #       Operations fixture + AdminAuditPricingEntityTests on Phase2): inventory location/stock/restock, order holds, carrier
 #       configure/credential/activate (the credential reference never in the entry), usage provision/record, campaigns and
 #       content (payload not copied), the billing schedule, the product-type policy, RBAC set-permissions/delete and the MFA
@@ -1740,7 +1740,7 @@ run_automated() {
       --filter 'Category!=Integration&(FullyQualifiedName~SubscriptionRenewSafetyTests|FullyQualifiedName~SubscriptionDunningTests|FullyQualifiedName~EntitlementRevocationTests)' 2>&1 \
       | grep -q 'Failed: *0'; then pass "A3zz19 subscription renew safety"; else fail "A3zz19 subscription renew safety"; fi
 
-  stage "A3zz20 Every admin mutation endpoint records an audit entry (ADR-0097) — source scan with listed exceptions"
+  stage "A3zz20 Every admin mutation endpoint records an audit entry (ADR-0098) — source scan with listed exceptions"
   if dotnet test "$ROOT/tests/3commerce.IntegrationTests" --no-build \
       --filter 'Category!=Integration&FullyQualifiedName~AdminMutationAuditGuardTests' 2>&1 \
       | grep -q 'Failed: *0'; then pass "A3zz20 admin mutation audit guard"; else fail "A3zz20 admin mutation audit guard"; fi

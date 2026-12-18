@@ -20,7 +20,7 @@ public sealed class CarrierService(FulfillmentDbContext db, TimeProvider clock, 
         db.CarrierIntegrations.Add(integration);
         if (staged is not null)
         {
-            await staged(integration, ct); // the admin audit commits in this SaveChanges (ADR-0097)
+            await staged(integration, ct); // the admin audit commits in this SaveChanges (ADR-0098)
         }
 
         await db.SaveChangesAsync(ct);
@@ -100,7 +100,7 @@ public sealed class CarrierService(FulfillmentDbContext db, TimeProvider clock, 
         transition(integration, clock.GetUtcNow());
         if (staged is not null)
         {
-            await staged(integration, ct); // the admin audit commits in this SaveChanges (ADR-0097)
+            await staged(integration, ct); // the admin audit commits in this SaveChanges (ADR-0098)
         }
 
         await db.SaveChangesAsync(ct);
@@ -130,7 +130,7 @@ public sealed class CarrierService(FulfillmentDbContext db, TimeProvider clock, 
         integration.MarkDefault(now);
         if (staged is not null)
         {
-            await staged(integration, ct); // the admin audit commits in this SaveChanges (ADR-0097)
+            await staged(integration, ct); // the admin audit commits in this SaveChanges (ADR-0098)
         }
 
         await db.SaveChangesAsync(ct);

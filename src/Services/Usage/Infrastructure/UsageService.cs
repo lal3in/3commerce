@@ -27,7 +27,7 @@ public sealed class UsageService(UsageDbContext db, IPublishEndpoint publisher, 
             balance.Provision(includedQuantity, overageAllowed, overageUnitPriceMinor, currency, periodEnd, clock.GetUtcNow(), storefrontId);
             if (staged is not null)
             {
-                await staged(balance, ct); // the admin audit commits in this SaveChanges (ADR-0097)
+                await staged(balance, ct); // the admin audit commits in this SaveChanges (ADR-0098)
             }
 
             await db.SaveChangesAsync(ct);
@@ -95,7 +95,7 @@ public sealed class UsageService(UsageDbContext db, IPublishEndpoint publisher, 
 
                 if (staged is not null)
                 {
-                    await staged(balance, ct); // the admin audit commits in this SaveChanges (ADR-0097)
+                    await staged(balance, ct); // the admin audit commits in this SaveChanges (ADR-0098)
                 }
 
                 await db.SaveChangesAsync(ct);
@@ -206,7 +206,7 @@ public sealed class UsageService(UsageDbContext db, IPublishEndpoint publisher, 
             {
                 if (staged is not null)
                 {
-                    await staged(balance, ct); // the admin audit commits in this SaveChanges (ADR-0097)
+                    await staged(balance, ct); // the admin audit commits in this SaveChanges (ADR-0098)
                 }
 
                 await db.SaveChangesAsync(ct);

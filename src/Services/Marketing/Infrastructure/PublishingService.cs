@@ -90,7 +90,7 @@ public sealed class PublishingService(MarketingDbContext db, TimeProvider time)
         });
         if (staged is not null)
         {
-            await staged(content, ct); // the admin audit commits in this SaveChanges (ADR-0097)
+            await staged(content, ct); // the admin audit commits in this SaveChanges (ADR-0098)
         }
 
         await db.SaveChangesAsync(ct);
@@ -113,7 +113,7 @@ public sealed class PublishingService(MarketingDbContext db, TimeProvider time)
         Persist(record, content);
         if (staged is not null)
         {
-            await staged(content, ct); // the admin audit commits in this SaveChanges (ADR-0097)
+            await staged(content, ct); // the admin audit commits in this SaveChanges (ADR-0098)
         }
 
         await db.SaveChangesAsync(ct);

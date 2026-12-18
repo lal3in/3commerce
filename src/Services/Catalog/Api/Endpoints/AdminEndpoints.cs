@@ -75,7 +75,7 @@ public static class AdminEndpoints
         }
 
         var result = await importer.RunAsync(cancellationToken);
-        // Audit E5 (ADR-0097): the importer commits in its own scope, so the operator-triggered run is audited here once it has
+        // Audit E5 (ADR-0098): the importer commits in its own scope, so the operator-triggered run is audited here once it has
         // happened (a failed import throws before this line and records nothing).
         await audit.RecordAsync(user.Mutation(
             DefaultTenantId(config), "ImportRun", result.RunId.ToString(), "catalog.import.run",

@@ -32,7 +32,7 @@ public sealed class OrderHoldService(
         db.OrderHolds.Add(hold);
         if (staged is not null)
         {
-            await staged(hold, ct); // the admin audit commits in this SaveChanges (ADR-0097)
+            await staged(hold, ct); // the admin audit commits in this SaveChanges (ADR-0098)
         }
 
         await db.SaveChangesAsync(ct);
@@ -118,7 +118,7 @@ public sealed class OrderHoldService(
             hold.Release(clock.GetUtcNow());
             if (staged is not null)
             {
-                await staged(hold, ct); // the admin audit commits in this SaveChanges (ADR-0097)
+                await staged(hold, ct); // the admin audit commits in this SaveChanges (ADR-0098)
             }
 
             await db.SaveChangesAsync(ct);

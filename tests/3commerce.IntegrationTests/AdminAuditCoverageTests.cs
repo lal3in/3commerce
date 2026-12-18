@@ -5,7 +5,7 @@ using ThreeCommerce.BuildingBlocks.Infrastructure.Auth;
 namespace ThreeCommerce.IntegrationTests;
 
 /// <summary>
-/// Audit E5 (ADR-0097): the admin mutations that used to leave no trace now record an audit entry in the SAME SaveChanges as
+/// Audit E5 (ADR-0098): the admin mutations that used to leave no trace now record an audit entry in the SAME SaveChanges as
 /// the change, published through the bus outbox and projected into the central Audit service. Each case drives the real admin
 /// API as the tenant's operator and finds the one entry (acting tenant, actor, action, resource) in the Audit search. A
 /// refused mutation records nothing, and no entry carries a credential.

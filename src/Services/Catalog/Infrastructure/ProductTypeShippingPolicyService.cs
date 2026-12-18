@@ -42,7 +42,7 @@ public sealed class ProductTypeShippingPolicyService(CatalogDbContext db, TimePr
         await publisher.Publish(new ProductTypeShippingPolicyChanged(tenantId, policy.RequiresShippingTypes), ct);
         if (staged is not null)
         {
-            await staged(policy, ct); // the admin audit commits in this SaveChanges (ADR-0097)
+            await staged(policy, ct); // the admin audit commits in this SaveChanges (ADR-0098)
         }
 
         await db.SaveChangesAsync(ct);

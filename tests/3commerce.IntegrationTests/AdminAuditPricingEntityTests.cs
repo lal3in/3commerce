@@ -13,7 +13,7 @@ using ThreeCommerce.Identity.Domain;
 namespace ThreeCommerce.IntegrationTests;
 
 /// <summary>
-/// Audit E5 (ADR-0097) for the services the Operations fixture does not host: a price created through the Pricing admin API and
+/// Audit E5 (ADR-0098) for the services the Operations fixture does not host: a price created through the Pricing admin API and
 /// the Entity supplier-onboarding start / customer link / unlink each record exactly ONE audit entry under the acting tenant,
 /// in the same SaveChanges as the change (Entity: also in its local hash chain), and the matching AuditEntryRecorded reaches
 /// the broker. A refused change (a negative price, a duplicate link) records nothing.

@@ -38,7 +38,7 @@ public static class AdminXeroEndpoints
         }
 
         var status = await job.RunForAsync(parsed, ct);
-        // Audit E5 (ADR-0097): the job posts in its own scope, so the operator-triggered run is audited here, once the run is known
+        // Audit E5 (ADR-0098): the job posts in its own scope, so the operator-triggered run is audited here, once the run is known
         // to have happened (an already-posted day is a no-op and records nothing).
         if (status != SyncRunStatus.Skipped)
         {

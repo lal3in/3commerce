@@ -53,7 +53,7 @@ public static class BillingScheduleEndpoints
 
         var before = db.Entry(schedule).State == EntityState.Added ? "default" : $"{schedule.DailyRunTime:HH:mm:ss} {(schedule.Enabled ? "on" : "off")}";
         schedule.Configure(dailyRunTime, request.Enabled, now);
-        // Audit E5 (ADR-0097): in the same SaveChanges as the change. The schedule is per storefront and has no tenant column,
+        // Audit E5 (ADR-0098): in the same SaveChanges as the change. The schedule is per storefront and has no tenant column,
         // so the entry is filed under the operator's own tenant.
         var tenant = AdminTenant.Of(user) ?? CheckoutSettlement.HostDefaultTenantId(configuration);
         await audit.RecordAsync(user.Mutation(tenant, "BillingSchedule", storefrontId.ToString(), "payments.billing_schedule.configure",

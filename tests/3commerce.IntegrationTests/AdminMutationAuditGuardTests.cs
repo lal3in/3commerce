@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 namespace ThreeCommerce.IntegrationTests;
 
 /// <summary>
-/// Unit-lane guard (audit E5, ADR-0097): AGENTS.md says every admin mutation records an audit entry in the same unit of work.
+/// Unit-lane guard (audit E5, ADR-0098): AGENTS.md says every admin mutation records an audit entry in the same unit of work.
 /// This scans the service endpoint sources for POST/PUT/PATCH/DELETE routes of an admin group (a <c>MapGroup</c> that names
 /// <c>AdminPolicy</c> or a <c>/admin</c> path, or a direct <c>/admin</c> route) and requires the route's handler to reference
 /// the audit recorder. A route that is audited somewhere other than its handler, or is not a business mutation at all, is
@@ -87,7 +87,7 @@ public sealed class AdminMutationAuditGuardTests
 
         Assert.True(checkedRoutes > 60, $"the scan found only {checkedRoutes} admin mutation routes — the guard is not seeing the endpoints");
         Assert.True(violations.Count == 0,
-            "Admin mutations must record an audit entry in the SAME unit of work (AGENTS.md; audit E5, ADR-0097). Call "
+            "Admin mutations must record an audit entry in the SAME unit of work (AGENTS.md; audit E5, ADR-0098). Call "
             + "audit.RecordAsync(user.Mutation(...)) before SaveChanges, or list the route in Exempt with a reason:\n  "
             + string.Join("\n  ", violations));
         var stale = Exempt.Keys.Except(seenExempt).ToList();

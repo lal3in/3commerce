@@ -31,7 +31,7 @@ public sealed class ShipmentService(
         db.Packages.Add(package);
         if (staged is not null)
         {
-            await staged(package, ct); // the admin audit commits in this SaveChanges (ADR-0097)
+            await staged(package, ct); // the admin audit commits in this SaveChanges (ADR-0098)
         }
 
         await db.SaveChangesAsync(ct);
@@ -73,7 +73,7 @@ public sealed class ShipmentService(
 
         if (staged is not null)
         {
-            await staged(package, ct); // the admin audit commits in this SaveChanges (ADR-0097)
+            await staged(package, ct); // the admin audit commits in this SaveChanges (ADR-0098)
         }
 
         await db.SaveChangesAsync(ct);
@@ -94,7 +94,7 @@ public sealed class ShipmentService(
         package.ApplyTracking(status, clock.GetUtcNow());
         if (staged is not null)
         {
-            await staged(package, ct); // the admin audit commits in this SaveChanges (ADR-0097)
+            await staged(package, ct); // the admin audit commits in this SaveChanges (ADR-0098)
         }
 
         await db.SaveChangesAsync(ct);

@@ -27,7 +27,7 @@ public sealed class SupplierOnboardingService(EntityDbContext db, TimeProvider t
         db.SupplierOnboardings.Add(onboarding);
         if (staged is not null)
         {
-            await staged(onboarding, cancellationToken); // the admin audit commits in this SaveChanges (ADR-0097)
+            await staged(onboarding, cancellationToken); // the admin audit commits in this SaveChanges (ADR-0098)
         }
 
         await db.SaveChangesAsync(cancellationToken);

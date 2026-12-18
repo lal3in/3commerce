@@ -399,7 +399,7 @@ public sealed class ReservationService(FulfillmentDbContext db, TimeProvider clo
 
         if (staged is not null)
         {
-            await staged(ct); // the admin audit commits in this SaveChanges (ADR-0097)
+            await staged(ct); // the admin audit commits in this SaveChanges (ADR-0098)
         }
 
         await db.SaveChangesAsync(ct);

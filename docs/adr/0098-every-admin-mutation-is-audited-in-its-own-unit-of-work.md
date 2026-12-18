@@ -1,4 +1,4 @@
-# 0097 — Every admin mutation is audited in its own unit of work
+# 0098 — Every admin mutation is audited in its own unit of work
 
 Status: Accepted — implemented
 Area: Admin / Audit / Fulfillment / Pricing / Payments / Identity / Catalog / Marketing / Usage / Entity

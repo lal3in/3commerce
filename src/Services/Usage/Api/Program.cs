@@ -31,7 +31,7 @@ builder.Services.AddServiceBus<UsageDbContext>(builder.Configuration, bus =>
     bus.AddConsumer<UsageBalancePaymentMethodReadyConsumer>();
 });
 builder.Services.AddServiceHealth<UsageDbContext>();
-builder.Services.AddAuditRecorder("usage"); // admin mutations audit through the bus outbox (audit E5, ADR-0097)
+builder.Services.AddAuditRecorder("usage"); // admin mutations audit through the bus outbox (audit E5, ADR-0098)
 builder.Services.AddInternalClaimsAuth(builder.Configuration, builder.Environment);
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<UsageService>();

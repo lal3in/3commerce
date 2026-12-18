@@ -19,7 +19,7 @@ builder.Services.AddDbContext<PricingDbContext>(options =>
     options.UseNpgsql(builder.Configuration.GetConnectionString("Database"), o => o.MigrationsHistoryTable("__EFMigrationsHistory", "public")));
 builder.Services.AddServiceBus<PricingDbContext>(builder.Configuration);
 builder.Services.AddServiceHealth<PricingDbContext>();
-builder.Services.AddAuditRecorder("pricing"); // admin mutations audit through the bus outbox (audit E5, ADR-0097)
+builder.Services.AddAuditRecorder("pricing"); // admin mutations audit through the bus outbox (audit E5, ADR-0098)
 builder.Services.AddInternalClaimsAuth(builder.Configuration, builder.Environment);
 builder.Services.AddSingleton(TimeProvider.System);
 

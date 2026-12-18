@@ -37,7 +37,7 @@ public sealed class RbacManagementService(IdentityDbContext db, ISessionCache se
         await InvalidatePrincipalsForRoleAsync(roleId, cancellationToken);
         if (staged is not null)
         {
-            await staged(role, before, cancellationToken); // the admin audit commits in this SaveChanges (ADR-0097)
+            await staged(role, before, cancellationToken); // the admin audit commits in this SaveChanges (ADR-0098)
         }
 
         await db.SaveChangesAsync(cancellationToken);
@@ -77,7 +77,7 @@ public sealed class RbacManagementService(IdentityDbContext db, ISessionCache se
         await InvalidatePrincipalForMembershipAsync(membershipId, cancellationToken);
         if (staged is not null)
         {
-            await staged(membershipTenant.Value, cancellationToken); // the admin audit commits in this SaveChanges (ADR-0097)
+            await staged(membershipTenant.Value, cancellationToken); // the admin audit commits in this SaveChanges (ADR-0098)
         }
 
         await db.SaveChangesAsync(cancellationToken);
@@ -101,7 +101,7 @@ public sealed class RbacManagementService(IdentityDbContext db, ISessionCache se
         {
             var tenantId = await db.TenantMemberships.Where(m => m.Id == membershipId)
                 .Select(m => m.TenantId).SingleAsync(cancellationToken);
-            await staged(tenantId, cancellationToken); // the admin audit commits in this SaveChanges (ADR-0097)
+            await staged(tenantId, cancellationToken); // the admin audit commits in this SaveChanges (ADR-0098)
         }
 
         await db.SaveChangesAsync(cancellationToken);
@@ -130,7 +130,7 @@ public sealed class RbacManagementService(IdentityDbContext db, ISessionCache se
         db.Roles.Remove(role);
         if (staged is not null)
         {
-            await staged(role, cancellationToken); // the admin audit commits in this SaveChanges (ADR-0097)
+            await staged(role, cancellationToken); // the admin audit commits in this SaveChanges (ADR-0098)
         }
 
         await db.SaveChangesAsync(cancellationToken);

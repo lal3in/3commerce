@@ -182,7 +182,7 @@ public static class ReviewEndpoints
         }
 
         db.ProductReviews.Remove(review);
-        // Audit E5 (ADR-0097): the moderation is audited in the same SaveChanges (author and text are not copied in).
+        // Audit E5 (ADR-0098): the moderation is audited in the same SaveChanges (author and text are not copied in).
         await audit.RecordAsync(user.Mutation(
             owner, "ProductReview", review.Id.ToString(), "catalog.review.delete",
             $"product {review.ProductId}{(review.ParentId is null ? "" : $", reply to {review.ParentId}")}"), ct);

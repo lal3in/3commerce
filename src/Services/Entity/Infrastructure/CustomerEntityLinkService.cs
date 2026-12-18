@@ -26,7 +26,7 @@ public sealed class CustomerEntityLinkService(EntityDbContext db, TimeProvider t
         db.CustomerEntityLinks.Add(link);
         if (staged is not null)
         {
-            await staged(link, cancellationToken); // the admin audit commits in this SaveChanges (ADR-0097)
+            await staged(link, cancellationToken); // the admin audit commits in this SaveChanges (ADR-0098)
         }
 
         await db.SaveChangesAsync(cancellationToken);
@@ -57,7 +57,7 @@ public sealed class CustomerEntityLinkService(EntityDbContext db, TimeProvider t
         link.End(timeProvider.GetUtcNow());
         if (staged is not null)
         {
-            await staged(link, cancellationToken); // the admin audit commits in this SaveChanges (ADR-0097)
+            await staged(link, cancellationToken); // the admin audit commits in this SaveChanges (ADR-0098)
         }
 
         await db.SaveChangesAsync(cancellationToken);

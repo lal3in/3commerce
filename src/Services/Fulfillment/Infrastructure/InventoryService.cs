@@ -17,7 +17,7 @@ public sealed class InventoryService(FulfillmentDbContext db, TimeProvider clock
         db.InventoryLocations.Add(location);
         if (staged is not null)
         {
-            await staged(location, ct); // the admin audit commits in this SaveChanges (ADR-0097)
+            await staged(location, ct); // the admin audit commits in this SaveChanges (ADR-0098)
         }
 
         await db.SaveChangesAsync(ct);
@@ -62,7 +62,7 @@ public sealed class InventoryService(FulfillmentDbContext db, TimeProvider clock
 
         if (staged is not null)
         {
-            await staged(item, before, ct); // the admin audit commits in this SaveChanges (ADR-0097)
+            await staged(item, before, ct); // the admin audit commits in this SaveChanges (ADR-0098)
         }
 
         await db.SaveChangesAsync(ct);

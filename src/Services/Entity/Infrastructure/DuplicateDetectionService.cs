@@ -47,7 +47,7 @@ public sealed class DuplicateDetectionService(EntityDbContext db, TimeProvider t
         db.DuplicateWarnings.AddRange(warnings);
         if (staged is not null && warnings.Count > 0)
         {
-            await staged(candidate, warnings.Count, cancellationToken); // the admin audit commits in this SaveChanges (ADR-0097)
+            await staged(candidate, warnings.Count, cancellationToken); // the admin audit commits in this SaveChanges (ADR-0098)
         }
 
         await db.SaveChangesAsync(cancellationToken);
@@ -61,7 +61,7 @@ public sealed class DuplicateDetectionService(EntityDbContext db, TimeProvider t
         warning.Override(reason, timeProvider.GetUtcNow());
         if (staged is not null)
         {
-            await staged(warning, cancellationToken); // the admin audit commits in this SaveChanges (ADR-0097)
+            await staged(warning, cancellationToken); // the admin audit commits in this SaveChanges (ADR-0098)
         }
 
         await db.SaveChangesAsync(cancellationToken);

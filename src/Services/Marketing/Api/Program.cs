@@ -20,7 +20,7 @@ builder.Services.AddDbContext<MarketingDbContext>(options =>
     options.UseNpgsql(builder.Configuration.GetConnectionString("Database"), o => o.MigrationsHistoryTable("__EFMigrationsHistory", "public")));
 builder.Services.AddServiceBus<MarketingDbContext>(builder.Configuration);
 builder.Services.AddServiceHealth<MarketingDbContext>();
-builder.Services.AddAuditRecorder("marketing"); // admin mutations audit through the bus outbox (audit E5, ADR-0097)
+builder.Services.AddAuditRecorder("marketing"); // admin mutations audit through the bus outbox (audit E5, ADR-0098)
 builder.Services.AddInternalClaimsAuth(builder.Configuration, builder.Environment);
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<PublishingService>();

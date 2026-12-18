@@ -72,7 +72,7 @@ public sealed class SupplierAvailabilityService(FulfillmentDbContext db, TimePro
         item.Update(status, externalQuantity, supplierSku, clock.GetUtcNow());
         if (staged is not null)
         {
-            await staged(item, ct); // the admin audit commits in this SaveChanges (ADR-0097)
+            await staged(item, ct); // the admin audit commits in this SaveChanges (ADR-0098)
         }
 
         await db.SaveChangesAsync(ct);
