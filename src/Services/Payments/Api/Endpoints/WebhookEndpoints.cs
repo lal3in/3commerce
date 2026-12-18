@@ -64,6 +64,14 @@ public static class WebhookEndpoints
             return TypedResults.BadRequest();
         }
 
+        // The success webhook carries no processing fee for providers that keep it on a balance transaction (Stripe): read it
+        // back BEFORE the unit of work so the sale books Dr fees / Cr cash with it, once (audit money F24). A failed read
+        // throws → 5xx → the provider redelivers; the event is not recorded, so the sale is never booked fee-less.
+        if (ev.Kind == PaymentWebhookKind.PaymentSucceeded && ev.FeeMinor == 0 && adapter is IProcessingFeeProvider feeProvider)
+        {
+            ev = ev with { FeeMinor = await feeProvider.GetProcessingFeeAsync(ev.PaymentIntentId, ct) };
+        }
+
         return Answer(await processor.ProcessAsync(ev, WebhookSignature.From(signers, candidates), ct), ev);
     }
 
