@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using ThreeCommerce.Identity.Domain;
 using ThreeCommerce.Identity.Domain.Authz;
 using ThreeCommerce.Identity.Domain.Tenancy;
 using ThreeCommerce.Identity.Infrastructure.Sessions;
@@ -16,7 +17,8 @@ public sealed class RbacManagementService(IdentityDbContext db, ISessionCache se
     /// re-applies its template at every login, so an edit would not stick — and is refused (audit D3): duplicate the role
     /// to customise it.
     /// </summary>
-    public async Task<SetRolePermissionsResult> SetRolePermissionsAsync(Guid roleId, IReadOnlyList<string> permissionKeys, CancellationToken cancellationToken)
+    public async Task<SetRolePermissionsResult> SetRolePermissionsAsync(Guid roleId, IReadOnlyList<string> permissionKeys, CancellationToken cancellationToken,
+        Func<Role, IReadOnlyList<string>, CancellationToken, Task>? staged = null)
     {
         var role = await db.Roles.Include(r => r.Permissions)
             .SingleOrDefaultAsync(r => r.Id == roleId, cancellationToken);
@@ -30,8 +32,14 @@ public sealed class RbacManagementService(IdentityDbContext db, ISessionCache se
             return SetRolePermissionsResult.BuiltIn;
         }
 
+        var before = role.Permissions.Select(p => p.PermissionKey).OrderBy(k => k, StringComparer.Ordinal).ToList();
         RbacRules.SetPermissions(role, permissionKeys);
         await InvalidatePrincipalsForRoleAsync(roleId, cancellationToken);
+        if (staged is not null)
+        {
+            await staged(role, before, cancellationToken); // the admin audit commits in this SaveChanges (ADR-0097)
+        }
+
         await db.SaveChangesAsync(cancellationToken);
         return SetRolePermissionsResult.Updated;
     }
@@ -40,7 +48,8 @@ public sealed class RbacManagementService(IdentityDbContext db, ISessionCache se
     /// Assigns a role to a tenant membership. The role must belong to the membership's own tenant (audit D3): a role of
     /// another tenant — or a tenant-less template — would grant that tenant's permission set inside this one.
     /// </summary>
-    public async Task<AssignRoleResult> AssignRoleAsync(Guid membershipId, Guid roleId, CancellationToken cancellationToken)
+    public async Task<AssignRoleResult> AssignRoleAsync(Guid membershipId, Guid roleId, CancellationToken cancellationToken,
+        Func<Guid, CancellationToken, Task>? staged = null)
     {
         var membershipTenant = await db.TenantMemberships.Where(m => m.Id == membershipId)
             .Select(m => (Guid?)m.TenantId).SingleOrDefaultAsync(cancellationToken);
@@ -66,11 +75,17 @@ public sealed class RbacManagementService(IdentityDbContext db, ISessionCache se
 
         db.MembershipRoles.Add(new MembershipRole { TenantMembershipId = membershipId, RoleId = roleId });
         await InvalidatePrincipalForMembershipAsync(membershipId, cancellationToken);
+        if (staged is not null)
+        {
+            await staged(membershipTenant.Value, cancellationToken); // the admin audit commits in this SaveChanges (ADR-0097)
+        }
+
         await db.SaveChangesAsync(cancellationToken);
         return AssignRoleResult.Assigned;
     }
 
-    public async Task RemoveRoleAsync(Guid membershipId, Guid roleId, CancellationToken cancellationToken)
+    public async Task RemoveRoleAsync(
+        Guid membershipId, Guid roleId, CancellationToken cancellationToken, Func<Guid, CancellationToken, Task>? staged = null)
     {
         var existing = await db.MembershipRoles.SingleOrDefaultAsync(
             mr => mr.TenantMembershipId == membershipId && mr.RoleId == roleId,
@@ -82,11 +97,19 @@ public sealed class RbacManagementService(IdentityDbContext db, ISessionCache se
 
         db.MembershipRoles.Remove(existing);
         await InvalidatePrincipalForMembershipAsync(membershipId, cancellationToken);
+        if (staged is not null)
+        {
+            var tenantId = await db.TenantMemberships.Where(m => m.Id == membershipId)
+                .Select(m => m.TenantId).SingleAsync(cancellationToken);
+            await staged(tenantId, cancellationToken); // the admin audit commits in this SaveChanges (ADR-0097)
+        }
+
         await db.SaveChangesAsync(cancellationToken);
     }
 
     /// <summary>Deletes a custom role. Refuses built-in roles and roles still assigned to members.</summary>
-    public async Task<DeleteRoleResult> DeleteRoleAsync(Guid roleId, CancellationToken cancellationToken)
+    public async Task<DeleteRoleResult> DeleteRoleAsync(
+        Guid roleId, CancellationToken cancellationToken, Func<Role, CancellationToken, Task>? staged = null)
     {
         var role = await db.Roles.Include(r => r.Permissions).SingleOrDefaultAsync(r => r.Id == roleId, cancellationToken);
         if (role is null)
@@ -105,6 +128,11 @@ public sealed class RbacManagementService(IdentityDbContext db, ISessionCache se
         }
 
         db.Roles.Remove(role);
+        if (staged is not null)
+        {
+            await staged(role, cancellationToken); // the admin audit commits in this SaveChanges (ADR-0097)
+        }
+
         await db.SaveChangesAsync(cancellationToken);
         return DeleteRoleResult.Deleted;
     }

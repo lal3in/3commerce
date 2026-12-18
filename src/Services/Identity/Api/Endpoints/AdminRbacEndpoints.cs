@@ -142,7 +142,8 @@ public static class AdminRbacEndpoints
             return denied;
         }
 
-        return await rbac.DeleteRoleAsync(id, cancellationToken) switch
+        return await rbac.DeleteRoleAsync(id, cancellationToken, staged: (role, c) => audit.RecordAsync(user.Mutation(
+            role.TenantId ?? AdminTenant.Of(user) ?? Guid.Empty, "Role", role.Id.ToString(), "identity.role.delete", role.Key), c)) switch
         {
             DeleteRoleResult.Deleted => TypedResults.NoContent(),
             DeleteRoleResult.BuiltIn => TypedResults.Conflict("Built-in roles cannot be deleted."),
@@ -174,7 +175,10 @@ public static class AdminRbacEndpoints
 
         try
         {
-            switch (await rbac.SetRolePermissionsAsync(id, request.PermissionKeys, cancellationToken))
+            switch (await rbac.SetRolePermissionsAsync(id, request.PermissionKeys, cancellationToken,
+                    staged: (role, before, c) => audit.RecordAsync(user.Mutation(
+                        role.TenantId ?? AdminTenant.Of(user) ?? Guid.Empty, "Role", role.Id.ToString(), "identity.role.set_permissions",
+                        $"{role.Key}: [{string.Join(", ", before)}] -> [{string.Join(", ", role.Permissions.Select(p => p.PermissionKey).OrderBy(k => k, StringComparer.Ordinal))}]"), c)))
             {
                 case SetRolePermissionsResult.NotFound:
                     return TypedResults.NotFound();
@@ -212,7 +216,9 @@ public static class AdminRbacEndpoints
             return denied;
         }
 
-        return await rbac.AssignRoleAsync(membershipId, roleId, cancellationToken) switch
+        return await rbac.AssignRoleAsync(membershipId, roleId, cancellationToken,
+            staged: (tenant, c) => audit.RecordAsync(user.Mutation(
+                tenant, "TenantMembership", membershipId.ToString(), "identity.membership.assign_role", $"role {roleId}"), c)) switch
         {
             AssignRoleResult.Assigned => TypedResults.NoContent(),
             // Platform staff may act for both tenants, but a role still only applies inside its own tenant.
@@ -240,7 +246,9 @@ public static class AdminRbacEndpoints
             return denied;
         }
 
-        await rbac.RemoveRoleAsync(membershipId, roleId, cancellationToken);
+        await rbac.RemoveRoleAsync(membershipId, roleId, cancellationToken,
+            staged: (tenant, c) => audit.RecordAsync(user.Mutation(
+                tenant, "TenantMembership", membershipId.ToString(), "identity.membership.remove_role", $"role {roleId}"), c));
         return TypedResults.NoContent();
     }
 
