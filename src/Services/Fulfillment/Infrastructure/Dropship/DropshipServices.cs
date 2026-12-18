@@ -6,38 +6,67 @@ namespace ThreeCommerce.Fulfillment.Infrastructure.Dropship;
 /// <summary>Deterministic keyless dropship provider for tests/dev (mt4_4b): accepts + returns tracking.</summary>
 public sealed class FakeSupplierOrderProvider : ISupplierOrderProvider
 {
+    // Honours the idempotency key like a real supplier API: a repeat submit returns the first result (same tracking).
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, SupplierOrderResult> _byKey = new();
+
     public string Key => "fake";
 
-    public Task<SupplierOrderResult> SubmitAsync(SupplierOrderRequest request, CancellationToken ct) =>
-        Task.FromResult(new SupplierOrderResult(
+    public Task<SupplierOrderResult> SubmitAsync(SupplierOrderRequest request, CancellationToken ct)
+    {
+        SupplierOrderResult Create() => new(
             Accepted: true,
             ExternalReference: "EXT-" + request.OrderId.ToString("N")[..8].ToUpperInvariant(),
             TrackingNumber: "FDS" + Guid.NewGuid().ToString("N")[..10].ToUpperInvariant(),
             Carrier: "FakeDropshipCarrier",
-            FailureReason: null));
+            FailureReason: null);
+        return Task.FromResult(request.IdempotencyKey is { Length: > 0 } key ? _byKey.GetOrAdd(key, _ => Create()) : Create());
+    }
 }
 
 /// <summary>
 /// Forwards dropship orders to a supplier (mt4_4b): create a SupplierOrder, submit via the provider,
 /// record acceptance/tracking. Idempotent per (order, supplier) so a redelivered confirm is safe.
 /// </summary>
-public sealed class SupplierOrderService(FulfillmentDbContext db, TimeProvider clock, ISupplierOrderProvider provider)
+public sealed class SupplierOrderService(
+    FulfillmentDbContext db, DbContextOptions<FulfillmentDbContext> options, TimeProvider clock, ISupplierOrderProvider provider)
 {
+    /// <summary>
+    /// Commit the SupplierOrder (Requested/Pending) FIRST on its own context — independent of the caller's consumer
+    /// transaction — then call the supplier with an idempotency key of (order, supplier), then record the result. A later
+    /// failure in the caller (second supplier, shipment insert) rolls back only the caller's work: the row survives, and
+    /// the redelivery resumes it (re-submitting with the SAME key, so the supplier dedupes) instead of placing a second
+    /// order (audit money F16). Idempotent per (order, supplier).
+    /// </summary>
     public async Task<SupplierOrder> ForwardAsync(Guid tenantId, SupplierOrderRequest request, CancellationToken ct)
     {
-        var existing = await db.SupplierOrders
+        await using var own = new FulfillmentDbContext(options);
+        var row = await own.SupplierOrders
             .FirstOrDefaultAsync(o => o.OrderId == request.OrderId && o.SupplierId == request.SupplierId, ct);
-        if (existing is not null)
+        if (row is null)
         {
-            return existing;
+            row = SupplierOrder.Request(tenantId, request.OrderId, request.SupplierId, clock.GetUtcNow());
+            own.SupplierOrders.Add(row);
+            try
+            {
+                await own.SaveChangesAsync(ct);
+            }
+            catch (DbUpdateException)
+            {
+                // A concurrent forward won the unique (order, supplier) index: resume its row.
+                own.ChangeTracker.Clear();
+                row = await own.SupplierOrders.FirstAsync(o => o.OrderId == request.OrderId && o.SupplierId == request.SupplierId, ct);
+            }
         }
 
-        var supplierOrder = SupplierOrder.Request(tenantId, request.OrderId, request.SupplierId, clock.GetUtcNow());
-        db.SupplierOrders.Add(supplierOrder);
-        var result = await provider.SubmitAsync(request, ct);
-        supplierOrder.Apply(result, clock.GetUtcNow());
-        await db.SaveChangesAsync(ct);
-        return supplierOrder;
+        if (row.Status != SupplierOrderStatus.Requested)
+        {
+            return row; // already submitted (Accepted / TrackingReceived / Failed)
+        }
+
+        var result = await provider.SubmitAsync(request with { IdempotencyKey = $"{request.OrderId:N}:{request.SupplierId:N}" }, ct);
+        row.Apply(result, clock.GetUtcNow());
+        await own.SaveChangesAsync(ct);
+        return row;
     }
 
     public Task<List<SupplierOrder>> ListAsync(Guid tenantId, Guid? orderId, CancellationToken ct)

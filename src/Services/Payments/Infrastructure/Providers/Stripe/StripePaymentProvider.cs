@@ -11,7 +11,7 @@ namespace ThreeCommerce.Payments.Infrastructure.Providers.Stripe;
 /// The secret key is read lazily (on first API call, not construction) so the adapter can live in
 /// DI alongside the mock adapter without a key present in LocalMock/dev.
 /// </summary>
-public sealed class StripePaymentProvider : IPaymentProvider, IDirectDebitProvider, IWebhookRegistrationProvider
+public sealed class StripePaymentProvider : IPaymentProvider, IDirectDebitProvider, IWebhookRegistrationProvider, IProcessingFeeProvider
 {
     private readonly IConfiguration _configuration;
     private readonly PaymentIntentService _intents;
@@ -228,6 +228,22 @@ public sealed class StripePaymentProvider : IPaymentProvider, IDirectDebitProvid
         "succeeded" => PaymentCancelOutcome.AlreadySucceeded,
         _ => PaymentCancelOutcome.NotCancellable, // processing (or requires_capture after a refused cancel): its webhook decides
     };
+
+    /// <summary>
+    /// The processing fee of a settled intent: <c>payment_intent.succeeded</c> carries no fee (it lives on the latest
+    /// charge's balance transaction), so the intent is read back with that transaction expanded (audit money F24).
+    /// A missing balance transaction (not yet available) is an error, not a zero fee — the webhook is answered non-2xx
+    /// and redelivered rather than booking the sale without its fee.
+    /// </summary>
+    public async Task<long> GetProcessingFeeAsync(string paymentIntentId, CancellationToken ct)
+    {
+        EnsureApiKey();
+        var intent = await _intents.GetAsync(
+            paymentIntentId, new PaymentIntentGetOptions { Expand = ["latest_charge.balance_transaction"] }, cancellationToken: ct);
+        return intent.LatestCharge?.BalanceTransaction is { } bt
+            ? bt.Fee
+            : throw new InvalidOperationException($"Stripe balance transaction for {paymentIntentId} is not available yet.");
+    }
 
     public PaymentWebhookEvent? ParseWebhook(string payload, string signatureHeader, IReadOnlyList<string> secrets)
     {

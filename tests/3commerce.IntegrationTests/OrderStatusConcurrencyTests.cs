@@ -142,6 +142,29 @@ public sealed class OrderStatusConcurrencyTests(Phase3Fixture fixture) : IAsyncL
         await _probe.AssertNoRaceAsync();
     }
 
+    [Theory]
+    [InlineData(true, OrderStatus.Refunded, false)]
+    [InlineData(false, OrderStatus.Delivered, true)]
+    public async Task A_refund_of_a_delivered_order_shows_on_the_order(bool fullyRefunded, OrderStatus expected, bool partiallyRefunded)
+    {
+        // audit money F22: RMAs are mostly raised after delivery; the consumer used to act on Confirmed orders only.
+        var orderId = await fixture.SeedGuestOrderAsync($"delivered{Guid.NewGuid():N}@example.com");
+        using (var scope = fixture.Ordering.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<OrderingDbContext>();
+            await db.Orders.Where(o => o.Id == orderId).ExecuteUpdateAsync(s => s.SetProperty(o => o.Status, OrderStatus.Delivered));
+        }
+
+        var bus = fixture.Ordering.Services.GetRequiredService<IBus>();
+        var messageId = NewId.NextGuid();
+        await bus.Publish(new RefundCompleted(Guid.CreateVersion7(), orderId, 500, FullyRefunded: fullyRefunded), c => c.MessageId = messageId);
+        await _probe.WaitForReceivedAsync([messageId], "the refund processed");
+
+        var order = (await OrdersAsync([orderId]))[orderId];
+        Assert.Equal((expected, partiallyRefunded), (order.Status, order.PartiallyRefunded));
+        await _probe.AssertNoRaceAsync();
+    }
+
     private async Task<Dictionary<Guid, Order>> OrdersAsync(IEnumerable<Guid> orderIds)
     {
         var ids = orderIds.ToList();
