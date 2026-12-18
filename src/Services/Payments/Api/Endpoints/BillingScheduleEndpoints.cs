@@ -1,6 +1,8 @@
 using System.ComponentModel.DataAnnotations;
+using System.Security.Claims;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
+using ThreeCommerce.BuildingBlocks.Infrastructure.Audit;
 using ThreeCommerce.BuildingBlocks.Infrastructure.Auth;
 using ThreeCommerce.Payments.Domain;
 using ThreeCommerce.Payments.Infrastructure;
@@ -33,7 +35,8 @@ public static class BillingScheduleEndpoints
     }
 
     private static async Task<Results<Ok<BillingScheduleDto>, BadRequest<string>>> Configure(
-        Guid storefrontId, ConfigureBillingScheduleRequest request, PaymentsDbContext db, TimeProvider time, CancellationToken ct)
+        Guid storefrontId, ConfigureBillingScheduleRequest request, ClaimsPrincipal user, IConfiguration configuration, IAuditRecorder audit,
+        PaymentsDbContext db, TimeProvider time, CancellationToken ct)
     {
         if (!TimeOnly.TryParse(request.DailyRunTime, out var dailyRunTime))
         {
@@ -48,7 +51,13 @@ public static class BillingScheduleEndpoints
             db.StorefrontBillingSchedules.Add(schedule);
         }
 
+        var before = db.Entry(schedule).State == EntityState.Added ? "default" : $"{schedule.DailyRunTime:HH:mm:ss} {(schedule.Enabled ? "on" : "off")}";
         schedule.Configure(dailyRunTime, request.Enabled, now);
+        // Audit E5 (ADR-0097): in the same SaveChanges as the change. The schedule is per storefront and has no tenant column,
+        // so the entry is filed under the operator's own tenant.
+        var tenant = AdminTenant.Of(user) ?? CheckoutSettlement.HostDefaultTenantId(configuration);
+        await audit.RecordAsync(user.Mutation(tenant, "BillingSchedule", storefrontId.ToString(), "payments.billing_schedule.configure",
+            $"{before} -> {schedule.DailyRunTime:HH:mm:ss} {(schedule.Enabled ? "on" : "off")}"), ct);
         await db.SaveChangesAsync(ct);
         return TypedResults.Ok(new BillingScheduleDto(schedule.StorefrontId, schedule.DailyRunTime.ToString("HH:mm:ss"), schedule.Enabled, schedule.LastRunOn));
     }

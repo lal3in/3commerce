@@ -3,6 +3,7 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
 using ThreeCommerce.BuildingBlocks.Contracts.Supply;
+using ThreeCommerce.BuildingBlocks.Infrastructure.Audit;
 using ThreeCommerce.BuildingBlocks.Infrastructure.Auth;
 using ThreeCommerce.Pricing.Domain;
 using ThreeCommerce.Pricing.Infrastructure;
@@ -34,7 +35,8 @@ public static class PriceEndpoints
     }
 
     private static async Task<Results<Created<PriceDto>, BadRequest<string>>> Create(
-        CreatePriceRequest request, PricingDbContext db, TimeProvider clock, IConfiguration config, CancellationToken ct)
+        CreatePriceRequest request, PricingDbContext db, TimeProvider clock, IAuditRecorder audit, ClaimsPrincipal user,
+        IConfiguration config, CancellationToken ct)
     {
         try
         {
@@ -43,6 +45,9 @@ public static class PriceEndpoints
                 request.AmountMinor, request.Currency, request.PricingModel, request.BillingPeriod,
                 (request.Tiers ?? []).Select(t => (t.FromQuantity, t.UnitPriceMinor)).ToList(), clock.GetUtcNow());
             db.Prices.Add(price);
+            await audit.RecordAsync(user.Mutation(
+                price.TenantId, "Price", price.Id.ToString(), "pricing.price.create",
+                $"product {price.ProductId}: {price.AmountMinor} {price.Currency} ({price.PricingModel}/{price.BillingPeriod}, {price.Tiers.Count} tier(s))"), ct);
             await db.SaveChangesAsync(ct);
             return TypedResults.Created($"/admin/prices/{price.Id}", ToDto(price));
         }
