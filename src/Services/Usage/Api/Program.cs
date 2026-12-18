@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using ThreeCommerce.BuildingBlocks.Infrastructure.Audit;
 using ThreeCommerce.BuildingBlocks.Infrastructure.Auth;
 using ThreeCommerce.BuildingBlocks.Infrastructure.Configuration;
 using ThreeCommerce.BuildingBlocks.Infrastructure.Messaging;
@@ -30,6 +31,7 @@ builder.Services.AddServiceBus<UsageDbContext>(builder.Configuration, bus =>
     bus.AddConsumer<UsageBalancePaymentMethodReadyConsumer>();
 });
 builder.Services.AddServiceHealth<UsageDbContext>();
+builder.Services.AddAuditRecorder("usage"); // admin mutations audit through the bus outbox (audit E5, ADR-0097)
 builder.Services.AddInternalClaimsAuth(builder.Configuration, builder.Environment);
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<UsageService>();

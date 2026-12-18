@@ -66,7 +66,8 @@ public sealed class PublishingService(MarketingDbContext db, TimeProvider time)
             .Select(v => v.Payload)
             .SingleOrDefaultAsync(ct);
 
-    public async Task<PublishableContent> CreateAsync(Guid tenantId, string key, string payload, CancellationToken ct)
+    public async Task<PublishableContent> CreateAsync(Guid tenantId, string key, string payload, CancellationToken ct,
+        Func<PublishableContent, CancellationToken, Task>? staged = null)
     {
         var now = time.GetUtcNow();
         var normalizedKey = key.Trim();
@@ -87,12 +88,18 @@ public sealed class PublishingService(MarketingDbContext db, TimeProvider time)
             UpdatedAt = content.UpdatedAt,
             Versions = { new ContentVersionRecord { Id = Guid.CreateVersion7(), ContentRecordId = content.Id, Version = 1, Payload = payload } },
         });
+        if (staged is not null)
+        {
+            await staged(content, ct); // the admin audit commits in this SaveChanges (ADR-0097)
+        }
+
         await db.SaveChangesAsync(ct);
         return content;
     }
 
     /// <summary>Load → run a domain mutation → persist (scalar fields + any new versions, append-only).</summary>
-    public async Task<PublishableContent?> MutateAsync(Guid tenantId, Guid id, Action<PublishableContent> mutate, CancellationToken ct)
+    public async Task<PublishableContent?> MutateAsync(Guid tenantId, Guid id, Action<PublishableContent> mutate, CancellationToken ct,
+        Func<PublishableContent, CancellationToken, Task>? staged = null)
     {
         var record = await db.Contents.Include(c => c.Versions)
             .SingleOrDefaultAsync(c => c.TenantId == tenantId && c.Id == id, ct);
@@ -104,6 +111,11 @@ public sealed class PublishingService(MarketingDbContext db, TimeProvider time)
         var content = ToDomain(record);
         mutate(content);
         Persist(record, content);
+        if (staged is not null)
+        {
+            await staged(content, ct); // the admin audit commits in this SaveChanges (ADR-0097)
+        }
+
         await db.SaveChangesAsync(ct);
         return content;
     }
