@@ -658,6 +658,7 @@ public static class StorefrontEndpoints
         AssignProductRequest request,
         ClaimsPrincipal user,
         CatalogDbContext db,
+        IAuditRecorder audit,
         TimeProvider time,
         CancellationToken cancellationToken)
     {
@@ -680,6 +681,9 @@ public static class StorefrontEndpoints
             publication.SetOverrides(request.SlugOverride, request.TitleOverride, request.DescriptionOverride, request.SeoTitle, request.SeoDescription, time.GetUtcNow());
             publication.SetFulfillment(request.FulfillmentSource, request.CountryOfOrigin, request.HarmonizedSystemCode, time.GetUtcNow());
             db.ProductPublications.Add(publication);
+            await audit.RecordAsync(user.Mutation(
+                storefront.TenantId, "ProductPublication", publication.Id.ToString(), "catalog.storefront.product.assign",
+                $"product {product.Id} on storefront {id}"), cancellationToken);
             await db.SaveChangesAsync(cancellationToken);
             return TypedResults.Created($"/admin/storefronts/{id}/products/{product.Id}", ToPublicationResponse(publication));
         }

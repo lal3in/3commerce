@@ -66,7 +66,8 @@ public static class AdminEndpoints
     /// the import is incremental, so a re-import that changes nothing writes nothing (ADR-0087).
     /// </summary>
     private static async Task<Results<Created<ImportRunResponse>, ProblemHttpResult>> TriggerImport(
-        ISupplierImporter importer, ClaimsPrincipal user, IConfiguration config, CancellationToken cancellationToken)
+        ISupplierImporter importer, ClaimsPrincipal user, IConfiguration config, IAuditRecorder audit,
+        CatalogDbContext db, CancellationToken cancellationToken)
     {
         if (!AdminTenant.Owns(user, DefaultTenantId(config)))
         {
@@ -74,6 +75,12 @@ public static class AdminEndpoints
         }
 
         var result = await importer.RunAsync(cancellationToken);
+        // Audit E5 (ADR-0097): the importer commits in its own scope, so the operator-triggered run is audited here once it has
+        // happened (a failed import throws before this line and records nothing).
+        await audit.RecordAsync(user.Mutation(
+            DefaultTenantId(config), "ImportRun", result.RunId.ToString(), "catalog.import.run",
+            $"{importer.Name}: {result.RowsRead} read, {result.Accepted} accepted, {result.Rejected} rejected"), cancellationToken);
+        await db.SaveChangesAsync(cancellationToken);
         return TypedResults.Created($"/admin/import-runs/{result.RunId}", new ImportRunResponse(
             result.RunId, importer.Name, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow,
             result.RowsRead, result.Accepted, result.Rejected, result.SampleRejections.ToList()));

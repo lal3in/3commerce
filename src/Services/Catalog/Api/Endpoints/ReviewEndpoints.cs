@@ -2,6 +2,7 @@ using System.ComponentModel.DataAnnotations;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
+using ThreeCommerce.BuildingBlocks.Infrastructure.Audit;
 using ThreeCommerce.BuildingBlocks.Infrastructure.Auth;
 using ThreeCommerce.Catalog.Domain;
 using ThreeCommerce.Catalog.Infrastructure;
@@ -161,7 +162,8 @@ public static class ReviewEndpoints
         return TypedResults.Ok(reviews);
     }
 
-    private static async Task<Results<NoContent, NotFound>> DeleteReview(Guid id, ClaimsPrincipal user, CatalogDbContext db, CancellationToken ct)
+    private static async Task<Results<NoContent, NotFound>> DeleteReview(
+        Guid id, ClaimsPrincipal user, CatalogDbContext db, IAuditRecorder audit, CancellationToken ct)
     {
         var review = await db.ProductReviews.SingleOrDefaultAsync(r => r.Id == id, ct);
         var productTenant = review is null ? null
@@ -180,6 +182,10 @@ public static class ReviewEndpoints
         }
 
         db.ProductReviews.Remove(review);
+        // Audit E5 (ADR-0097): the moderation is audited in the same SaveChanges (author and text are not copied in).
+        await audit.RecordAsync(user.Mutation(
+            owner, "ProductReview", review.Id.ToString(), "catalog.review.delete",
+            $"product {review.ProductId}{(review.ParentId is null ? "" : $", reply to {review.ParentId}")}"), ct);
         await db.SaveChangesAsync(ct);
         return TypedResults.NoContent();
     }

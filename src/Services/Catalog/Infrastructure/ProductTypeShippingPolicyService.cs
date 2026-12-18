@@ -27,7 +27,8 @@ public sealed class ProductTypeShippingPolicyService(CatalogDbContext db, TimePr
     /// published before Save so its outbox row commits in the same transaction (ADR-0008).
     /// </summary>
     public async Task<ProductTypeShippingPolicy> SetAsync(
-        Guid tenantId, IEnumerable<ProductType> types, IPublishEndpoint publisher, CancellationToken ct)
+        Guid tenantId, IEnumerable<ProductType> types, IPublishEndpoint publisher, CancellationToken ct,
+        Func<ProductTypeShippingPolicy, CancellationToken, Task>? staged = null)
     {
         var now = clock.GetUtcNow();
         var policy = await db.ProductTypeShippingPolicies.FirstOrDefaultAsync(p => p.TenantId == tenantId, ct);
@@ -39,6 +40,11 @@ public sealed class ProductTypeShippingPolicyService(CatalogDbContext db, TimePr
 
         policy.SetTypes(types, now);
         await publisher.Publish(new ProductTypeShippingPolicyChanged(tenantId, policy.RequiresShippingTypes), ct);
+        if (staged is not null)
+        {
+            await staged(policy, ct); // the admin audit commits in this SaveChanges (ADR-0097)
+        }
+
         await db.SaveChangesAsync(ct);
         return policy;
     }
