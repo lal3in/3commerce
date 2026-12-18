@@ -367,7 +367,8 @@ public sealed class ReservationService(FulfillmentDbContext db, TimeProvider clo
     /// missing) and record a Returned movement. Idempotent by reference; partial returns are just
     /// the subset of lines supplied.
     /// </summary>
-    public async Task RestockAsync(Guid tenantId, Guid referenceId, IReadOnlyList<RestockLine> items, CancellationToken ct)
+    public async Task RestockAsync(Guid tenantId, Guid referenceId, IReadOnlyList<RestockLine> items, CancellationToken ct,
+        Func<CancellationToken, Task>? staged = null)
     {
         if (await HasMovementAsync(referenceId, InventoryMovementType.Returned, ct))
         {
@@ -394,6 +395,11 @@ public sealed class ReservationService(FulfillmentDbContext db, TimeProvider clo
             db.InventoryMovements.Add(InventoryMovement.For(
                 item, InventoryMovementType.Returned, line.Quantity, InventoryReferenceType.Refund, referenceId, now));
             keys.Add((line.ProductId, line.VariantId));
+        }
+
+        if (staged is not null)
+        {
+            await staged(ct); // the admin audit commits in this SaveChanges (ADR-0097)
         }
 
         await db.SaveChangesAsync(ct);

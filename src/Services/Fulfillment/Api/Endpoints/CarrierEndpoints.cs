@@ -1,5 +1,7 @@
 using System.ComponentModel.DataAnnotations;
+using System.Security.Claims;
 using Microsoft.AspNetCore.Http.HttpResults;
+using ThreeCommerce.BuildingBlocks.Infrastructure.Audit;
 using ThreeCommerce.BuildingBlocks.Infrastructure.Auth;
 using ThreeCommerce.Fulfillment.Domain;
 using ThreeCommerce.Fulfillment.Infrastructure;
@@ -17,24 +19,28 @@ public static class CarrierEndpoints
 
         group.MapPost("/", Configure);
         group.MapGet("/", List);
-        group.MapPost("/{id:guid}/activate", (Guid id, Guid? tenantId, CarrierService svc, IConfiguration cfg, CancellationToken ct) =>
-            Transition(id, tenantId, cfg, svc, (c, now) => c.Activate(now), ct));
-        group.MapPost("/{id:guid}/suspend", (Guid id, Guid? tenantId, CarrierService svc, IConfiguration cfg, CancellationToken ct) =>
-            Transition(id, tenantId, cfg, svc, (c, now) => c.Suspend(now), ct));
-        group.MapPost("/{id:guid}/disable", (Guid id, Guid? tenantId, CarrierService svc, IConfiguration cfg, CancellationToken ct) =>
-            Transition(id, tenantId, cfg, svc, (c, now) => c.Disable(now), ct));
+        group.MapPost("/{id:guid}/activate", (Guid id, Guid? tenantId, CarrierService svc, IAuditRecorder audit, ClaimsPrincipal user, IConfiguration cfg, CancellationToken ct) =>
+            Transition(id, tenantId, cfg, svc, (c, now) => c.Activate(now), audit, user, "activate", ct));
+        group.MapPost("/{id:guid}/suspend", (Guid id, Guid? tenantId, CarrierService svc, IAuditRecorder audit, ClaimsPrincipal user, IConfiguration cfg, CancellationToken ct) =>
+            Transition(id, tenantId, cfg, svc, (c, now) => c.Suspend(now), audit, user, "suspend", ct));
+        group.MapPost("/{id:guid}/disable", (Guid id, Guid? tenantId, CarrierService svc, IAuditRecorder audit, ClaimsPrincipal user, IConfiguration cfg, CancellationToken ct) =>
+            Transition(id, tenantId, cfg, svc, (c, now) => c.Disable(now), audit, user, "disable", ct));
         group.MapPost("/{id:guid}/default", MakeDefault);
         group.MapPut("/{id:guid}/credential", SetCredential);
         return app;
     }
 
     private static async Task<Results<Created<CarrierDto>, BadRequest<string>>> Configure(
-        ConfigureCarrierRequest request, CarrierService svc, IConfiguration config, CancellationToken ct)
+        ConfigureCarrierRequest request, CarrierService svc, IAuditRecorder audit, ClaimsPrincipal user,
+        IConfiguration config, CancellationToken ct)
     {
         try
         {
             var integration = await svc.ConfigureAsync(
-                request.TenantId ?? DefaultTenantId(config), request.StorefrontId, request.Carrier, request.CredentialRef, ct);
+                request.TenantId ?? DefaultTenantId(config), request.StorefrontId, request.Carrier, request.CredentialRef, ct,
+                staged: (c, token) => audit.RecordAsync(user.Mutation(
+                    c.TenantId, "CarrierIntegration", c.Id.ToString(), "fulfillment.carrier.configure",
+                    $"{c.Carrier} for storefront {c.StorefrontId}"), token));
             return TypedResults.Created($"/admin/carriers/{integration.Id}", ToDto(integration));
         }
         catch (FulfillmentRuleException ex)
@@ -52,11 +58,14 @@ public static class CarrierEndpoints
 
     private static async Task<Results<Ok<CarrierDto>, NotFound, BadRequest<string>>> Transition(
         Guid id, Guid? tenantId, IConfiguration config, CarrierService svc,
-        Action<CarrierIntegration, DateTimeOffset> transition, CancellationToken ct)
+        Action<CarrierIntegration, DateTimeOffset> transition, IAuditRecorder audit, ClaimsPrincipal user, string action,
+        CancellationToken ct)
     {
         try
         {
-            var integration = await svc.TransitionAsync(tenantId ?? DefaultTenantId(config), id, transition, ct);
+            var integration = await svc.TransitionAsync(tenantId ?? DefaultTenantId(config), id, transition, ct,
+                staged: (c, token) => audit.RecordAsync(user.Mutation(
+                    c.TenantId, "CarrierIntegration", c.Id.ToString(), $"fulfillment.carrier.{action}", c.Carrier.ToString()), token));
             return integration is null ? TypedResults.NotFound() : TypedResults.Ok(ToDto(integration));
         }
         catch (FulfillmentRuleException ex)
@@ -66,11 +75,14 @@ public static class CarrierEndpoints
     }
 
     private static async Task<Results<Ok<CarrierDto>, NotFound, BadRequest<string>>> MakeDefault(
-        Guid id, Guid? tenantId, CarrierService svc, IConfiguration config, CancellationToken ct)
+        Guid id, Guid? tenantId, CarrierService svc, IAuditRecorder audit, ClaimsPrincipal user,
+        IConfiguration config, CancellationToken ct)
     {
         try
         {
-            var integration = await svc.MakeDefaultAsync(tenantId ?? DefaultTenantId(config), id, ct);
+            var integration = await svc.MakeDefaultAsync(tenantId ?? DefaultTenantId(config), id, ct,
+                staged: (c, token) => audit.RecordAsync(user.Mutation(
+                    c.TenantId, "CarrierIntegration", c.Id.ToString(), "fulfillment.carrier.make_default", c.Carrier.ToString()), token));
             return integration is null ? TypedResults.NotFound() : TypedResults.Ok(ToDto(integration));
         }
         catch (FulfillmentRuleException ex)
@@ -80,10 +92,15 @@ public static class CarrierEndpoints
     }
 
     private static async Task<Results<Ok<CarrierDto>, NotFound>> SetCredential(
-        Guid id, SetCredentialRequest request, Guid? tenantId, CarrierService svc, IConfiguration config, CancellationToken ct)
+        Guid id, SetCredentialRequest request, Guid? tenantId, CarrierService svc, IAuditRecorder audit,
+        ClaimsPrincipal user, IConfiguration config, CancellationToken ct)
     {
+        // The credential REFERENCE is never put in the audit entry — only that it changed.
         var integration = await svc.TransitionAsync(
-            tenantId ?? DefaultTenantId(config), id, (c, now) => c.SetCredentialRef(request.CredentialRef, now), ct);
+            tenantId ?? DefaultTenantId(config), id, (c, now) => c.SetCredentialRef(request.CredentialRef, now), ct,
+            staged: (c, token) => audit.RecordAsync(user.Mutation(
+                c.TenantId, "CarrierIntegration", c.Id.ToString(), "fulfillment.carrier.set_credential",
+                $"{c.Carrier}: credential reference {(request.CredentialRef is null ? "cleared" : "replaced")}"), token));
         return integration is null ? TypedResults.NotFound() : TypedResults.Ok(ToDto(integration));
     }
 

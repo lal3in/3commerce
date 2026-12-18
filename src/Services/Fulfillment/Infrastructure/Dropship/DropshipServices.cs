@@ -57,7 +57,8 @@ public sealed class SupplierAvailabilityService(FulfillmentDbContext db, TimePro
 {
     public async Task<SupplierAvailability> SetAsync(
         Guid tenantId, Guid supplierId, Guid productId, Guid? variantId,
-        SupplierStockStatus status, int? externalQuantity, string? supplierSku, CancellationToken ct)
+        SupplierStockStatus status, int? externalQuantity, string? supplierSku, CancellationToken ct,
+        Func<SupplierAvailability, CancellationToken, Task>? staged = null)
     {
         var item = await db.SupplierAvailabilities.SingleOrDefaultAsync(
             a => a.TenantId == tenantId && a.SupplierId == supplierId
@@ -69,6 +70,11 @@ public sealed class SupplierAvailabilityService(FulfillmentDbContext db, TimePro
         }
 
         item.Update(status, externalQuantity, supplierSku, clock.GetUtcNow());
+        if (staged is not null)
+        {
+            await staged(item, ct); // the admin audit commits in this SaveChanges (ADR-0097)
+        }
+
         await db.SaveChangesAsync(ct);
         return item;
     }

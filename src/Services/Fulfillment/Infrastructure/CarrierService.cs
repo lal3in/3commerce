@@ -13,10 +13,16 @@ namespace ThreeCommerce.Fulfillment.Infrastructure;
 public sealed class CarrierService(FulfillmentDbContext db, TimeProvider clock, IPublishEndpoint publisher)
 {
     public async Task<CarrierIntegration> ConfigureAsync(
-        Guid tenantId, Guid storefrontId, CarrierCode carrier, string? credentialRef, CancellationToken ct)
+        Guid tenantId, Guid storefrontId, CarrierCode carrier, string? credentialRef, CancellationToken ct,
+        Func<CarrierIntegration, CancellationToken, Task>? staged = null)
     {
         var integration = CarrierIntegration.Configure(tenantId, storefrontId, carrier, credentialRef, clock.GetUtcNow());
         db.CarrierIntegrations.Add(integration);
+        if (staged is not null)
+        {
+            await staged(integration, ct); // the admin audit commits in this SaveChanges (ADR-0097)
+        }
+
         await db.SaveChangesAsync(ct);
         await PublishReadinessAsync(tenantId, storefrontId, ct);
         return integration;
@@ -82,7 +88,8 @@ public sealed class CarrierService(FulfillmentDbContext db, TimeProvider clock, 
 
     /// <summary>Apply a lifecycle transition. Returns null if the integration is not found for the tenant.</summary>
     public async Task<CarrierIntegration?> TransitionAsync(
-        Guid tenantId, Guid id, Action<CarrierIntegration, DateTimeOffset> transition, CancellationToken ct)
+        Guid tenantId, Guid id, Action<CarrierIntegration, DateTimeOffset> transition, CancellationToken ct,
+        Func<CarrierIntegration, CancellationToken, Task>? staged = null)
     {
         var integration = await db.CarrierIntegrations.SingleOrDefaultAsync(c => c.Id == id && c.TenantId == tenantId, ct);
         if (integration is null)
@@ -91,13 +98,19 @@ public sealed class CarrierService(FulfillmentDbContext db, TimeProvider clock, 
         }
 
         transition(integration, clock.GetUtcNow());
+        if (staged is not null)
+        {
+            await staged(integration, ct); // the admin audit commits in this SaveChanges (ADR-0097)
+        }
+
         await db.SaveChangesAsync(ct);
         await PublishReadinessAsync(tenantId, integration.StorefrontId, ct);
         return integration;
     }
 
     /// <summary>Make an active carrier the single default within its (tenant, storefront) scope.</summary>
-    public async Task<CarrierIntegration?> MakeDefaultAsync(Guid tenantId, Guid id, CancellationToken ct)
+    public async Task<CarrierIntegration?> MakeDefaultAsync(
+        Guid tenantId, Guid id, CancellationToken ct, Func<CarrierIntegration, CancellationToken, Task>? staged = null)
     {
         var integration = await db.CarrierIntegrations.SingleOrDefaultAsync(c => c.Id == id && c.TenantId == tenantId, ct);
         if (integration is null)
@@ -115,6 +128,11 @@ public sealed class CarrierService(FulfillmentDbContext db, TimeProvider clock, 
         }
 
         integration.MarkDefault(now);
+        if (staged is not null)
+        {
+            await staged(integration, ct); // the admin audit commits in this SaveChanges (ADR-0097)
+        }
+
         await db.SaveChangesAsync(ct);
         return integration;
     }

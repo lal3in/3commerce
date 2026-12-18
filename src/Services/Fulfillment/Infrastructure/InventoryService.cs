@@ -10,10 +10,16 @@ namespace ThreeCommerce.Fulfillment.Infrastructure;
 public sealed class InventoryService(FulfillmentDbContext db, TimeProvider clock, AvailabilityNotifier availability)
 {
     public async Task<InventoryLocation> CreateLocationAsync(
-        Guid tenantId, Guid entityId, Guid? addressId, string name, LocationKind kind, CancellationToken ct)
+        Guid tenantId, Guid entityId, Guid? addressId, string name, LocationKind kind, CancellationToken ct,
+        Func<InventoryLocation, CancellationToken, Task>? staged = null)
     {
         var location = InventoryLocation.Create(tenantId, entityId, addressId, name, kind, clock.GetUtcNow());
         db.InventoryLocations.Add(location);
+        if (staged is not null)
+        {
+            await staged(location, ct); // the admin audit commits in this SaveChanges (ADR-0097)
+        }
+
         await db.SaveChangesAsync(ct);
         return location;
     }
@@ -29,7 +35,8 @@ public sealed class InventoryService(FulfillmentDbContext db, TimeProvider clock
     /// row on first sight. Validates the location belongs to the tenant.
     /// </summary>
     public async Task<InventoryItem> SetStockAsync(
-        Guid tenantId, Guid locationId, Guid productId, Guid? variantId, int onHand, CancellationToken ct)
+        Guid tenantId, Guid locationId, Guid productId, Guid? variantId, int onHand, CancellationToken ct,
+        Func<InventoryItem, int, CancellationToken, Task>? staged = null)
     {
         var locationExists = await db.InventoryLocations
             .AnyAsync(l => l.Id == locationId && l.TenantId == tenantId, ct);
@@ -42,6 +49,7 @@ public sealed class InventoryService(FulfillmentDbContext db, TimeProvider clock
             i => i.TenantId == tenantId && i.LocationId == locationId
                  && i.ProductId == productId && i.VariantId == variantId, ct);
 
+        var before = item?.QuantityOnHand ?? 0;
         if (item is null)
         {
             item = InventoryItem.Create(tenantId, locationId, productId, variantId, onHand, clock.GetUtcNow());
@@ -50,6 +58,11 @@ public sealed class InventoryService(FulfillmentDbContext db, TimeProvider clock
         else
         {
             item.SetOnHand(onHand, clock.GetUtcNow());
+        }
+
+        if (staged is not null)
+        {
+            await staged(item, before, ct); // the admin audit commits in this SaveChanges (ADR-0097)
         }
 
         await db.SaveChangesAsync(ct);
