@@ -5,7 +5,15 @@ namespace ThreeCommerce.Fulfillment.Domain.Dropship;
 public sealed record SupplierOrderItem(Guid ProductId, Guid? VariantId, string? SupplierSku, int Quantity);
 
 public sealed record SupplierOrderRequest(
-    Guid OrderId, Guid SupplierId, string Email, ShipAddress Destination, IReadOnlyList<SupplierOrderItem> Items);
+    Guid OrderId, Guid SupplierId, string Email, ShipAddress Destination, IReadOnlyList<SupplierOrderItem> Items)
+{
+    /// <summary>
+    /// Stable per (order, supplier) — set by <c>SupplierOrderService</c>. A provider must treat a repeat submit with the
+    /// same key as the SAME order (return the original result, never place a second one): the supplier call is made after the
+    /// Pending row commits, so a crash before the result is recorded re-submits with this key (audit money F16).
+    /// </summary>
+    public string? IdempotencyKey { get; init; }
+}
 
 public sealed record SupplierOrderResult(
     bool Accepted, string? ExternalReference, string? TrackingNumber, string? Carrier, string? FailureReason);

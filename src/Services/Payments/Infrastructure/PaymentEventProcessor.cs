@@ -71,7 +71,8 @@ public sealed partial class PaymentEventProcessor(
     SubscriptionService subscriptions,
     Consumers.UsageChargeBilling usageCharges,
     CancelledOrderPayments cancelledOrders,
-    IConfiguration? configuration = null)
+    IConfiguration? configuration = null,
+    Domain.IPaymentProviderRegistry? providers = null)
 {
     // Covers the providers' redelivery window; Postgres backstops anything older, so this only bounds
     // how long the fast-path drops duplicates without a Postgres read.
@@ -128,6 +129,39 @@ public sealed partial class PaymentEventProcessor(
     internal static bool IsLostRace(DbUpdateException e) =>
         e is DbUpdateConcurrencyException
         || e.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: PaymentsDbContext.DisputeReferenceIndex };
+
+    private async Task<PaymentWebhookEvent> WithProcessingFeeAsync(PaymentWebhookEvent ev, Payment payment, CancellationToken ct)
+    {
+        if (ev.FeeMinor != 0 || providers is null || payment.Kind != PaymentKind.Order)
+        {
+            return ev;
+        }
+
+        IPaymentProvider adapter;
+        try
+        {
+            adapter = providers.ResolveByKey(payment.Provider);
+        }
+        catch (PaymentConfigurationException)
+        {
+            return ev;
+        }
+
+        if (adapter is not IProcessingFeeProvider feeProvider)
+        {
+            return ev;
+        }
+
+        try
+        {
+            return ev with { FeeMinor = await feeProvider.GetProcessingFeeAsync(ev.PaymentIntentId, ct) };
+        }
+        catch (PaymentConfigurationException)
+        {
+            logger.LogWarning("Provider {Provider} is not configured: sale for {Intent} booked without a processing fee", payment.Provider, ev.PaymentIntentId);
+            return ev;
+        }
+    }
 
     private async Task<WebhookOutcome> ApplyAsync(PaymentWebhookEvent ev, WebhookSignature signature, CancellationToken ct)
     {
@@ -235,6 +269,10 @@ public sealed partial class PaymentEventProcessor(
             // Voided (its order was cancelled, ADR-0076). A success for a payment already captured, refunded or disputed
             // is a stale duplicate under another event id — booking it again would double the sale.
             case PaymentWebhookKind.PaymentSucceeded when payment.Status is PaymentStatus.Pending or PaymentStatus.Failed or PaymentStatus.Voided:
+                // Only now — the signer is admitted and the success will really be applied — read the processing fee a provider
+                // keeps off its success webhook (Stripe: the balance transaction, audit money F24). A failed read throws → 5xx →
+                // the provider redelivers; the sale is never booked fee-less. An unconfigured provider (keyless dev/test) has none.
+                ev = await WithProcessingFeeAsync(ev, payment, ct);
                 var orphan = payment.Status == PaymentStatus.Voided || await cancelledOrders.IsCancelledAsync(payment.OrderId, ct);
                 payment.Status = PaymentStatus.Succeeded;
                 outcome = "succeeded";

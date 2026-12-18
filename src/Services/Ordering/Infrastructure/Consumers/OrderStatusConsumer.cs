@@ -120,9 +120,9 @@ public sealed class OrderStatusConsumer(
     }
 
     /// <summary>
-    /// A fully-refunded order moves Confirmed → Refunded so the admin order list stops offering
-    /// "Refund" and shows the true state. Partial refunds leave the order Confirmed (the money moved
-    /// but the order still stands). Idempotent: only a Confirmed order transitions.
+    /// A fully-refunded order moves Confirmed/Delivered → Refunded so the admin order list stops offering
+    /// "Refund" and shows the true state. Partial refunds leave the order's status (the money moved
+    /// but the order still stands). Idempotent: only a Confirmed or Delivered order transitions.
     /// </summary>
     public async Task Consume(ConsumeContext<RefundCompleted> context)
     {
@@ -134,9 +134,11 @@ public sealed class OrderStatusConsumer(
         }
 
         var order = await db.Orders.SingleOrDefaultAsync(o => o.Id == context.Message.OrderId, context.CancellationToken);
-        if (order is null || order.Status != OrderStatus.Confirmed)
+        // Confirmed, or Delivered (an RMA is mostly raised after delivery — audit money F22). There is no Shipped
+        // status on the order. A Refunded/Cancelled/Pending order is left alone (idempotent).
+        if (order is null || order.Status is not (OrderStatus.Confirmed or OrderStatus.Delivered))
         {
-            return; // idempotent: only a Confirmed order transitions
+            return;
         }
 
         if (context.Message.FullyRefunded)
