@@ -376,9 +376,12 @@ public static class EntityEndpoints
     private static async Task<Ok<SupplierOnboardingResponse>> StartSupplierOnboarding(
         Guid id,
         SupplierOnboardingService suppliers,
+        AuditRecorder audit,
+        ClaimsPrincipal user,
         CancellationToken cancellationToken)
     {
-        var onboarding = await suppliers.StartAsync(id, cancellationToken);
+        var onboarding = await suppliers.StartAsync(id, cancellationToken, staged: (o, c) => audit.RecordAsync(user.Mutation(
+            o.TenantId, "SupplierOnboarding", o.EntityId.ToString(), "supplier.onboarding.start", null), c));
         return TypedResults.Ok(ToResponse(onboarding));
     }
 
@@ -764,9 +767,12 @@ public static class EntityEndpoints
     private static async Task<Ok<List<DuplicateWarningResponse>>> ScanDuplicates(
         Guid id,
         DuplicateDetectionService duplicates,
+        AuditRecorder audit,
+        ClaimsPrincipal user,
         CancellationToken cancellationToken)
     {
-        var warnings = await duplicates.DetectForEntityAsync(id, cancellationToken);
+        var warnings = await duplicates.DetectForEntityAsync(id, cancellationToken, staged: (e, count, c) => audit.RecordAsync(user.Mutation(
+            e.TenantId, "Entity", e.Id.ToString(), "entity.duplicate_scan", $"{count} warning(s) raised"), c));
         return TypedResults.Ok(warnings.Select(ToResponse).ToList());
     }
 
@@ -774,11 +780,14 @@ public static class EntityEndpoints
         Guid warningId,
         OverrideDuplicateWarningRequest request,
         DuplicateDetectionService duplicates,
+        AuditRecorder audit,
+        ClaimsPrincipal user,
         CancellationToken cancellationToken)
     {
         try
         {
-            await duplicates.OverrideAsync(warningId, request.Reason, cancellationToken);
+            await duplicates.OverrideAsync(warningId, request.Reason, cancellationToken, staged: (w, c) => audit.RecordAsync(user.Mutation(
+                w.TenantId, "DuplicateWarning", w.Id.ToString(), "entity.duplicate_warning.override", request.Reason), c));
             return TypedResults.NoContent();
         }
         catch (DomainRuleException ex)
@@ -901,11 +910,15 @@ public static class EntityEndpoints
         LinkCustomerBody request,
         HttpContext http,
         CustomerEntityLinkService service,
+        AuditRecorder audit,
         CancellationToken cancellationToken)
     {
         try
         {
-            var link = await service.LinkAsync(tenantId, id, request.CustomerPrincipalId, request.Role, ActingPrincipal(http), cancellationToken);
+            var link = await service.LinkAsync(tenantId, id, request.CustomerPrincipalId, request.Role, ActingPrincipal(http), cancellationToken,
+                staged: (l, c) => audit.RecordAsync(http.User.Mutation(
+                    l.TenantId, "CustomerEntityLink", l.Id.ToString(), "entity.customer_link.create",
+                    $"principal {l.CustomerPrincipalId} as {l.Role} of entity {l.EntityId}"), c));
             return TypedResults.Created($"/entities/customer-links/{link.Id}", ToResponse(link));
         }
         catch (DomainRuleException ex)
@@ -940,9 +953,13 @@ public static class EntityEndpoints
         Guid linkId,
         Guid tenantId,
         CustomerEntityLinkService service,
+        AuditRecorder audit,
+        HttpContext http,
         CancellationToken cancellationToken)
     {
-        var link = await service.UnlinkAsync(tenantId, linkId, cancellationToken);
+        var link = await service.UnlinkAsync(tenantId, linkId, cancellationToken, staged: (l, c) => audit.RecordAsync(http.User.Mutation(
+            l.TenantId, "CustomerEntityLink", l.Id.ToString(), "entity.customer_link.end",
+            $"principal {l.CustomerPrincipalId} from entity {l.EntityId}"), c));
         return link is null ? TypedResults.NotFound() : TypedResults.Ok(ToResponse(link));
     }
 

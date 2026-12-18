@@ -18,7 +18,8 @@ public sealed class ShipmentService(
 {
     private static readonly ShipAddress Placeholder = new("", "", "", "", "");
 
-    public async Task<Package?> AddPackageAsync(Guid tenantId, Guid shipmentId, Parcel parcel, CancellationToken ct)
+    public async Task<Package?> AddPackageAsync(Guid tenantId, Guid shipmentId, Parcel parcel, CancellationToken ct,
+        Func<Package, CancellationToken, Task>? staged = null)
     {
         var exists = await db.Shipments.AnyAsync(s => s.Id == shipmentId && s.TenantId == tenantId, ct);
         if (!exists)
@@ -28,11 +29,17 @@ public sealed class ShipmentService(
 
         var package = Package.Create(shipmentId, tenantId, parcel, clock.GetUtcNow());
         db.Packages.Add(package);
+        if (staged is not null)
+        {
+            await staged(package, ct); // the admin audit commits in this SaveChanges (ADR-0098)
+        }
+
         await db.SaveChangesAsync(ct);
         return package;
     }
 
-    public async Task<Package?> BuyLabelAsync(Guid tenantId, Guid packageId, CarrierCode? carrier, CancellationToken ct)
+    public async Task<Package?> BuyLabelAsync(Guid tenantId, Guid packageId, CarrierCode? carrier, CancellationToken ct,
+        Func<Package, CancellationToken, Task>? staged = null)
     {
         var package = await db.Packages.FirstOrDefaultAsync(p => p.Id == packageId && p.TenantId == tenantId, ct);
         if (package is null)
@@ -64,11 +71,17 @@ public sealed class ShipmentService(
             }
         }
 
+        if (staged is not null)
+        {
+            await staged(package, ct); // the admin audit commits in this SaveChanges (ADR-0098)
+        }
+
         await db.SaveChangesAsync(ct);
         return package;
     }
 
-    public async Task<Package?> RefreshTrackingAsync(Guid tenantId, Guid packageId, CancellationToken ct)
+    public async Task<Package?> RefreshTrackingAsync(
+        Guid tenantId, Guid packageId, CancellationToken ct, Func<Package, CancellationToken, Task>? staged = null)
     {
         var package = await db.Packages.FirstOrDefaultAsync(p => p.Id == packageId && p.TenantId == tenantId, ct);
         if (package?.TrackingNumber is null)
@@ -79,6 +92,11 @@ public sealed class ShipmentService(
         ICarrierTrackingProvider provider = (package.Carrier is { } code ? registry.Tracking(code) : null) ?? fake;
         var status = await provider.GetTrackingAsync(package.TrackingNumber, ct);
         package.ApplyTracking(status, clock.GetUtcNow());
+        if (staged is not null)
+        {
+            await staged(package, ct); // the admin audit commits in this SaveChanges (ADR-0098)
+        }
+
         await db.SaveChangesAsync(ct);
         return package;
     }

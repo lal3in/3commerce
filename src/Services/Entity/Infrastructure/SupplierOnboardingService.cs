@@ -7,7 +7,8 @@ namespace ThreeCommerce.Entity.Infrastructure;
 
 public sealed class SupplierOnboardingService(EntityDbContext db, TimeProvider timeProvider, IPublishEndpoint publish)
 {
-    public async Task<SupplierOnboarding> StartAsync(Guid entityId, CancellationToken cancellationToken)
+    public async Task<SupplierOnboarding> StartAsync(
+        Guid entityId, CancellationToken cancellationToken, Func<SupplierOnboarding, CancellationToken, Task>? staged = null)
     {
         var existing = await db.SupplierOnboardings.SingleOrDefaultAsync(s => s.EntityId == entityId, cancellationToken);
         if (existing is not null)
@@ -24,6 +25,11 @@ public sealed class SupplierOnboardingService(EntityDbContext db, TimeProvider t
         }
 
         db.SupplierOnboardings.Add(onboarding);
+        if (staged is not null)
+        {
+            await staged(onboarding, cancellationToken); // the admin audit commits in this SaveChanges (ADR-0098)
+        }
+
         await db.SaveChangesAsync(cancellationToken);
         return onboarding;
     }

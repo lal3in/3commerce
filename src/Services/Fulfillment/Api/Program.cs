@@ -1,6 +1,7 @@
 using MassTransit;
 using Microsoft.EntityFrameworkCore;
 using OpenTelemetry.Metrics;
+using ThreeCommerce.BuildingBlocks.Infrastructure.Audit;
 using ThreeCommerce.BuildingBlocks.Infrastructure.Auth;
 using ThreeCommerce.BuildingBlocks.Infrastructure.Configuration;
 using ThreeCommerce.BuildingBlocks.Infrastructure.Messaging;
@@ -41,6 +42,7 @@ builder.Services.AddServiceBus<FulfillmentDbContext>(builder.Configuration, bus 
     bus.AddConsumer<StockReservationReleaseConsumer>();
 });
 builder.Services.AddServiceHealth<FulfillmentDbContext>();
+builder.Services.AddAuditRecorder("fulfillment"); // admin mutations audit through the bus outbox (audit E5, ADR-0098)
 builder.Services.AddInternalClaimsAuth(builder.Configuration, builder.Environment);
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<AvailabilityNotifier>();

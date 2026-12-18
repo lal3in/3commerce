@@ -571,6 +571,10 @@
 #       Dr fees / Cr cash once and balances; a refund never touches the fee lines. Integration (A4–A6, DropshipRedeliveryTests +
 #       OrderStatusConcurrencyTests): a dropship redelivery resumes the committed Pending SupplierOrder and submits under one
 #       idempotency key; an RMA refund of a Delivered order sets Refunded / PartiallyRefunded (money F16, F22)
+#   A3zz21 Unit · every admin mutation endpoint records an audit entry (ADR-0098, audit E5 / money F19, security F-P, messaging F4;
+#       AdminMutationAuditGuardTests): scans the service endpoint sources for POST/PUT/PATCH/DELETE routes of an admin group
+#       and requires the handler to reference the audit recorder; the few exceptions (object-store upload, dev bootstrap, a
+#       signed preview link, change requests audited in their service) are listed with a reason, and a stale exception fails
 #   A3zz19 Unit · subscriptions renew, cancel and refund safely (ADR-0096, audit E3 / money F13 F14 F21, D2;
 #       SubscriptionRenewSafetyTests + SubscriptionDunningTests + EntitlementRevocationTests): an operator renew of a period
 #       that has not ended is NotDue without billEarly (nothing attempted) and charged once with it; a cancelled
@@ -875,6 +879,13 @@
 #       new period), and two closes at once bill and roll once; Payments' charge-failed consumer racing a record keeps both
 #       changes to the prepaid credit (40001 → retry); the UsageMeteringConcurrency migration re-references a pre-existing
 #       duplicate (#dup-{id}) and nulls a blank reference
+#   A4lq Integration · admin changes are audited in their own SaveChanges (ADR-0098, audit E5; AdminAuditCoverageTests on the
+#       Operations fixture + AdminAuditPricingEntityTests on Phase2): inventory location/stock/restock, order holds, carrier
+#       configure/credential/activate (the credential reference never in the entry), usage provision/record, campaigns and
+#       content (payload not copied), the billing schedule, the product-type policy, RBAC set-permissions/delete and the MFA
+#       policy, a price, supplier-onboarding start and customer links each reach the Audit timeline once under the acting
+#       tenant + actor; a refused change (unknown location, over-allowance usage, bad time, unknown permission, negative
+#       price, duplicate link) records nothing; Entity also holds the entry in its local hash chain
 #   A5  Integration · Identity auth: register no-enumeration, logout revocation,
 #       /me requires claims, wrong password rejected, reset revokes sessions;
 #       master-admin user mgmt (list / reset temp password — revokes sessions, clears lockout, sets must-change /
@@ -1738,6 +1749,10 @@ run_automated() {
   if dotnet test "$ROOT/3commerce.sln" --no-build \
       --filter 'Category!=Integration&FullyQualifiedName~ProcessingFeeTests' 2>&1 \
       | grep -q 'Failed: *0'; then pass "A3zz20 processing fee"; else fail "A3zz20 processing fee"; fi
+  stage "A3zz21 Every admin mutation endpoint records an audit entry (ADR-0098) — source scan with listed exceptions"
+  if dotnet test "$ROOT/tests/3commerce.IntegrationTests" --no-build \
+      --filter 'Category!=Integration&FullyQualifiedName~AdminMutationAuditGuardTests' 2>&1 \
+      | grep -q 'Failed: *0'; then pass "A3zz21 admin mutation audit guard"; else fail "A3zz21 admin mutation audit guard"; fi
 
   stage "A4–A6  Integration tests (Testcontainers — Docker required)"
   local out; out="$(dotnet test "$ROOT/tests/3commerce.IntegrationTests" --no-build --filter 'Category=Integration' 2>&1)"

@@ -20,11 +20,16 @@ public sealed class UsageService(UsageDbContext db, IPublishEndpoint publisher, 
     public Task<UsageBalance> ProvisionAsync(
         Guid tenantId, string email, MeterType meter, long includedQuantity,
         bool overageAllowed, long overageUnitPriceMinor, string currency, DateTimeOffset? periodEnd, CancellationToken ct,
-        Guid? storefrontId = null) =>
+        Guid? storefrontId = null, Func<UsageBalance, CancellationToken, Task>? staged = null) =>
         InTransactionAsync(async () =>
         {
             var balance = (await LockedBalanceAsync(tenantId, email, meter, create: true, ct))!;
             balance.Provision(includedQuantity, overageAllowed, overageUnitPriceMinor, currency, periodEnd, clock.GetUtcNow(), storefrontId);
+            if (staged is not null)
+            {
+                await staged(balance, ct); // the admin audit commits in this SaveChanges (ADR-0098)
+            }
+
             await db.SaveChangesAsync(ct);
             return balance;
         }, ct);
@@ -37,7 +42,8 @@ public sealed class UsageService(UsageDbContext db, IPublishEndpoint publisher, 
     /// settles a duplicate recorded at the same moment on another balance (23505 → the same idempotent answer).
     /// </summary>
     public async Task<UsageBalance> RecordAsync(
-        Guid tenantId, string email, MeterType meter, long quantity, string? reference, CancellationToken ct)
+        Guid tenantId, string email, MeterType meter, long quantity, string? reference, CancellationToken ct,
+        Func<UsageBalance, CancellationToken, Task>? staged = null)
     {
         reference = string.IsNullOrWhiteSpace(reference) ? null : reference; // a blank reference is no reference
         if (reference is not null && await ReferenceRecordedAsync(tenantId, reference, ct))
@@ -85,6 +91,11 @@ public sealed class UsageService(UsageDbContext db, IPublishEndpoint publisher, 
                     {
                         await PublishAutoLoadAsync(balance, ct);
                     }
+                }
+
+                if (staged is not null)
+                {
+                    await staged(balance, ct); // the admin audit commits in this SaveChanges (ADR-0098)
                 }
 
                 await db.SaveChangesAsync(ct);
@@ -181,7 +192,8 @@ public sealed class UsageService(UsageDbContext db, IPublishEndpoint publisher, 
     }
 
     /// <summary>Charge the unbilled overage via the rail (mt7_5). No-op when there is nothing to bill.</summary>
-    public Task<UsageBalance?> BillOverageAsync(Guid tenantId, Guid balanceId, CancellationToken ct) =>
+    public Task<UsageBalance?> BillOverageAsync(
+        Guid tenantId, Guid balanceId, CancellationToken ct, Func<UsageBalance, CancellationToken, Task>? staged = null) =>
         InTransactionAsync(async () =>
         {
             if (!await db.UsageBalances.AnyAsync(b => b.Id == balanceId && b.TenantId == tenantId, ct))
@@ -192,6 +204,11 @@ public sealed class UsageService(UsageDbContext db, IPublishEndpoint publisher, 
             var balance = await LockedBalanceAsync(balanceId, ct);
             if (balance is not null && await BillUnbilledOverageAsync(balance, ct))
             {
+                if (staged is not null)
+                {
+                    await staged(balance, ct); // the admin audit commits in this SaveChanges (ADR-0098)
+                }
+
                 await db.SaveChangesAsync(ct);
             }
 

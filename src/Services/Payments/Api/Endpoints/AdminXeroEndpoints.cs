@@ -1,5 +1,7 @@
+using System.Security.Claims;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
+using ThreeCommerce.BuildingBlocks.Infrastructure.Audit;
 using ThreeCommerce.BuildingBlocks.Infrastructure.Auth;
 using ThreeCommerce.Payments.Domain.Xero;
 using ThreeCommerce.Payments.Infrastructure;
@@ -27,7 +29,8 @@ public static class AdminXeroEndpoints
     }
 
     private static async Task<Results<Ok<string>, BadRequest<string>>> RunDaily(
-        string date, DailyJournalJob job, CancellationToken ct)
+        string date, DailyJournalJob job, ClaimsPrincipal user, IConfiguration configuration, IAuditRecorder audit,
+        PaymentsDbContext db, CancellationToken ct)
     {
         if (!DateOnly.TryParse(date, out var parsed))
         {
@@ -35,6 +38,16 @@ public static class AdminXeroEndpoints
         }
 
         var status = await job.RunForAsync(parsed, ct);
+        // Audit E5 (ADR-0098): the job posts in its own scope, so the operator-triggered run is audited here, once the run is known
+        // to have happened (an already-posted day is a no-op and records nothing).
+        if (status != SyncRunStatus.Skipped)
+        {
+            var tenant = AdminTenant.Of(user) ?? CheckoutSettlement.HostDefaultTenantId(configuration);
+            await audit.RecordAsync(user.Mutation(tenant, "XeroSync", $"daily:{parsed:yyyy-MM-dd}", "payments.xero.sync",
+                $"daily journal for {parsed:yyyy-MM-dd}: {status}"), ct);
+            await db.SaveChangesAsync(ct);
+        }
+
         return TypedResults.Ok(status.ToString());
     }
 }
