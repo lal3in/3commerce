@@ -19,8 +19,19 @@
 name: 3commerce
 
 services:
+  # The broker's own account (audit E6): the dev guest/guest user is not created; scripts/launch.sh also syncs an existing
+  # volume (RABBITMQ_DEFAULT_* only apply to a fresh one) and deletes guest. Password from deploy/.secrets.prod.
+  rabbitmq:
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-3commerce}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?run scripts/launch.sh --env prod}
+  # Grafana's admin password is required in prod — no admin/admin fallback (audit E6, F-J).
+  grafana:
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?run scripts/launch.sh --env prod}
   notifications:
     environment:
+      ConnectionStrings__RabbitMq: amqp://${RABBITMQ_USER:-3commerce}:${RABBITMQ_PASSWORD:?run scripts/launch.sh --env prod}@rabbitmq:5672  # audit E6: not guest/guest
       Notifications__Email__AllowLoggingSender: ${NOTIFICATIONS_ALLOW_LOGGING_SENDER:-false}
   gateway:
     environment:
@@ -30,6 +41,9 @@ services:
       ClientIp__SigningKey: ${CLIENT_IP_SIGNING_KEY:?run scripts/launch.sh --env prod}
   admin:
     environment:
+      # Mission Control's bus stats call the broker's management API: the broker account, not guest (audit E6).
+      MessageBus__ManagementUser: ${RABBITMQ_USER:-3commerce}
+      MessageBus__ManagementPassword: ${RABBITMQ_PASSWORD:?run scripts/launch.sh --env prod}
       ClientIp__SigningKey: ${CLIENT_IP_SIGNING_KEY:?run scripts/launch.sh --env prod}
       # The admin allowlist fails closed outside Development (ADR-0084): launch.sh defaults it to loopback + the private
       # ranges (the published :5200 reaches the container from the Docker bridge); a real host sets ADMIN_ALLOWED_IPS to
@@ -40,6 +54,7 @@ services:
       ClientIp__SigningKey: ${CLIENT_IP_SIGNING_KEY:?run scripts/launch.sh --env prod}
   identity:
     environment:
+      ConnectionStrings__RabbitMq: amqp://${RABBITMQ_USER:-3commerce}:${RABBITMQ_PASSWORD:?run scripts/launch.sh --env prod}@rabbitmq:5672  # audit E6: not guest/guest
       InternalAuth__PublicKey: ${INTERNAL_AUTH_PUBLIC_KEY:?run scripts/launch.sh --env prod}
       Identity__SeedAdmin__Password: ${INTERNAL_AUTH_ADMIN_PASSWORD:-}
       # TOTP secrets are sealed at rest with it (ADR-0085); outside Development Identity won't start without one.
@@ -49,41 +64,53 @@ services:
       Mfa__PreviousSecretKeys: ${MFA_PREVIOUS_SECRET_KEYS:-}
   catalog:
     environment:
+      ConnectionStrings__RabbitMq: amqp://${RABBITMQ_USER:-3commerce}:${RABBITMQ_PASSWORD:?run scripts/launch.sh --env prod}@rabbitmq:5672  # audit E6: not guest/guest
       InternalAuth__PublicKey: ${INTERNAL_AUTH_PUBLIC_KEY:?run scripts/launch.sh --env prod}
       # Storefront access tokens (ADR-0083): Catalog mints and verifies, Ordering verifies — one shared key. Outside
       # Development the committed dev key is ignored, so prod gets its own.
       StorefrontAccess__SigningKey: ${STOREFRONT_ACCESS_SIGNING_KEY:?run scripts/launch.sh --env prod}
   ordering:
     environment:
+      ConnectionStrings__RabbitMq: amqp://${RABBITMQ_USER:-3commerce}:${RABBITMQ_PASSWORD:?run scripts/launch.sh --env prod}@rabbitmq:5672  # audit E6: not guest/guest
       InternalAuth__PublicKey: ${INTERNAL_AUTH_PUBLIC_KEY:?run scripts/launch.sh --env prod}
       StorefrontAccess__SigningKey: ${STOREFRONT_ACCESS_SIGNING_KEY:?run scripts/launch.sh --env prod}
   payments:
     environment:
+      ConnectionStrings__RabbitMq: amqp://${RABBITMQ_USER:-3commerce}:${RABBITMQ_PASSWORD:?run scripts/launch.sh --env prod}@rabbitmq:5672  # audit E6: not guest/guest
       InternalAuth__PublicKey: ${INTERNAL_AUTH_PUBLIC_KEY:?run scripts/launch.sh --env prod}
   fulfillment:
     environment:
+      ConnectionStrings__RabbitMq: amqp://${RABBITMQ_USER:-3commerce}:${RABBITMQ_PASSWORD:?run scripts/launch.sh --env prod}@rabbitmq:5672  # audit E6: not guest/guest
       InternalAuth__PublicKey: ${INTERNAL_AUTH_PUBLIC_KEY:?run scripts/launch.sh --env prod}
   support:
     environment:
+      ConnectionStrings__RabbitMq: amqp://${RABBITMQ_USER:-3commerce}:${RABBITMQ_PASSWORD:?run scripts/launch.sh --env prod}@rabbitmq:5672  # audit E6: not guest/guest
       InternalAuth__PublicKey: ${INTERNAL_AUTH_PUBLIC_KEY:?run scripts/launch.sh --env prod}
   entity:
     environment:
+      ConnectionStrings__RabbitMq: amqp://${RABBITMQ_USER:-3commerce}:${RABBITMQ_PASSWORD:?run scripts/launch.sh --env prod}@rabbitmq:5672  # audit E6: not guest/guest
       InternalAuth__PublicKey: ${INTERNAL_AUTH_PUBLIC_KEY:?run scripts/launch.sh --env prod}
   marketing:
     environment:
+      ConnectionStrings__RabbitMq: amqp://${RABBITMQ_USER:-3commerce}:${RABBITMQ_PASSWORD:?run scripts/launch.sh --env prod}@rabbitmq:5672  # audit E6: not guest/guest
       InternalAuth__PublicKey: ${INTERNAL_AUTH_PUBLIC_KEY:?run scripts/launch.sh --env prod}
   pricing:
     environment:
+      ConnectionStrings__RabbitMq: amqp://${RABBITMQ_USER:-3commerce}:${RABBITMQ_PASSWORD:?run scripts/launch.sh --env prod}@rabbitmq:5672  # audit E6: not guest/guest
       InternalAuth__PublicKey: ${INTERNAL_AUTH_PUBLIC_KEY:?run scripts/launch.sh --env prod}
   audit:
     environment:
+      ConnectionStrings__RabbitMq: amqp://${RABBITMQ_USER:-3commerce}:${RABBITMQ_PASSWORD:?run scripts/launch.sh --env prod}@rabbitmq:5672  # audit E6: not guest/guest
       InternalAuth__PublicKey: ${INTERNAL_AUTH_PUBLIC_KEY:?run scripts/launch.sh --env prod}
   workflow:
     environment:
+      ConnectionStrings__RabbitMq: amqp://${RABBITMQ_USER:-3commerce}:${RABBITMQ_PASSWORD:?run scripts/launch.sh --env prod}@rabbitmq:5672  # audit E6: not guest/guest
       InternalAuth__PublicKey: ${INTERNAL_AUTH_PUBLIC_KEY:?run scripts/launch.sh --env prod}
   entitlement:
     environment:
+      ConnectionStrings__RabbitMq: amqp://${RABBITMQ_USER:-3commerce}:${RABBITMQ_PASSWORD:?run scripts/launch.sh --env prod}@rabbitmq:5672  # audit E6: not guest/guest
       InternalAuth__PublicKey: ${INTERNAL_AUTH_PUBLIC_KEY:?run scripts/launch.sh --env prod}
   usage:
     environment:
+      ConnectionStrings__RabbitMq: amqp://${RABBITMQ_USER:-3commerce}:${RABBITMQ_PASSWORD:?run scripts/launch.sh --env prod}@rabbitmq:5672  # audit E6: not guest/guest
       InternalAuth__PublicKey: ${INTERNAL_AUTH_PUBLIC_KEY:?run scripts/launch.sh --env prod}

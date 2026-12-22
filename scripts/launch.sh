@@ -90,6 +90,21 @@ done
 
 echo ">> launching ($MODE, env=$ENV) — building images (PARALLEL=${PARALLEL:-2}), then starting"
 docker compose --parallel "${PARALLEL:-2}" "${COMPOSE[@]}" build
+if [ "$ENV" = prod ]; then
+  # The broker account is real in prod (audit E6): RABBITMQ_DEFAULT_* only apply to a fresh volume, so bring the broker up
+  # first and sync an existing one — idempotent: (re)set the account, give it the vhost, delete the dev guest user.
+  docker compose "${COMPOSE[@]}" up -d rabbitmq
+  for _ in $(seq 1 60); do
+    [ "$(docker inspect -f '{{.State.Health.Status}}' 3commerce-rabbitmq 2>/dev/null)" = "healthy" ] && break
+    sleep 2
+  done
+  RMQ_USER="${RABBITMQ_USER:-3commerce}"
+  docker exec 3commerce-rabbitmq rabbitmqctl add_user "$RMQ_USER" "$RABBITMQ_PASSWORD" >/dev/null 2>&1 \
+    || docker exec 3commerce-rabbitmq rabbitmqctl change_password "$RMQ_USER" "$RABBITMQ_PASSWORD" >/dev/null
+  docker exec 3commerce-rabbitmq rabbitmqctl set_permissions -p / "$RMQ_USER" ".*" ".*" ".*" >/dev/null
+  docker exec 3commerce-rabbitmq rabbitmqctl set_user_tags "$RMQ_USER" administrator >/dev/null
+  docker exec 3commerce-rabbitmq rabbitmqctl delete_user guest >/dev/null 2>&1 || true
+fi
 docker compose "${COMPOSE[@]}" up -d
 
 cat <<EOF
@@ -98,7 +113,7 @@ cat <<EOF
    gateway     http://localhost:8080
    storefront  http://localhost:3000
    admin       http://localhost:5200
-$([ "$ENV" = prod ] && printf '   admin password: %s\n' "$INTERNAL_AUTH_ADMIN_PASSWORD")
+$([ "$ENV" = prod ] && printf '   admin password: %s\n   grafana (127.0.0.1:3001, observability profile) admin password: in deploy/.secrets.prod (GRAFANA_ADMIN_PASSWORD)\n' "$INTERNAL_AUTH_ADMIN_PASSWORD")
 >> catalog is empty on a fresh launch — seed via the admin Imports screen, or:
    curl -X POST http://localhost:8080/api/catalog/admin/import-runs   (admin session required)
 >> external Postgres persists across launches; reset it with: docker compose ${DB[*]} down -v

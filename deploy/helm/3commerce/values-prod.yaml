@@ -23,7 +23,10 @@ postgres:
   deploy: false
   externalHost: ""
 # RabbitMQ keeps its queues on a PVC; attachments (Catalog, Support) on per-service PVCs (set storageClass for the cluster).
+networkPolicy:
+  enabled: true                     # audit E6 (F-J): ingress default-deny + allow-lists (templates/networkpolicy.yaml)
 rabbitmq:
+  credentialsSecret: 3commerce-rabbitmq   # username + password (deploy/helm/make-secret.sh); the render fails without it
   persistence:
     enabled: true
 objectStore:

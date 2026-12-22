@@ -283,6 +283,12 @@ jobs:
           kubeconform -strict -summary < /tmp/scaled.yaml
           [ "$(grep -c 'kind: PodDisruptionBudget' /tmp/scaled.yaml)" = 3 ] && [ "$(grep -c 'kind: HorizontalPodAutoscaler' /tmp/scaled.yaml)" = 2 ] || { echo "::error::expected 3 PDBs (gateway, ordering, payments) + 2 HPAs"; exit 1; }
           if helm template 3commerce deploy/helm/3commerce $PROD --set replicas.catalog=2 >/dev/null 2>&1; then echo "::error::catalog scaled past 1 on a ReadWriteOnce object store"; exit 1; fi
+          # Audit E6 (ADR-0099): prod renders NetworkPolicies (default-deny + allow-lists), never the dev guest/guest broker account
+          # (every service + Notifications reads the RabbitMQ Secret), and fails closed without rabbitmq.credentialsSecret.
+          [ "$(grep -c 'kind: NetworkPolicy' /tmp/prod.yaml)" -ge 5 ] && grep -q 'name: default-deny-ingress' /tmp/prod.yaml || { echo "::error::prod renders no NetworkPolicies"; exit 1; }
+          if grep -qi 'guest' /tmp/prod.yaml; then echo "::error::values-prod renders guest credentials"; exit 1; fi
+          [ "$(grep -c 'name: RABBIT_PASSWORD' /tmp/prod.yaml)" -ge 14 ] || { echo "::error::prod services must read RABBIT_PASSWORD from the Secret (13 services + Notifications)"; exit 1; }
+          if helm template 3commerce deploy/helm/3commerce $PROD --set rabbitmq.credentialsSecret= >/dev/null 2>&1; then echo "::error::values-prod rendered without rabbitmq.credentialsSecret"; exit 1; fi
           # Scheduled DB backups (audit C1) render only with backup.enabled: schema-check both targets (S3 on prod values, PVC on dev).
           helm template 3commerce deploy/helm/3commerce $PROD --set backup.enabled=true --set backup.s3.bucket=ci | kubeconform -strict -summary
           helm template 3commerce deploy/helm/3commerce -f deploy/helm/3commerce/values-dev.yaml --set backup.enabled=true --set backup.target=pvc | kubeconform -strict -summary
