@@ -140,8 +140,14 @@ public class AdminUserManagementTests : IAsyncLifetime
             seed.Principals.Add(principal);
             seed.Users.Add(new User
             {
-                Id = unverifiedId, TenantId = Tenant, PrincipalId = principal.Id, Email = "never-verified@example.test",
-                PasswordHash = "H", Role = "customer", EmailVerified = false, CreatedAt = DateTimeOffset.UtcNow,
+                Id = unverifiedId,
+                TenantId = Tenant,
+                PrincipalId = principal.Id,
+                Email = "never-verified@example.test",
+                PasswordHash = "H",
+                Role = "customer",
+                EmailVerified = false,
+                CreatedAt = DateTimeOffset.UtcNow,
             });
             await seed.SaveChangesAsync();
         }

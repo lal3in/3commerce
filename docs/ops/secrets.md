@@ -17,15 +17,15 @@ Development if they are still configured with the committed dev ES256 key**
 | Storefront access-token key (HMAC, ADR-0083) | `StorefrontAccess:SigningKey` | Catalog (mints + verifies password / preview tokens) + Ordering (verifies) — one shared value | code default `StorefrontAccessToken.DevSigningKey` in Development only; **ignored outside Development** (no key = password-protected and preview-only stores stay closed, logged at startup) |
 | TOTP-secret key (AES-256-GCM, ADR-0085) | `Mfa:SecretKey` (+ `Mfa:PreviousSecretKeys` while rotating, comma-separated) | Identity (seals and opens every enrolled authenticator secret) | code default `TotpSecretProtector.DevKey` in Development only; **outside Development a missing key (or the dev key) stops Identity's start** |
 | Per-service DB role password (audit C4, ADR-0090) | `ConnectionStrings:Database` (env `ConnectionStrings__Database`) | each DB-owning service + its migrate init-container | committed `<svc>_dev` in `appsettings*.json` / `init-databases.sql` (Development). **Helm outside Development: the render fails without `database.passwordsSecret`** (Secret `3commerce-db-passwords`, one key per service); `deploy/helm/make-secret.sh --db` mints it and the matching `ALTER ROLE` SQL |
-| RabbitMQ credentials | `ConnectionStrings:RabbitMq` | each service | `appsettings.json` (`guest/guest`; not yet Secret-driven in Helm) |
+| RabbitMQ credentials (audit E6, ADR-0099) | `ConnectionStrings:RabbitMq` (env `ConnectionStrings__RabbitMq`) | each service + Notifications (+ the broker itself, `RABBITMQ_DEFAULT_USER/PASS`) | committed `guest/guest` in `appsettings*.json` (Development only). **Compose prod:** `RABBITMQ_USER` + `RABBITMQ_PASSWORD` in `deploy/.secrets.prod`, synced onto the broker by `launch.sh` (guest deleted). **Helm outside Development: the render fails without `rabbitmq.credentialsSecret`** (Secret `3commerce-rabbitmq`: `username` + `password`, emitted by `deploy/helm/make-secret.sh`) |
 | Stripe API key | `Stripe:SecretKey` | Payments | _empty_ (keyless dev runs LocalMock) |
 | Stripe webhook signing secret (config fallback) | `Stripe:WebhookSecret` | Payments | _unset_ |
 | Polar access token | `Polar:AccessToken` | Payments | _unset_ |
 | PayPal REST credentials | `PayPal:ClientId` / `PayPal:Secret` | Payments | _unset_ |
 | Afterpay merchant credentials | `Afterpay:MerchantId` / `Afterpay:SecretKey` | Payments | _unset_ |
 | Publishing preview-link signing secret | `Publishing:PreviewSecret` | Marketing | code fallback `dev-preview-secret` |
-| RabbitMQ management API credentials | `MessageBus:ManagementUser` / `MessageBus:ManagementPassword` | Admin (Mission Control bus stats) | code fallback `guest`/`guest` |
-| Grafana admin password | `GRAFANA_ADMIN_PASSWORD` (compose env) | observability profile | fallback `admin` |
+| RabbitMQ management API credentials | `MessageBus:ManagementUser` / `MessageBus:ManagementPassword` | Admin (Mission Control bus stats) | code fallback `guest`/`guest`; compose prod sets them to the broker account |
+| Grafana admin password | `GRAFANA_ADMIN_PASSWORD` (compose env) | observability profile | dev: fallback `admin` on a 127.0.0.1-only port; **compose prod: required** (`deploy/.secrets.prod`, minted on first prod launch / healed into an older file) |
 
 Every `_unset_` / fallback row is **env-var injected per deployment** (`Stripe__SecretKey`,
 `PayPal__ClientId`, `Publishing__PreviewSecret`, `MessageBus__ManagementPassword`, …) and
@@ -61,7 +61,7 @@ ready-to-paste environment variables (it writes nothing). Then:
    TOTP-secret key to Identity only (ADR-0085). **To rotate it**, set the new value as `Mfa__SecretKey` and the old one as
    `Mfa__PreviousSecretKeys`, restart Identity once (its startup pass re-seals every stored secret — log event 4125
    `MfaSecretsSealed`), then drop the old key. Losing the key outright locks every enrolled user out of MFA.
-4. Rotate the Postgres/RabbitMQ credentials in the connection strings too. **Helm**: `deploy/helm/make-secret.sh --db`
+4. Rotate the Postgres/RabbitMQ credentials in the connection strings too (compose prod: `rotate-secrets.sh --launch-env` rotates the RabbitMQ + Grafana passwords with the rest and `launch.sh --reuse` re-syncs the broker account; Helm: re-run `make-secret.sh`, then in the broker `rabbitmqctl change_password`). **Helm**: `deploy/helm/make-secret.sh --db`
    (with `DB_ROLES_SQL=/secure/path` to capture the SQL) emits a fresh `3commerce-db-passwords` Secret and the
    `ALTER ROLE <svc>_svc PASSWORD '…'` statements. Order: run the SQL on the database, `kubectl apply` the Secret, then
    `kubectl rollout restart deploy` (pods read the password at start; a pod keeps working on its open connections until

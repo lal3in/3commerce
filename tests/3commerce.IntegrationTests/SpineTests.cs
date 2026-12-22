@@ -1,6 +1,6 @@
-using Microsoft.Extensions.Configuration;
 using System.Net.Http.Json;
 using MassTransit;
+using Microsoft.Extensions.Configuration;
 using ThreeCommerce.BuildingBlocks.Contracts.Ping;
 
 namespace ThreeCommerce.IntegrationTests;

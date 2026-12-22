@@ -127,7 +127,7 @@ Internal paths on every service and the Notifications worker (never routed by th
 | PUT | `/admin/product-types` | admin | Replace the shippable set (`{tenantId, requiresShippingTypes: string[]}`); rejects unknown type names. Publishes `ProductTypeShippingPolicyChanged`; drives the publish gate + the checkout shipping charge |
 | POST | `/admin/images` | admin | Upload a catalog image (stored by key) |
 | GET | `/images/{key}` | anon | Serve a stored catalog image |
-| POST | `/ping` | dev | Phase-1 messaging-spine demo (Catalog→Ordering ping-pong); not a product surface |
+| POST | `/ping` | dev | Phase-1 messaging-spine demo (Catalog→Ordering ping-pong); not a product surface. **ADR-0099:** mapped only in Development or with `Ping:Enabled=true` (404 otherwise) |
 
 ## Marketing (`/api/marketing`)
 
@@ -184,7 +184,7 @@ Digital/service-line access (mt7_2/7_6), extracted from Fulfillment. Its `Entitl
 | Method | Path | Auth | Purpose |
 |--------|------|------|---------|
 | GET | `/admin/entitlements?tenantId=&orderId=&email=` | admin | List entitlements |
-| GET | `/me/entitlements` | customer | The signed-in customer's own access (scoped to their email claim) |
+| GET | `/me/entitlements` | customer (verified email) | The signed-in customer's own access (scoped to their email claim). **ADR-0099 (audit F-C):** every email-keyed `/me` route below (usage, usage-charges, subscriptions, incl. `/pay` and `PUT /me/usage/autoload`) answers **403** problem+json `errorCode: email_unverified` unless the session's email is verified |
 
 ## Usage (`/api/usage`)
 
