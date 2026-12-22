@@ -39,7 +39,7 @@ public class EmailKeyedMeSurfaceTests(Phase4Fixture fixture)
         return client;
     }
 
-    private enum WebApplicationFactoryHost { Entitlement, Usage, Payments }
+    public enum WebApplicationFactoryHost { Entitlement, Usage, Payments }
 
     [Theory]
     [InlineData(WebApplicationFactoryHost.Entitlement, "GET", "/me/entitlements")]
