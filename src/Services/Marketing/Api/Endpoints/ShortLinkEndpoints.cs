@@ -1,6 +1,8 @@
 using System.ComponentModel.DataAnnotations;
+using System.Security.Claims;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
+using ThreeCommerce.BuildingBlocks.Infrastructure.Audit;
 using ThreeCommerce.BuildingBlocks.Infrastructure.Auth;
 using ThreeCommerce.Marketing.Domain;
 using ThreeCommerce.Marketing.Infrastructure;
@@ -31,7 +33,8 @@ public static class ShortLinkEndpoints
     }
 
     private static async Task<Results<Created<ShortLinkDto>, BadRequest<string>>> Create(
-        CreateShortLinkRequest request, MarketingDbContext db, TimeProvider clock, IConfiguration config, CancellationToken ct)
+        CreateShortLinkRequest request, MarketingDbContext db, TimeProvider clock, IAuditRecorder audit, ClaimsPrincipal user,
+        IConfiguration config, CancellationToken ct)
     {
         var code = ShortCode.IsValid(request.Code) ? request.Code! : ShortCode.Generate();
         try
@@ -40,6 +43,8 @@ public static class ShortLinkEndpoints
                 request.TenantId ?? DefaultTenantId(config), code, request.Destination, AllowedHosts(config), clock.GetUtcNow(),
                 request.Cid, request.ExpiresAt);
             db.ShortLinks.Add(link);
+            await audit.RecordAsync(user.Mutation(
+                link.TenantId, "ShortLink", link.Id.ToString(), "marketing.short_link.create", $"{link.Code} -> {link.Destination}"), ct);
             await db.SaveChangesAsync(ct);
             return TypedResults.Created($"/admin/short-links/{link.Id}", ToDto(link));
         }

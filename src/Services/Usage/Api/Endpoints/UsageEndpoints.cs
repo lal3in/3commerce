@@ -2,6 +2,7 @@ using System.ComponentModel.DataAnnotations;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Http.HttpResults;
 using ThreeCommerce.BuildingBlocks.Contracts.Supply;
+using ThreeCommerce.BuildingBlocks.Infrastructure.Audit;
 using ThreeCommerce.BuildingBlocks.Infrastructure.Auth;
 using ThreeCommerce.Usage.Domain;
 using ThreeCommerce.Usage.Infrastructure;
@@ -66,13 +67,17 @@ public static class UsageEndpoints
     }
 
     private static async Task<Results<Ok<BalanceDto>, BadRequest<string>>> Provision(
-        ProvisionRequest request, UsageService usage, IConfiguration config, CancellationToken ct)
+        ProvisionRequest request, UsageService usage, IAuditRecorder audit, ClaimsPrincipal user, IConfiguration config,
+        CancellationToken ct)
     {
         try
         {
             var balance = await usage.ProvisionAsync(
                 request.TenantId ?? DefaultTenantId(config), request.CustomerEmail, request.Meter, request.IncludedQuantity,
-                request.OverageAllowed, request.OverageUnitPriceMinor, request.Currency, request.PeriodEnd, ct, request.StorefrontId);
+                request.OverageAllowed, request.OverageUnitPriceMinor, request.Currency, request.PeriodEnd, ct, request.StorefrontId,
+                staged: (b, c) => audit.RecordAsync(user.Mutation(
+                    b.TenantId, "UsageBalance", b.Id.ToString(), "usage.balance.provision",
+                    $"{b.Meter} for {b.CustomerEmail}: {b.IncludedQuantity} included, overage {(b.OverageAllowed ? "allowed" : "not allowed")}"), c));
             return TypedResults.Ok(ToDto(balance));
         }
         catch (UsageRuleException ex)
@@ -82,19 +87,26 @@ public static class UsageEndpoints
     }
 
     private static async Task<Results<Ok<BalanceDto>, NotFound>> BillOverage(
-        Guid id, Guid? tenantId, UsageService usage, IConfiguration config, CancellationToken ct)
+        Guid id, Guid? tenantId, UsageService usage, IAuditRecorder audit, ClaimsPrincipal user, IConfiguration config,
+        CancellationToken ct)
     {
-        var balance = await usage.BillOverageAsync(tenantId ?? DefaultTenantId(config), id, ct);
+        var balance = await usage.BillOverageAsync(tenantId ?? DefaultTenantId(config), id, ct,
+            staged: (b, c) => audit.RecordAsync(user.Mutation(
+                b.TenantId, "UsageBalance", b.Id.ToString(), "usage.balance.bill_overage", $"{b.Meter} for {b.CustomerEmail}"), c));
         return balance is null ? TypedResults.NotFound() : TypedResults.Ok(ToDto(balance));
     }
 
     private static async Task<Results<Ok<BalanceDto>, BadRequest<string>>> Record(
-        RecordUsageRequest request, UsageService usage, IConfiguration config, CancellationToken ct)
+        RecordUsageRequest request, UsageService usage, IAuditRecorder audit, ClaimsPrincipal user, IConfiguration config,
+        CancellationToken ct)
     {
         try
         {
             var balance = await usage.RecordAsync(
-                request.TenantId ?? DefaultTenantId(config), request.CustomerEmail, request.Meter, request.Quantity, request.ReferenceId, ct);
+                request.TenantId ?? DefaultTenantId(config), request.CustomerEmail, request.Meter, request.Quantity, request.ReferenceId, ct,
+                staged: (b, c) => audit.RecordAsync(user.Mutation(
+                    b.TenantId, "UsageBalance", b.Id.ToString(), "usage.record",
+                    $"{b.Meter} for {b.CustomerEmail}: +{request.Quantity}{(request.ReferenceId is { Length: > 0 } r ? $" (ref {r})" : "")}"), c));
             return TypedResults.Ok(ToDto(balance));
         }
         catch (UsageRuleException ex)

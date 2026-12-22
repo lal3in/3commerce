@@ -1,4 +1,6 @@
+using System.Security.Claims;
 using Microsoft.AspNetCore.Http.HttpResults;
+using ThreeCommerce.BuildingBlocks.Infrastructure.Audit;
 using ThreeCommerce.BuildingBlocks.Infrastructure.Auth;
 using ThreeCommerce.Fulfillment.Domain;
 using ThreeCommerce.Fulfillment.Infrastructure;
@@ -24,10 +26,13 @@ public static class OrderHoldEndpoints
     }
 
     private static async Task<Created<HoldDto>> PlaceHold(
-        Guid orderId, PlaceHoldRequest request, OrderHoldService holds, IConfiguration config, CancellationToken ct)
+        Guid orderId, PlaceHoldRequest request, OrderHoldService holds, IAuditRecorder audit, ClaimsPrincipal user,
+        IConfiguration config, CancellationToken ct)
     {
         var hold = await holds.PlaceHoldAsync(
-            request.TenantId ?? DefaultTenantId(config), orderId, request.Reason, request.Note, request.PlacedBy, ct);
+            request.TenantId ?? DefaultTenantId(config), orderId, request.Reason, request.Note, request.PlacedBy, ct,
+            staged: (h, c) => audit.RecordAsync(user.Mutation(
+                h.TenantId, "OrderHold", h.Id.ToString(), "fulfillment.hold.place", $"order {orderId}: {h.Reason}"), c));
         return TypedResults.Created($"/admin/holds/{hold.Id}", ToDto(hold));
     }
 
@@ -39,9 +44,12 @@ public static class OrderHoldEndpoints
     }
 
     private static async Task<Results<Ok<HoldDto>, NotFound>> ReleaseHold(
-        Guid id, Guid? tenantId, OrderHoldService holds, IConfiguration config, CancellationToken ct)
+        Guid id, Guid? tenantId, OrderHoldService holds, IAuditRecorder audit, ClaimsPrincipal user,
+        IConfiguration config, CancellationToken ct)
     {
-        var hold = await holds.ReleaseHoldAsync(tenantId ?? DefaultTenantId(config), id, ct);
+        var hold = await holds.ReleaseHoldAsync(tenantId ?? DefaultTenantId(config), id, ct,
+            staged: (h, c) => audit.RecordAsync(user.Mutation(
+                h.TenantId, "OrderHold", h.Id.ToString(), "fulfillment.hold.release", $"order {h.OrderId}"), c));
         return hold is null ? TypedResults.NotFound() : TypedResults.Ok(ToDto(hold));
     }
 

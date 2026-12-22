@@ -2,6 +2,7 @@ using System.Security.Claims;
 using MassTransit;
 using Microsoft.AspNetCore.Http.HttpResults;
 using ThreeCommerce.BuildingBlocks.Contracts.Supply;
+using ThreeCommerce.BuildingBlocks.Infrastructure.Audit;
 using ThreeCommerce.BuildingBlocks.Infrastructure.Auth;
 using ThreeCommerce.Catalog.Domain;
 using ThreeCommerce.Catalog.Infrastructure;
@@ -43,7 +44,7 @@ public static class ProductTypeEndpoints
 
     private static async Task<Results<Ok<List<ProductTypePolicyRow>>, BadRequest<string>, ProblemHttpResult>> Update(
         UpdateProductTypePolicyRequest request, ClaimsPrincipal user, ProductTypeShippingPolicyService svc, IPublishEndpoint publisher,
-        CancellationToken ct)
+        IAuditRecorder audit, CancellationToken ct)
     {
         if (AdminTenant.Resolve(user, request.TenantId, out var tenant) is { } forbidden)
         {
@@ -61,7 +62,10 @@ public static class ProductTypeEndpoints
             types.Add(type);
         }
 
-        var policy = await svc.SetAsync(tenant, types, publisher, ct);
+        var policy = await svc.SetAsync(tenant, types, publisher, ct,
+            staged: (p, c) => audit.RecordAsync(user.Mutation(
+                tenant, "ProductTypeShippingPolicy", p.Id.ToString(), "catalog.product_type_policy.update",
+                $"requires shipping: [{string.Join(", ", types.Select(t => t.ToString()).OrderBy(t => t, StringComparer.Ordinal))}]"), c));
         var rows = Enum.GetValues<ProductType>()
             .Select(t => new ProductTypePolicyRow(t.ToString(), (int)t, policy.RequiresShipping(t)))
             .ToList();

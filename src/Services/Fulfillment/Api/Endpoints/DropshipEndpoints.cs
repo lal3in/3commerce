@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using Microsoft.AspNetCore.Http.HttpResults;
+using ThreeCommerce.BuildingBlocks.Infrastructure.Audit;
 using ThreeCommerce.BuildingBlocks.Infrastructure.Auth;
 using ThreeCommerce.Fulfillment.Domain.Dropship;
 using ThreeCommerce.Fulfillment.Infrastructure.Dropship;
@@ -31,11 +32,15 @@ public static class DropshipEndpoints
     }
 
     private static async Task<Ok<AvailabilityDto>> SetAvailability(
-        SetAvailabilityRequest request, SupplierAvailabilityService availability, IConfiguration config, CancellationToken ct)
+        SetAvailabilityRequest request, SupplierAvailabilityService availability, IAuditRecorder audit,
+        System.Security.Claims.ClaimsPrincipal user, IConfiguration config, CancellationToken ct)
     {
         var item = await availability.SetAsync(
             request.TenantId ?? DefaultTenantId(config), request.SupplierId, request.ProductId, request.VariantId,
-            request.Status, request.ExternalQuantity, request.SupplierSku, ct);
+            request.Status, request.ExternalQuantity, request.SupplierSku, ct,
+            staged: (a, c) => audit.RecordAsync(user.Mutation(
+                a.TenantId, "SupplierAvailability", a.Id.ToString(), "fulfillment.dropship.set_availability",
+                $"supplier {a.SupplierId} product {a.ProductId}: {a.Status}"), c));
         return TypedResults.Ok(ToDto(item));
     }
 

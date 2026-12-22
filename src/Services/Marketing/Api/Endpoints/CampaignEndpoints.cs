@@ -2,6 +2,7 @@ using System.ComponentModel.DataAnnotations;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
+using ThreeCommerce.BuildingBlocks.Infrastructure.Audit;
 using ThreeCommerce.BuildingBlocks.Infrastructure.Auth;
 using ThreeCommerce.Marketing.Domain;
 using ThreeCommerce.Marketing.Infrastructure;
@@ -19,12 +20,12 @@ public static class CampaignEndpoints
 
         group.MapGet("/", List);
         group.MapPost("/", Create);
-        group.MapPost("/{id:guid}/activate", (Guid id, ClaimsPrincipal user, MarketingDbContext db, TimeProvider clock, IConfiguration cfg, CancellationToken ct) =>
-            Transition(id, user, db, clock, cfg, ct, (c, now) => c.Activate(now)));
-        group.MapPost("/{id:guid}/pause", (Guid id, ClaimsPrincipal user, MarketingDbContext db, TimeProvider clock, IConfiguration cfg, CancellationToken ct) =>
-            Transition(id, user, db, clock, cfg, ct, (c, now) => c.Pause(now)));
-        group.MapPost("/{id:guid}/end", (Guid id, ClaimsPrincipal user, MarketingDbContext db, TimeProvider clock, IConfiguration cfg, CancellationToken ct) =>
-            Transition(id, user, db, clock, cfg, ct, (c, now) => c.End(now)));
+        group.MapPost("/{id:guid}/activate", (Guid id, ClaimsPrincipal user, MarketingDbContext db, TimeProvider clock, IAuditRecorder audit, IConfiguration cfg, CancellationToken ct) =>
+            Transition(id, user, db, clock, audit, "activate", ct, (c, now) => c.Activate(now)));
+        group.MapPost("/{id:guid}/pause", (Guid id, ClaimsPrincipal user, MarketingDbContext db, TimeProvider clock, IAuditRecorder audit, IConfiguration cfg, CancellationToken ct) =>
+            Transition(id, user, db, clock, audit, "pause", ct, (c, now) => c.Pause(now)));
+        group.MapPost("/{id:guid}/end", (Guid id, ClaimsPrincipal user, MarketingDbContext db, TimeProvider clock, IAuditRecorder audit, IConfiguration cfg, CancellationToken ct) =>
+            Transition(id, user, db, clock, audit, "end", ct, (c, now) => c.End(now)));
         return app;
     }
 
@@ -38,13 +39,16 @@ public static class CampaignEndpoints
     }
 
     private static async Task<Results<Created<CampaignDto>, BadRequest<string>>> Create(
-        CreateCampaignRequest request, MarketingDbContext db, TimeProvider clock, IConfiguration config, CancellationToken ct)
+        CreateCampaignRequest request, MarketingDbContext db, TimeProvider clock, IAuditRecorder audit, ClaimsPrincipal user,
+        IConfiguration config, CancellationToken ct)
     {
         try
         {
             var campaign = Campaign.Create(
                 request.TenantId ?? DefaultTenantId(config), request.Cid, request.Name, clock.GetUtcNow(), request.StartsAt, request.EndsAt);
             db.Campaigns.Add(campaign);
+            await audit.RecordAsync(user.Mutation(
+                campaign.TenantId, "Campaign", campaign.Id.ToString(), "marketing.campaign.create", $"{campaign.Cid}: {campaign.Name}"), ct);
             await db.SaveChangesAsync(ct);
             return TypedResults.Created($"/admin/campaigns/{campaign.Id}", ToDto(campaign));
         }
@@ -55,8 +59,8 @@ public static class CampaignEndpoints
     }
 
     private static async Task<Results<Ok<CampaignDto>, NotFound, BadRequest<string>>> Transition(
-        Guid id, ClaimsPrincipal user, MarketingDbContext db, TimeProvider clock, IConfiguration config, CancellationToken ct,
-        Action<Campaign, DateTimeOffset> apply)
+        Guid id, ClaimsPrincipal user, MarketingDbContext db, TimeProvider clock, IAuditRecorder audit, string action,
+        CancellationToken ct, Action<Campaign, DateTimeOffset> apply)
     {
         var campaign = await db.Campaigns.SingleOrDefaultAsync(c => c.Id == id, ct);
         // Another tenant's campaign is "not found" (audit D3, ADR-0093).
@@ -68,6 +72,8 @@ public static class CampaignEndpoints
         try
         {
             apply(campaign, clock.GetUtcNow());
+            await audit.RecordAsync(user.Mutation(
+                campaign.TenantId, "Campaign", campaign.Id.ToString(), $"marketing.campaign.{action}", $"{campaign.Cid} -> {campaign.Status}"), ct);
             await db.SaveChangesAsync(ct);
             return TypedResults.Ok(ToDto(campaign));
         }

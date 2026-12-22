@@ -2,6 +2,7 @@ using System.ComponentModel.DataAnnotations;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
+using ThreeCommerce.BuildingBlocks.Infrastructure.Audit;
 using ThreeCommerce.BuildingBlocks.Infrastructure.Auth;
 using ThreeCommerce.Identity.Domain;
 using ThreeCommerce.Identity.Infrastructure;
@@ -46,7 +47,8 @@ public static class MfaEndpoints
     }
 
     private static async Task<Results<Ok<MfaPolicyResponse>, BadRequest<MessageResponse>, ForbidHttpResult>> SetPolicy(
-        SetMfaPolicyRequest request, ClaimsPrincipal principal, IdentityDbContext db, MfaPlatformPolicy platform, CancellationToken ct)
+        SetMfaPolicyRequest request, ClaimsPrincipal principal, IdentityDbContext db, MfaPlatformPolicy platform,
+        IAuditRecorder audit, CancellationToken ct)
     {
         if (!Guid.TryParse(principal.FindFirstValue("tenant"), out var tenantId))
         {
@@ -59,7 +61,10 @@ public static class MfaEndpoints
         }
 
         var tenant = await db.Tenants.SingleAsync(t => t.Id == tenantId, ct);
+        var before = tenant.MfaPolicy;
         tenant.MfaPolicy = request.Policy;
+        await audit.RecordAsync(principal.Mutation(
+            tenantId, "Tenant", tenantId.ToString(), "identity.mfa.set_policy", $"{before} -> {request.Policy}"), ct);
         await db.SaveChangesAsync(ct);
         return TypedResults.Ok(new MfaPolicyResponse(
             platform.Minimum, tenant.MfaPolicy, new MfaPolicy(platform.Minimum, tenant.MfaPolicy).Effective));

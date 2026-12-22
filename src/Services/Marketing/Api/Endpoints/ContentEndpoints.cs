@@ -1,5 +1,7 @@
 using System.ComponentModel.DataAnnotations;
+using System.Security.Claims;
 using Microsoft.AspNetCore.Http.HttpResults;
+using ThreeCommerce.BuildingBlocks.Infrastructure.Audit;
 using ThreeCommerce.BuildingBlocks.Infrastructure.Auth;
 using ThreeCommerce.BuildingBlocks.Infrastructure.Export;
 using ThreeCommerce.Marketing.Domain;
@@ -47,11 +49,14 @@ public static class ContentEndpoints
     }
 
     private static async Task<Results<Created<ContentDetailDto>, BadRequest<string>>> Create(
-        CreateContentRequest request, Guid tenantId, PublishingService publishing, CancellationToken ct)
+        CreateContentRequest request, Guid tenantId, PublishingService publishing, IAuditRecorder audit, ClaimsPrincipal user,
+        CancellationToken ct)
     {
         try
         {
-            var content = await publishing.CreateAsync(tenantId, request.Key, request.Payload, ct);
+            var content = await publishing.CreateAsync(tenantId, request.Key, request.Payload, ct,
+                staged: (c, token) => audit.RecordAsync(user.Mutation(
+                    c.TenantId, "Content", c.Id.ToString(), "marketing.content.create", c.Key), token));
             return TypedResults.Created($"/admin/content/{content.Id}", Detail(content));
         }
         catch (MarketingRuleException ex)
@@ -68,20 +73,24 @@ public static class ContentEndpoints
     }
 
     private static Task<Results<Ok<ContentDetailDto>, NotFound, BadRequest<string>>> SaveDraft(
-        Guid id, Guid tenantId, SavePayloadRequest request, PublishingService publishing, TimeProvider time, CancellationToken ct) =>
-        Mutate(id, tenantId, publishing, c => c.SaveDraft(request.Payload, time.GetUtcNow()), ct);
+        Guid id, Guid tenantId, SavePayloadRequest request, PublishingService publishing, IAuditRecorder audit, ClaimsPrincipal user,
+        TimeProvider time, CancellationToken ct) =>
+        Mutate(id, tenantId, publishing, c => c.SaveDraft(request.Payload, time.GetUtcNow()), audit, user, "save_draft", ct);
 
     private static Task<Results<Ok<ContentDetailDto>, NotFound, BadRequest<string>>> Publish(
-        Guid id, Guid tenantId, PublishingService publishing, TimeProvider time, CancellationToken ct) =>
-        Mutate(id, tenantId, publishing, c => c.Publish(time.GetUtcNow()), ct);
+        Guid id, Guid tenantId, PublishingService publishing, IAuditRecorder audit, ClaimsPrincipal user,
+        TimeProvider time, CancellationToken ct) =>
+        Mutate(id, tenantId, publishing, c => c.Publish(time.GetUtcNow()), audit, user, "publish", ct);
 
     private static Task<Results<Ok<ContentDetailDto>, NotFound, BadRequest<string>>> Schedule(
-        Guid id, Guid tenantId, ScheduleRequest request, PublishingService publishing, TimeProvider time, CancellationToken ct) =>
-        Mutate(id, tenantId, publishing, c => c.SchedulePublish(request.At, time.GetUtcNow()), ct);
+        Guid id, Guid tenantId, ScheduleRequest request, PublishingService publishing, IAuditRecorder audit, ClaimsPrincipal user,
+        TimeProvider time, CancellationToken ct) =>
+        Mutate(id, tenantId, publishing, c => c.SchedulePublish(request.At, time.GetUtcNow()), audit, user, "schedule", ct);
 
     private static Task<Results<Ok<ContentDetailDto>, NotFound, BadRequest<string>>> Rollback(
-        Guid id, Guid tenantId, RollbackRequest request, PublishingService publishing, TimeProvider time, CancellationToken ct) =>
-        Mutate(id, tenantId, publishing, c => c.Rollback(request.Version, time.GetUtcNow()), ct);
+        Guid id, Guid tenantId, RollbackRequest request, PublishingService publishing, IAuditRecorder audit, ClaimsPrincipal user,
+        TimeProvider time, CancellationToken ct) =>
+        Mutate(id, tenantId, publishing, c => c.Rollback(request.Version, time.GetUtcNow()), audit, user, "rollback", ct);
 
     private static async Task<Results<Ok<PreviewTokenDto>, NotFound>> PreviewToken(
         Guid id, Guid tenantId, PublishingService publishing, TimeProvider time, IConfiguration config, CancellationToken ct)
@@ -121,11 +130,15 @@ public static class ContentEndpoints
     }
 
     private static async Task<Results<Ok<ContentDetailDto>, NotFound, BadRequest<string>>> Mutate(
-        Guid id, Guid tenantId, PublishingService publishing, Action<PublishableContent> mutation, CancellationToken ct)
+        Guid id, Guid tenantId, PublishingService publishing, Action<PublishableContent> mutation, IAuditRecorder audit,
+        ClaimsPrincipal user, string action, CancellationToken ct)
     {
         try
         {
-            var content = await publishing.MutateAsync(tenantId, id, mutation, ct);
+            var content = await publishing.MutateAsync(tenantId, id, mutation, ct,
+                staged: (c, token) => audit.RecordAsync(user.Mutation(
+                    c.TenantId, "Content", c.Id.ToString(), $"marketing.content.{action}",
+                    $"{c.Key}: draft v{c.DraftVersion}, live v{c.PublishedVersion?.ToString() ?? "none"}, {c.Status}"), token));
             return content is null ? TypedResults.NotFound() : TypedResults.Ok(Detail(content));
         }
         catch (MarketingRuleException ex)

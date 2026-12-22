@@ -25,10 +25,16 @@ public sealed class OrderHoldService(
         db.HeldOrders.AnyAsync(h => h.OrderId == orderId, ct);
 
     public async Task<OrderHold> PlaceHoldAsync(
-        Guid tenantId, Guid orderId, HoldReason reason, string? note, string? placedBy, CancellationToken ct)
+        Guid tenantId, Guid orderId, HoldReason reason, string? note, string? placedBy, CancellationToken ct,
+        Func<OrderHold, CancellationToken, Task>? staged = null)
     {
         var hold = OrderHold.Place(tenantId, orderId, reason, note, placedBy, clock.GetUtcNow());
         db.OrderHolds.Add(hold);
+        if (staged is not null)
+        {
+            await staged(hold, ct); // the admin audit commits in this SaveChanges (ADR-0098)
+        }
+
         await db.SaveChangesAsync(ct);
         return hold;
     }
@@ -98,7 +104,8 @@ public sealed class OrderHoldService(
     }
 
     /// <summary>Release a hold; if it was the last active one, fulfil the captured order.</summary>
-    public async Task<OrderHold?> ReleaseHoldAsync(Guid tenantId, Guid holdId, CancellationToken ct)
+    public async Task<OrderHold?> ReleaseHoldAsync(
+        Guid tenantId, Guid holdId, CancellationToken ct, Func<OrderHold, CancellationToken, Task>? staged = null)
     {
         var hold = await db.OrderHolds.SingleOrDefaultAsync(h => h.Id == holdId && h.TenantId == tenantId, ct);
         if (hold is null)
@@ -109,6 +116,11 @@ public sealed class OrderHoldService(
         if (hold.IsActive)
         {
             hold.Release(clock.GetUtcNow());
+            if (staged is not null)
+            {
+                await staged(hold, ct); // the admin audit commits in this SaveChanges (ADR-0098)
+            }
+
             await db.SaveChangesAsync(ct);
         }
 

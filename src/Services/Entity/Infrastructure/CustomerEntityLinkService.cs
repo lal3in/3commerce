@@ -11,7 +11,8 @@ namespace ThreeCommerce.Entity.Infrastructure;
 public sealed class CustomerEntityLinkService(EntityDbContext db, TimeProvider timeProvider)
 {
     public async Task<CustomerEntityLink> LinkAsync(
-        Guid tenantId, Guid entityId, Guid customerPrincipalId, CustomerEntityRole role, Guid linkedByPrincipalId, CancellationToken cancellationToken)
+        Guid tenantId, Guid entityId, Guid customerPrincipalId, CustomerEntityRole role, Guid linkedByPrincipalId, CancellationToken cancellationToken,
+        Func<CustomerEntityLink, CancellationToken, Task>? staged = null)
     {
         var alreadyLinked = await db.CustomerEntityLinks.AnyAsync(
             l => l.TenantId == tenantId && l.EntityId == entityId && l.CustomerPrincipalId == customerPrincipalId && l.Role == role && l.EffectiveTo == null,
@@ -23,6 +24,11 @@ public sealed class CustomerEntityLinkService(EntityDbContext db, TimeProvider t
 
         var link = CustomerEntityLink.Create(tenantId, customerPrincipalId, entityId, role, linkedByPrincipalId, timeProvider.GetUtcNow());
         db.CustomerEntityLinks.Add(link);
+        if (staged is not null)
+        {
+            await staged(link, cancellationToken); // the admin audit commits in this SaveChanges (ADR-0098)
+        }
+
         await db.SaveChangesAsync(cancellationToken);
         return link;
     }
@@ -39,7 +45,8 @@ public sealed class CustomerEntityLinkService(EntityDbContext db, TimeProvider t
             .OrderByDescending(l => l.EffectiveFrom)
             .ToListAsync(cancellationToken);
 
-    public async Task<CustomerEntityLink?> UnlinkAsync(Guid tenantId, Guid linkId, CancellationToken cancellationToken)
+    public async Task<CustomerEntityLink?> UnlinkAsync(
+        Guid tenantId, Guid linkId, CancellationToken cancellationToken, Func<CustomerEntityLink, CancellationToken, Task>? staged = null)
     {
         var link = await db.CustomerEntityLinks.SingleOrDefaultAsync(l => l.Id == linkId && l.TenantId == tenantId, cancellationToken);
         if (link is null)
@@ -48,6 +55,11 @@ public sealed class CustomerEntityLinkService(EntityDbContext db, TimeProvider t
         }
 
         link.End(timeProvider.GetUtcNow());
+        if (staged is not null)
+        {
+            await staged(link, cancellationToken); // the admin audit commits in this SaveChanges (ADR-0098)
+        }
+
         await db.SaveChangesAsync(cancellationToken);
         return link;
     }

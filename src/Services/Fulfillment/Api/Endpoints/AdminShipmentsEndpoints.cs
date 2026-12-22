@@ -4,6 +4,7 @@ using MassTransit;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
 using ThreeCommerce.BuildingBlocks.Contracts.Fulfillment;
+using ThreeCommerce.BuildingBlocks.Infrastructure.Audit;
 using ThreeCommerce.BuildingBlocks.Infrastructure.Auth;
 using ThreeCommerce.Fulfillment.Domain;
 using ThreeCommerce.Fulfillment.Domain.Carriers;
@@ -34,11 +35,14 @@ public static class AdminShipmentsEndpoints
     }
 
     private static async Task<Results<Created<PackageDto>, NotFound>> AddPackage(
-        Guid id, AddPackageRequest request, ShipmentService shipments, IConfiguration config, CancellationToken ct)
+        Guid id, AddPackageRequest request, ShipmentService shipments, IAuditRecorder audit, ClaimsPrincipal user,
+        IConfiguration config, CancellationToken ct)
     {
         var package = await shipments.AddPackageAsync(
             request.TenantId ?? DefaultTenantId(config), id,
-            new Parcel(request.WeightGrams, request.LengthMm, request.WidthMm, request.HeightMm), ct);
+            new Parcel(request.WeightGrams, request.LengthMm, request.WidthMm, request.HeightMm), ct,
+            staged: (p, c) => audit.RecordAsync(user.Mutation(
+                p.TenantId, "Package", p.Id.ToString(), "fulfillment.package.add", $"shipment {id}, {p.WeightGrams} g"), c));
         return package is null
             ? TypedResults.NotFound()
             : TypedResults.Created($"/admin/packages/{package.Id}", ToDto(package));
@@ -52,16 +56,22 @@ public static class AdminShipmentsEndpoints
     }
 
     private static async Task<Results<Ok<PackageDto>, NotFound>> BuyLabel(
-        Guid id, BuyLabelRequest request, ShipmentService shipments, IConfiguration config, CancellationToken ct)
+        Guid id, BuyLabelRequest request, ShipmentService shipments, IAuditRecorder audit, ClaimsPrincipal user,
+        IConfiguration config, CancellationToken ct)
     {
-        var package = await shipments.BuyLabelAsync(request.TenantId ?? DefaultTenantId(config), id, request.Carrier, ct);
+        var package = await shipments.BuyLabelAsync(request.TenantId ?? DefaultTenantId(config), id, request.Carrier, ct,
+            staged: (p, c) => audit.RecordAsync(user.Mutation(
+                p.TenantId, "Package", p.Id.ToString(), "fulfillment.package.label", $"carrier {p.Carrier}"), c));
         return package is null ? TypedResults.NotFound() : TypedResults.Ok(ToDto(package));
     }
 
     private static async Task<Results<Ok<PackageDto>, NotFound>> RefreshTracking(
-        Guid id, Guid? tenantId, ShipmentService shipments, IConfiguration config, CancellationToken ct)
+        Guid id, Guid? tenantId, ShipmentService shipments, IAuditRecorder audit, ClaimsPrincipal user,
+        IConfiguration config, CancellationToken ct)
     {
-        var package = await shipments.RefreshTrackingAsync(tenantId ?? DefaultTenantId(config), id, ct);
+        var package = await shipments.RefreshTrackingAsync(tenantId ?? DefaultTenantId(config), id, ct,
+            staged: (p, c) => audit.RecordAsync(user.Mutation(
+                p.TenantId, "Package", p.Id.ToString(), "fulfillment.package.tracking_refresh", $"status {p.Status}"), c));
         return package is null ? TypedResults.NotFound() : TypedResults.Ok(ToDto(package));
     }
 
@@ -92,7 +102,8 @@ public static class AdminShipmentsEndpoints
     }
 
     private static async Task<Results<NoContent, NotFound>> AssignTracking(
-        Guid id, TrackingRequest request, ClaimsPrincipal user, FulfillmentDbContext db, IPublishEndpoint publisher, CancellationToken ct)
+        Guid id, TrackingRequest request, ClaimsPrincipal user, FulfillmentDbContext db, IPublishEndpoint publisher,
+        IAuditRecorder audit, CancellationToken ct)
     {
         var shipment = await db.Shipments.SingleOrDefaultAsync(s => s.Id == id, ct);
         // Another tenant's shipment is "not found" (audit D3, ADR-0093).
@@ -111,6 +122,9 @@ public static class AdminShipmentsEndpoints
         shipment.TrackingNumber = request.TrackingNumber;
         shipment.Status = ShipmentStatus.Dispatched;
         await publisher.Publish(new TrackingAssigned(shipment.Id, shipment.OrderId, request.Carrier, request.TrackingNumber), ct);
+        await audit.RecordAsync(user.Mutation(
+            shipment.TenantId, "Shipment", shipment.Id.ToString(), "fulfillment.shipment.assign_tracking",
+            $"order {shipment.OrderId}: {request.Carrier} {request.TrackingNumber}"), ct);
         await db.SaveChangesAsync(ct);
         return TypedResults.NoContent();
     }

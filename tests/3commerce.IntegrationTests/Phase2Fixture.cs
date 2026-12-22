@@ -39,6 +39,7 @@ public sealed class Phase2Fixture : IAsyncLifetime
         await _postgres.ExecScriptAsync("CREATE DATABASE identity_db;");
         await _postgres.ExecScriptAsync("CREATE DATABASE catalog_db;");
         await _postgres.ExecScriptAsync("CREATE DATABASE entity_db;");
+        await _postgres.ExecScriptAsync("CREATE DATABASE pricing_db;");
         // Extensions the migrations rely on (init script does this in real infra).
         await ExecInDbAsync("identity_db", "CREATE EXTENSION IF NOT EXISTS citext;");
         await ExecInDbAsync("catalog_db", "CREATE EXTENSION IF NOT EXISTS citext; CREATE EXTENSION IF NOT EXISTS pg_trgm;");
@@ -70,6 +71,9 @@ public sealed class Phase2Fixture : IAsyncLifetime
 
     public WebApplicationFactory<ThreeCommerce.Entity.Api.IApiMarker> CreateEntityFactory() =>
         CreateFactory<ThreeCommerce.Entity.Api.IApiMarker, ThreeCommerce.Entity.Infrastructure.EntityDbContext>("entity_db");
+
+    public WebApplicationFactory<ThreeCommerce.Pricing.Api.IApiMarker> CreatePricingFactory() =>
+        CreateFactory<ThreeCommerce.Pricing.Api.IApiMarker, ThreeCommerce.Pricing.Infrastructure.PricingDbContext>("pricing_db");
 
     /// <summary>Mints the ES256 internal-claims JWT a service expects in X-Internal-Claims.</summary>
     public string MintInternalClaims(Guid userId, string role, string? email = null, string? tenantId = null, bool emailVerified = false, StepUpClaims? stepUp = null,

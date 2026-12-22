@@ -5,7 +5,8 @@ namespace ThreeCommerce.Entity.Infrastructure;
 
 public sealed class DuplicateDetectionService(EntityDbContext db, TimeProvider timeProvider)
 {
-    public async Task<IReadOnlyList<DuplicateWarning>> DetectForEntityAsync(Guid entityId, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<DuplicateWarning>> DetectForEntityAsync(
+        Guid entityId, CancellationToken cancellationToken, Func<EntityRecord, int, CancellationToken, Task>? staged = null)
     {
         var candidate = await db.Entities
             .Include(e => e.Identifiers)
@@ -44,14 +45,25 @@ public sealed class DuplicateDetectionService(EntityDbContext db, TimeProvider t
         }
 
         db.DuplicateWarnings.AddRange(warnings);
+        if (staged is not null && warnings.Count > 0)
+        {
+            await staged(candidate, warnings.Count, cancellationToken); // the admin audit commits in this SaveChanges (ADR-0098)
+        }
+
         await db.SaveChangesAsync(cancellationToken);
         return warnings;
     }
 
-    public async Task OverrideAsync(Guid warningId, string reason, CancellationToken cancellationToken)
+    public async Task OverrideAsync(
+        Guid warningId, string reason, CancellationToken cancellationToken, Func<DuplicateWarning, CancellationToken, Task>? staged = null)
     {
         var warning = await db.DuplicateWarnings.SingleAsync(w => w.Id == warningId, cancellationToken);
         warning.Override(reason, timeProvider.GetUtcNow());
+        if (staged is not null)
+        {
+            await staged(warning, cancellationToken); // the admin audit commits in this SaveChanges (ADR-0098)
+        }
+
         await db.SaveChangesAsync(cancellationToken);
     }
 
