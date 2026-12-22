@@ -12,6 +12,15 @@ public class SpineTests(SpineFixture fixture)
 
     private sealed record PingResponseDto(Guid PingId);
 
+    // Audit F-I (ADR-0099): the anonymous spine ping writes a row + publishes per call, so outside Development it is not mapped.
+    [Fact]
+    public async Task Ping_is_not_exposed_outside_development_unless_opted_in()
+    {
+        using var catalog = fixture.CreateCatalogFactory(environment: "Staging");
+        using var client = catalog.CreateClient();
+        Assert.Equal(System.Net.HttpStatusCode.NotFound, (await client.PostAsync("/ping", content: null)).StatusCode);
+    }
+
     [Fact]
     public async Task Ping_flows_to_pong_across_services()
     {

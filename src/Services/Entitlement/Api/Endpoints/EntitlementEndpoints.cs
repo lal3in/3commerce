@@ -18,7 +18,8 @@ public static class EntitlementEndpoints
 
         // Customer "my access" (mt7_6): scoped to the signed-in customer's tenant + email claims.
         app.MapGet("/me/entitlements", Mine).WithTags("Entitlements")
-            .RequireAuthorization(InternalClaimsAuth.CustomerPolicy);
+            .RequireAuthorization(InternalClaimsAuth.CustomerPolicy)
+            .RequireVerifiedEmail(); // audit F-C (ADR-0099): email-keyed data needs a verified email
         return app;
     }
 

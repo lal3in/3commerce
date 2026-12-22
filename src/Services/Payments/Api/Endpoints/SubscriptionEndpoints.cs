@@ -46,16 +46,19 @@ public static class SubscriptionEndpoints
 
         // Customer "my subscriptions" (mt7_6): scoped to the signed-in customer's tenant + email claims.
         app.MapGet("/me/subscriptions", Mine).WithTags("Subscriptions")
-            .RequireAuthorization(InternalClaimsAuth.CustomerPolicy);
+            .RequireAuthorization(InternalClaimsAuth.CustomerPolicy)
+            .RequireVerifiedEmail(); // audit F-C (ADR-0099): email-keyed data needs a verified email
 
         // The storefront "complete payment" page (owner decision 2026-10-27, ADR-0057 amendment): what a past-due
         // renewal owes, and the customer's own attempt to pay it (on-session — 3-D Secure — optionally on another card).
         app.MapGet("/me/subscriptions/{id:guid}", MineDetail).WithTags("Subscriptions")
             .WithSummary("The signed-in customer's subscription with what its current period owes")
-            .RequireAuthorization(InternalClaimsAuth.CustomerPolicy);
+            .RequireAuthorization(InternalClaimsAuth.CustomerPolicy)
+            .RequireVerifiedEmail(); // audit F-C (ADR-0099): email-keyed data needs a verified email
         app.MapPost("/me/subscriptions/{id:guid}/pay", Pay).WithTags("Subscriptions")
             .WithSummary("Pay a past-due renewal now (Idempotency-Key required)")
-            .RequireAuthorization(InternalClaimsAuth.CustomerPolicy);
+            .RequireAuthorization(InternalClaimsAuth.CustomerPolicy)
+            .RequireVerifiedEmail(); // audit F-C (ADR-0099): email-keyed data needs a verified email
 
         // Dev/test only: renew with a LocalMock scenario (Requires3ds / DeclinedCard …) to put a subscription past due.
         app.MapPost("/dev/subscriptions/{id:guid}/renew", DevRenew).WithTags("Dev").ExcludeFromDescription();

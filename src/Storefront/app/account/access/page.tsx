@@ -12,7 +12,8 @@ export default async function AccessPage() {
     redirect("/login");
   }
 
-  const entitlements = await getMyEntitlements();
+  // Access is keyed by email, so it is only shown for a VERIFIED one (audit F-C, ADR-0099): the API answers 403 otherwise.
+  const entitlements = profile.emailVerified ? await getMyEntitlements() : [];
   const active = new Set(["Active", "Trialing"]);
   const fmt = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString() : tc("notSet"));
 
@@ -21,7 +22,12 @@ export default async function AccessPage() {
       <h1 className="text-xl font-semibold mb-1">{t("myAccess")}</h1>
       <p className="mb-4 text-sm text-neutral-500">{t("myAccessIntro")}</p>
 
-      {entitlements.length === 0 ? (
+      {!profile.emailVerified && (
+        <p className="mb-4 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+          {t("verifyEmailNotice", { email: profile.email })}
+        </p>
+      )}
+      {!profile.emailVerified ? null : entitlements.length === 0 ? (
         <p className="text-sm text-neutral-500">{t("noAccess")}</p>
       ) : (
         <div className="overflow-x-auto">

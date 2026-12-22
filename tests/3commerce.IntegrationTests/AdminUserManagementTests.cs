@@ -120,6 +120,39 @@ public class AdminUserManagementTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Changing_a_verified_email_publishes_UserEmailChanged_so_email_keyed_records_follow_the_person()
+    {
+        var publisher = new FakePublishEndpoint();
+        await using var db = NewContext();
+        Assert.True(await Service(db, publisher).ChangeEmailAsync(Tenant, _userId, "  New@Example.test ", null, null, default));
+
+        var evt = Assert.Single(publisher.Published.OfType<ThreeCommerce.BuildingBlocks.Contracts.Identity.UserEmailChanged>());
+        Assert.Equal((Tenant, _userId, "op@example.test", "new@example.test"), (evt.TenantId, evt.UserId, evt.OldEmail, evt.NewEmail));
+    }
+
+    [Fact]
+    public async Task Changing_an_UNVERIFIED_email_publishes_nothing_those_records_were_never_provably_the_users()
+    {
+        var unverifiedId = Guid.CreateVersion7();
+        await using (var seed = NewContext())
+        {
+            var principal = new Principal { Id = Guid.NewGuid(), Type = PrincipalType.Human, CreatedAt = DateTimeOffset.UtcNow };
+            seed.Principals.Add(principal);
+            seed.Users.Add(new User
+            {
+                Id = unverifiedId, TenantId = Tenant, PrincipalId = principal.Id, Email = "never-verified@example.test",
+                PasswordHash = "H", Role = "customer", EmailVerified = false, CreatedAt = DateTimeOffset.UtcNow,
+            });
+            await seed.SaveChangesAsync();
+        }
+
+        var publisher = new FakePublishEndpoint();
+        await using var db = NewContext();
+        Assert.True(await Service(db, publisher).ChangeEmailAsync(Tenant, unverifiedId, "other@example.test", null, null, default));
+        Assert.Empty(publisher.Published.OfType<ThreeCommerce.BuildingBlocks.Contracts.Identity.UserEmailChanged>());
+    }
+
+    [Fact]
     public async Task Reset_unknown_user_returns_null()
     {
         await using var db = NewContext();
