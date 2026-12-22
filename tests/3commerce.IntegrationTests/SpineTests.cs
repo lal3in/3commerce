@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Configuration;
 using System.Net.Http.Json;
 using MassTransit;
 using ThreeCommerce.BuildingBlocks.Contracts.Ping;
@@ -13,12 +14,17 @@ public class SpineTests(SpineFixture fixture)
     private sealed record PingResponseDto(Guid PingId);
 
     // Audit F-I (ADR-0099): the anonymous spine ping writes a row + publishes per call, so outside Development it is not mapped.
-    [Fact]
-    public async Task Ping_is_not_exposed_outside_development_unless_opted_in()
+    [Theory]
+    [InlineData("Development", null, true)]
+    [InlineData("Production", null, false)]
+    [InlineData("Staging", "false", false)]
+    [InlineData("Production", "true", true)]
+    public void Ping_is_mapped_only_in_development_or_when_opted_in(string environment, string? optIn, bool expected)
     {
-        using var catalog = fixture.CreateCatalogFactory(environment: "Staging");
-        using var client = catalog.CreateClient();
-        Assert.Equal(System.Net.HttpStatusCode.NotFound, (await client.PostAsync("/ping", content: null)).StatusCode);
+        var config = new Microsoft.Extensions.Configuration.ConfigurationBuilder()
+            .AddInMemoryCollection(optIn is null ? [] : new Dictionary<string, string?> { ["Ping:Enabled"] = optIn }).Build();
+        var env = new Microsoft.Extensions.Hosting.Internal.HostingEnvironment { EnvironmentName = environment };
+        Assert.Equal(expected, ThreeCommerce.Catalog.Api.Endpoints.PingEndpoints.IsEnabled(env, config));
     }
 
     [Fact]

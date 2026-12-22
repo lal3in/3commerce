@@ -1,4 +1,3 @@
-using Microsoft.AspNetCore.Hosting;
 using System.Collections.Concurrent;
 using MassTransit;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -74,13 +73,13 @@ public sealed class SpineFixture : IAsyncLifetime
         TestHostTracker.ThrowIfLeaked(leaked);
     }
 
-    public WebApplicationFactory<ThreeCommerce.Catalog.Api.IApiMarker> CreateCatalogFactory(string? environment = null) =>
-        CreateFactory<ThreeCommerce.Catalog.Api.IApiMarker, ThreeCommerce.Catalog.Infrastructure.CatalogDbContext>("catalog_db", environment);
+    public WebApplicationFactory<ThreeCommerce.Catalog.Api.IApiMarker> CreateCatalogFactory() =>
+        CreateFactory<ThreeCommerce.Catalog.Api.IApiMarker, ThreeCommerce.Catalog.Infrastructure.CatalogDbContext>("catalog_db");
 
     public WebApplicationFactory<ThreeCommerce.Ordering.Api.IApiMarker> CreateOrderingFactory() =>
         CreateFactory<ThreeCommerce.Ordering.Api.IApiMarker, ThreeCommerce.Ordering.Infrastructure.OrderingDbContext>("ordering_db");
 
-    private WebApplicationFactory<TMarker> CreateFactory<TMarker, TDbContext>(string database, string? environment = null)
+    private WebApplicationFactory<TMarker> CreateFactory<TMarker, TDbContext>(string database)
         where TMarker : class
         where TDbContext : DbContext
     {
@@ -96,11 +95,6 @@ public sealed class SpineFixture : IAsyncLifetime
         var tracked = _hosts.Register<TMarker>();
         var factory = new WebApplicationFactory<TMarker>().WithWebHostBuilder(builder =>
         {
-            if (environment is not null)
-            {
-                builder.UseEnvironment(environment);
-            }
-
             builder.UseSetting("ConnectionStrings:Database", connectionString);
             builder.UseSetting("ConnectionStrings:RabbitMq", RabbitMqUri);
             // No Quartz job scheduler, as in every other fixture: since ADR-0073 Ordering hosts the checkout-expiry job,

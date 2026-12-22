@@ -12,6 +12,10 @@ namespace ThreeCommerce.Catalog.Api.Endpoints;
 /// </summary>
 public static class PingEndpoints
 {
+    /// <summary>Development (tests run as Development) or an explicit <c>Ping:Enabled</c> opt-in; production answers 404 (audit F-I, ADR-0099).</summary>
+    public static bool IsEnabled(IHostEnvironment environment, IConfiguration configuration) =>
+        environment.IsDevelopment() || configuration.GetValue<bool>("Ping:Enabled");
+
     public static IEndpointRouteBuilder MapPing(this IEndpointRouteBuilder app)
     {
         var group = app.MapGroup("/ping").WithTags("Ping");
