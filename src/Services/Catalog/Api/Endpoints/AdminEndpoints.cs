@@ -131,12 +131,14 @@ public static class AdminEndpoints
 
     private static async Task<Results<Created<ProductEditorDto>, Conflict<string>, ValidationProblem, ProblemHttpResult>> CreateProduct(
         ProductWriteRequest request, CatalogDbContext db, IPublishEndpoint publisher, IAuditRecorder audit, ClaimsPrincipal user,
-        IConfiguration config, TimeProvider time, CancellationToken cancellationToken)
+        IConfiguration config, TimeProvider time, ILoggerFactory loggers, CancellationToken cancellationToken)
     {
         if (Validate(request) is { } problem)
         {
             return problem;
         }
+
+        LogIgnoredStock(request, loggers);
 
         // Audit D3 (ADR-0093): the caller's own tenant; a named other tenant only for platform staff.
         if (AdminTenant.Resolve(user, request.TenantId, out var tenantId) is { } forbidden)
@@ -195,7 +197,6 @@ public static class AdminEndpoints
                 Sku = v.Sku,
                 PriceMinor = v.PriceMinor,
                 Currency = string.IsNullOrWhiteSpace(v.Currency) ? defaultCurrency : v.Currency!,
-                StockQuantity = v.StockQuantity,
                 WeightGrams = v.WeightGrams,
                 LengthMm = v.LengthMm,
                 WidthMm = v.WidthMm,
@@ -235,12 +236,14 @@ public static class AdminEndpoints
 
     private static async Task<Results<Ok<ProductEditorDto>, NotFound, Conflict<string>, ValidationProblem, ProblemHttpResult>> UpdateProduct(
         Guid id, ProductWriteRequest request, CatalogDbContext db, IPublishEndpoint publisher, IAuditRecorder audit, ClaimsPrincipal user,
-        IConfiguration config, TimeProvider time, CancellationToken cancellationToken)
+        IConfiguration config, TimeProvider time, ILoggerFactory loggers, CancellationToken cancellationToken)
     {
         if (Validate(request) is { } problem)
         {
             return problem;
         }
+
+        LogIgnoredStock(request, loggers);
 
         var product = await db.Products.Include(p => p.Variants).ThenInclude(v => v.Prices)
             .SingleOrDefaultAsync(p => p.Id == id, cancellationToken);
@@ -322,7 +325,6 @@ public static class AdminEndpoints
             existing.Sku = v.Sku;
             existing.PriceMinor = v.PriceMinor;
             existing.Currency = string.IsNullOrWhiteSpace(v.Currency) ? defaultCurrency : v.Currency!;
-            existing.StockQuantity = v.StockQuantity;
             existing.WeightGrams = v.WeightGrams;
             existing.LengthMm = v.LengthMm;
             existing.WidthMm = v.WidthMm;
@@ -605,11 +607,21 @@ public static class AdminEndpoints
                 var v = request.Variants[i];
                 if (string.IsNullOrWhiteSpace(v.Sku)) errors[$"Variants[{i}].Sku"] = ["SKU is required."];
                 if (v.PriceMinor < 0) errors[$"Variants[{i}].PriceMinor"] = ["Price cannot be negative."];
-                if (v.StockQuantity < 0) errors[$"Variants[{i}].StockQuantity"] = ["Stock cannot be negative."];
             }
         }
 
         return errors.Count > 0 ? TypedResults.ValidationProblem(errors) : null;
+    }
+
+    // ADR-0101: an old client may still send variants[].stockQuantity; the mirror is Fulfillment's, so it is ignored.
+    private static void LogIgnoredStock(ProductWriteRequest request, ILoggerFactory loggers)
+    {
+        if (request.Variants?.Any(v => v.StockQuantity is not null) == true)
+        {
+            loggers.CreateLogger("Catalog.ProductEditor").LogWarning(
+                "Ignored variants[].stockQuantity on product save for '{Slug}': stock is owned by Fulfillment (ADR-0028/0101).",
+                request.Slug);
+        }
     }
 
     private static Guid DefaultTenantId(IConfiguration config) =>
@@ -663,4 +675,7 @@ public record CatalogSettingsResponse(Guid TenantId, bool RequireProductShipRule
 
 public record CatalogSettingsRequest(Guid? TenantId, bool RequireProductShipRules);
 
-public record VariantWriteDto(Guid? Id, string Sku, long PriceMinor, string? Currency, int StockQuantity, int? WeightGrams = null, int? LengthMm = null, int? WidthMm = null, int? HeightMm = null, int? PackageWeightGrams = null, int? PackageLengthMm = null, int? PackageWidthMm = null, int? PackageHeightMm = null, List<CurrencyPriceDto>? Prices = null);
+public record VariantWriteDto(Guid? Id, string Sku, long PriceMinor, string? Currency, int? WeightGrams = null, int? LengthMm = null, int? WidthMm = null, int? HeightMm = null, int? PackageWeightGrams = null, int? PackageLengthMm = null, int? PackageWidthMm = null, int? PackageHeightMm = null, List<CurrencyPriceDto>? Prices = null,
+    // Audit E8 (ADR-0101): Fulfillment owns stock; the Catalog figure is its mirror and is never written from the editor.
+    // Accepted so older clients still bind, always ignored (logged by the endpoints).
+    int? StockQuantity = null);

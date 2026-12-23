@@ -3,6 +3,7 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Http.HttpResults;
 using ThreeCommerce.BuildingBlocks.Infrastructure.Audit;
 using ThreeCommerce.BuildingBlocks.Infrastructure.Auth;
+using ThreeCommerce.BuildingBlocks.Infrastructure.Authz;
 using ThreeCommerce.Fulfillment.Domain;
 using ThreeCommerce.Fulfillment.Infrastructure;
 
@@ -23,7 +24,30 @@ public static class InventoryEndpoints
         group.MapGet("/stock", ListStock);
         // Manual restock of returned items (mt4_8) — operator-driven, partial allowed.
         group.MapPost("/restock", Restock);
+        // Resync of Catalog's stock mirror from Fulfillment's rows (audit E8, ADR-0101).
+        group.MapPost("/republish-availability", RepublishAvailability);
         return app;
+    }
+
+    /// <summary>The permission the availability resync needs (the PDP decides; PermissionRegistry has it on the ops role).</summary>
+    public const string ManagePermission = "fulfillment.manage";
+
+    private static async Task<Results<Ok<RepublishAvailabilityResponse>, ProblemHttpResult>> RepublishAvailability(
+        Guid? tenantId, InventoryService inventory, PermissionGate permissions, FulfillmentDbContext db, IAuditRecorder audit,
+        ClaimsPrincipal user, IConfiguration config, CancellationToken ct)
+    {
+        var tenant = tenantId ?? DefaultTenantId(config);
+        if (await permissions.DenyUnlessAllowedAsync(
+                user, ManagePermission, "InventoryAvailability", tenant.ToString(), "fulfillment.inventory.republish_availability",
+                db, ct) is { } denied)
+        {
+            return denied;
+        }
+
+        var count = await inventory.RepublishAvailabilityAsync(tenant, ct, staged: (keys, c) => audit.RecordAsync(user.Mutation(
+            tenant, "InventoryAvailability", tenant.ToString(), "fulfillment.inventory.republish_availability",
+            $"republished availability for {keys} product/variant key(s)"), c));
+        return TypedResults.Ok(new RepublishAvailabilityResponse(count));
     }
 
     private static async Task<Ok> Restock(
@@ -122,6 +146,8 @@ public record SetStockRequest(
 public record LocationDto(Guid Id, Guid TenantId, Guid EntityId, Guid? AddressId, string Name, string Kind, string Status);
 
 public record StockDto(Guid Id, Guid LocationId, Guid ProductId, Guid? VariantId, int OnHand, int Reserved, int Available);
+
+public record RepublishAvailabilityResponse(int Republished);
 
 public record RestockRequest(Guid? TenantId, [property: Required] Guid ReferenceId, List<RestockItem> Items);
 

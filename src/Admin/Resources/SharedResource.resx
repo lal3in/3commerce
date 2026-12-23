@@ -264,7 +264,7 @@
   <data name="Catalog.Variant.Price.Tip" xml:space="preserve"><value>Base price in minor units (cents): 1999 = €19.99. Fallback when no per-currency price is set. Enter the FINAL shelf price: AU GST / EU VAT storefront prices INCLUDE tax; US storefront prices EXCLUDE it (tax added at checkout) — ADR-0038.</value></data>
   <data name="Catalog.Variant.Currency" xml:space="preserve"><value>Currency</value></data>
   <data name="Catalog.Variant.Stock" xml:space="preserve"><value>Stock</value></data>
-  <data name="Catalog.Variant.Stock.Tip" xml:space="preserve"><value>Units available to sell for this variant.</value></data>
+  <data name="Catalog.Variant.Stock.Tip" xml:space="preserve"><value>Read-only: sellable units, mirrored from Fulfillment. Change stock in Fulfillment inventory, not here.</value></data>
   <data name="Catalog.Variant.Remove.Tip" xml:space="preserve"><value>Remove this variant.</value></data>
   <data name="Catalog.Variant.Add" xml:space="preserve"><value>+ Add variant</value></data>
   <data name="Catalog.Variant.Add.Tip" xml:space="preserve"><value>Add another sellable variant (SKU, price, stock) to this product.</value></data>

@@ -246,7 +246,7 @@
   <data name="Catalog.Variant.Price.Tip" xml:space="preserve"><value>以最小單位（仙）計嘅基本價錢：1999 = €19.99。當冇設定個別貨幣價錢時採用。輸入最終上架價：AU GST / EU VAT 店面價錢已含稅；US 店面價錢唔含稅（結賬時先加稅）— ADR-0038。</value></data>
   <data name="Catalog.Variant.Currency" xml:space="preserve"><value>貨幣</value></data>
   <data name="Catalog.Variant.Stock" xml:space="preserve"><value>存貨</value></data>
-  <data name="Catalog.Variant.Stock.Tip" xml:space="preserve"><value>呢個款式可供發售嘅數量。</value></data>
+  <data name="Catalog.Variant.Stock.Tip" xml:space="preserve"><value>只讀：由 Fulfillment 同步嘅可售數量。請喺 Fulfillment 庫存修改，唔好喺呢度改。</value></data>
   <data name="Catalog.Variant.Remove.Tip" xml:space="preserve"><value>移除呢個款式。</value></data>
   <data name="Catalog.Variant.Add" xml:space="preserve"><value>+ 加款式</value></data>
   <data name="Catalog.Variant.Add.Tip" xml:space="preserve"><value>為呢個產品加多一個可發售嘅款式（SKU、價錢、存貨）。</value></data>

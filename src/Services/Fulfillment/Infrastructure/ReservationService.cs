@@ -41,6 +41,7 @@ public sealed class ReservationService(FulfillmentDbContext db, TimeProvider clo
     public async Task<ReserveOutcome> ReserveAsync(
         Guid tenantId, Guid orderId, IReadOnlyList<ReservationLine> lines, DateTimeOffset expiresAt, CancellationToken ct)
     {
+        await using var scope = await availability.BeginAtomicAsync(ct);
         var existing = await db.StockReservations.SingleOrDefaultAsync(r => r.OrderId == orderId, ct);
         if (existing is not null)
         {
@@ -85,6 +86,7 @@ public sealed class ReservationService(FulfillmentDbContext db, TimeProvider clo
 
         await db.SaveChangesAsync(ct);
         await availability.PublishAsync(tenantId, demand.Keys, ct);
+        await scope.CommitAsync(ct);
         StockReservationMetrics.Reservation(reserved: true);
         return ReserveOutcome.Held;
     }
@@ -96,6 +98,7 @@ public sealed class ReservationService(FulfillmentDbContext db, TimeProvider clo
     /// </summary>
     public async Task<bool> ReleaseAsync(Guid orderId, Guid? tenantId, string reason, CancellationToken ct)
     {
+        await using var scope = await availability.BeginAtomicAsync(ct);
         var reservation = await db.StockReservations.SingleOrDefaultAsync(r => r.OrderId == orderId, ct);
         if (reservation is null)
         {
@@ -103,6 +106,7 @@ public sealed class ReservationService(FulfillmentDbContext db, TimeProvider clo
             {
                 db.StockReservations.Add(StockReservation.Tombstone(tenant, orderId, reason, clock.GetUtcNow()));
                 await db.SaveChangesAsync(ct);
+                await scope.CommitAsync(ct);
             }
 
             return false;
@@ -118,6 +122,7 @@ public sealed class ReservationService(FulfillmentDbContext db, TimeProvider clo
         reservation.Release(reason, now);
         await db.SaveChangesAsync(ct);
         await availability.PublishAsync(reservation.TenantId, keys, ct);
+        await scope.CommitAsync(ct);
         StockReservationMetrics.Ended("released");
         return true;
     }
@@ -129,6 +134,7 @@ public sealed class ReservationService(FulfillmentDbContext db, TimeProvider clo
     /// </summary>
     public async Task<IReadOnlyList<Guid>> ExpireDueAsync(DateTimeOffset now, int batchSize, CancellationToken ct)
     {
+        await using var scope = await availability.BeginAtomicAsync(ct);
         var due = await db.StockReservations
             .Where(r => r.Status == StockReservationStatus.Active && r.ExpiresAt != null && r.ExpiresAt <= now)
             .OrderBy(r => r.ExpiresAt)
@@ -158,6 +164,7 @@ public sealed class ReservationService(FulfillmentDbContext db, TimeProvider clo
             await availability.PublishAsync(tenantId, keys, ct);
         }
 
+        await scope.CommitAsync(ct);
         StockReservationMetrics.Ended("expired", due.Count);
         return due.Select(r => r.OrderId).ToList();
     }
@@ -171,6 +178,7 @@ public sealed class ReservationService(FulfillmentDbContext db, TimeProvider clo
     public async Task<IReadOnlyList<StockShortfall>> AllocateAsync(
         Guid tenantId, Guid orderId, IReadOnlyList<ReservationLine> lines, CancellationToken ct)
     {
+        await using var scope = await availability.BeginAtomicAsync(ct);
         var demand = Demand(lines);
         var reservation = await db.StockReservations.SingleOrDefaultAsync(r => r.OrderId == orderId, ct);
         if (reservation?.Status == StockReservationStatus.Confirmed || demand.Count == 0)
@@ -219,6 +227,7 @@ public sealed class ReservationService(FulfillmentDbContext db, TimeProvider clo
             await availability.PublishAsync(tenantId, demand.Keys, ct);
         }
 
+        await scope.CommitAsync(ct);
         return shortages;
     }
 
@@ -230,6 +239,7 @@ public sealed class ReservationService(FulfillmentDbContext db, TimeProvider clo
     /// </summary>
     public async Task ConfirmAsync(Guid tenantId, Guid orderId, IReadOnlyList<ReservationLine> lines, CancellationToken ct)
     {
+        await using var scope = await availability.BeginAtomicAsync(ct);
         var reservation = await db.StockReservations.SingleOrDefaultAsync(r => r.OrderId == orderId, ct);
         if (reservation?.Status == StockReservationStatus.Confirmed
             || (reservation is null && await HasMovementAsync(orderId, InventoryMovementType.OrderConfirmed, ct)))
@@ -284,6 +294,7 @@ public sealed class ReservationService(FulfillmentDbContext db, TimeProvider clo
         reservation.Confirm(now);
         await db.SaveChangesAsync(ct);
         await availability.PublishAsync(tenantId, items.Select(i => (i.ProductId, i.VariantId)), ct);
+        await scope.CommitAsync(ct);
     }
 
     /// <summary>The order's current holds per inventory item, from the movement ledger (only items still holding stock).</summary>
@@ -370,6 +381,7 @@ public sealed class ReservationService(FulfillmentDbContext db, TimeProvider clo
     public async Task RestockAsync(Guid tenantId, Guid referenceId, IReadOnlyList<RestockLine> items, CancellationToken ct,
         Func<CancellationToken, Task>? staged = null)
     {
+        await using var scope = await availability.BeginAtomicAsync(ct);
         if (await HasMovementAsync(referenceId, InventoryMovementType.Returned, ct))
         {
             return;
@@ -404,6 +416,7 @@ public sealed class ReservationService(FulfillmentDbContext db, TimeProvider clo
 
         await db.SaveChangesAsync(ct);
         await availability.PublishAsync(tenantId, keys, ct);
+        await scope.CommitAsync(ct);
     }
 
     private Task<bool> HasMovementAsync(Guid referenceId, InventoryMovementType type, CancellationToken ct) =>

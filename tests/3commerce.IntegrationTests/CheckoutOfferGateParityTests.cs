@@ -280,6 +280,8 @@ public class CheckoutOfferGateParityTests(Phase3Fixture fixture) : IAsyncLifetim
         {
             var catalog = scope.ServiceProvider.GetRequiredService<CatalogDbContext>();
             variantId = await catalog.Variants.AsNoTracking().Where(v => v.ProductId == productId).Select(v => v.Id).SingleAsync();
+            // The editor no longer writes stock (ADR-0101): stand in for Fulfillment's availability event.
+            await ThreeCommerce.Catalog.Infrastructure.Consumers.InventoryAvailabilityConsumer.ApplyAsync(catalog, variantId, 5, null, default);
         }
 
         await WaitAsync(async db => await db.ProductCopies.AsNoTracking().Include(p => p.Variants)
