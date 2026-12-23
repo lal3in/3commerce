@@ -3,7 +3,7 @@ using ThreeCommerce.BuildingBlocks.Infrastructure.Web;
 
 namespace ThreeCommerce.IntegrationTests;
 
-/// <summary>Audit E12 (ADR-0097): the keyset cursor round-trips every supported key type, rejects garbage as a 400, and the limit clamps.</summary>
+/// <summary>Audit E12 (ADR-0103): the keyset cursor round-trips every supported key type, rejects garbage as a 400, and the limit clamps.</summary>
 public sealed class KeysetPagingTests
 {
     [Fact]

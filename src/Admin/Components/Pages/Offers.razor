@@ -224,7 +224,7 @@
             var query = $"tenantId={Uri.EscapeDataString(_tenantId)}";
             if (!string.IsNullOrWhiteSpace(_productFilter)) query += $"&product={Uri.EscapeDataString(_productFilter)}";
             _offersQuery = $"{Base}?{query}";
-            var offersPage = await Gateway.GetPageAsync<OfferDto>(_offersQuery); // keyset-paged (audit E12, ADR-0097)
+            var offersPage = await Gateway.GetPageAsync<OfferDto>(_offersQuery); // keyset-paged (audit E12, ADR-0103)
             _offers = offersPage.Items;
             _offersNext = offersPage.NextCursor;
             // Storefronts feed the scope picker + the table labels; a failure here must not block offers.

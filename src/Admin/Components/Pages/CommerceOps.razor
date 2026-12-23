@@ -598,7 +598,7 @@
         _storefrontProductsNext = null;
         try
         {
-            // Keyset-paged (audit E12, ADR-0097): a 10k-product store loads 200 rows at a time.
+            // Keyset-paged (audit E12, ADR-0103): a 10k-product store loads 200 rows at a time.
             var page = await Gateway.GetPageAsync<StorefrontProductDto>($"/api/catalog/admin/storefronts/{_selectedStorefront.Id}/products");
             _storefrontProducts = page.Items;
             _storefrontProductsNext = page.NextCursor;

@@ -262,7 +262,7 @@
 
             _bankAccounts = await Gateway.GetListAsync<SupplierBankAccountDto>($"/api/payments/admin/supplier-payouts/bank-accounts?{query}");
             _instructionsQuery = $"/api/payments/admin/supplier-payouts/instructions?{query}";
-            var instructionsPage = await Gateway.GetPageAsync<PayoutInstructionDto>(_instructionsQuery); // keyset-paged (audit E12, ADR-0097)
+            var instructionsPage = await Gateway.GetPageAsync<PayoutInstructionDto>(_instructionsQuery); // keyset-paged (audit E12, ADR-0103)
             _instructions = instructionsPage.Items;
             _instructionsNext = instructionsPage.NextCursor;
         }

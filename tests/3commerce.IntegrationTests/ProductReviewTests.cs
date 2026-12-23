@@ -64,7 +64,7 @@ public class ProductReviewTests(Phase2Fixture fixture) : IAsyncLifetime
         return c;
     }
 
-    // Audit E12 (ADR-0097): the public list and the admin moderation list page by keyset cursor — every review exactly
+    // Audit E12 (ADR-0103): the public list and the admin moderation list page by keyset cursor — every review exactly
     // once, newest first — while the aggregate rating always spans ALL rated reviews, not just the page.
     [Fact]
     public async Task Review_lists_page_by_cursor_and_the_aggregate_spans_every_review()
@@ -90,8 +90,13 @@ public class ProductReviewTests(Phase2Fixture fixture) : IAsyncLifetime
                 ids.Add(id);
                 db.ProductReviews.Add(new ProductReview
                 {
-                    Id = id, ProductId = product, UserId = Guid.CreateVersion7(), AuthorName = $"u{i}",
-                    Rating = i % 2 == 0 ? 5 : 3, Comment = "c", CreatedAt = i < 3 ? at : at.AddMinutes(i),
+                    Id = id,
+                    ProductId = product,
+                    UserId = Guid.CreateVersion7(),
+                    AuthorName = $"u{i}",
+                    Rating = i % 2 == 0 ? 5 : 3,
+                    Comment = "c",
+                    CreatedAt = i < 3 ? at : at.AddMinutes(i),
                 });
             }
 

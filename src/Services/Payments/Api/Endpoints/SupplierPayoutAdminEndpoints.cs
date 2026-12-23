@@ -207,7 +207,7 @@ public static class SupplierPayoutAdminEndpoints
             query = query.Where(i => i.SupplierEntityId == supplierEntityId);
         }
 
-        // Keyset-paged (audit E12, ADR-0097): newest first, ?cursor=&limit= (default and max 200), next cursor in X-Next-Cursor.
+        // Keyset-paged (audit E12, ADR-0103): newest first, ?cursor=&limit= (default and max 200), next cursor in X-Next-Cursor.
         var page = await query.PageAsync(i => i.CreatedAt, i => i.Id, descending: true, cursor, KeysetPaging.ClampLimit(limit, 200, 200), ct);
         KeysetPaging.WriteNextCursor(response, page.NextCursor);
         return TypedResults.Ok(page.Items.Select(ToDto).ToList());

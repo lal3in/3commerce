@@ -129,9 +129,39 @@
                   }
                 }
               }
+            },
+            "headers": {
+              "X-Next-Cursor": {
+                "description": "Cursor of the next page; absent on the last page (ADR-0103).",
+                "schema": {
+                  "type": "string"
+                }
+              }
             }
           }
-        }
+        },
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "Opaque keyset cursor: the X-Next-Cursor value of the previous page. Omit for the first page.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Page size (default 100, clamped to 1..100).",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 100,
+              "maximum": 100,
+              "minimum": 1
+            }
+          }
+        ]
       }
     },
     "/tickets/by-order/{orderId}": {
@@ -148,6 +178,26 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "Opaque keyset cursor: the X-Next-Cursor value of the previous page. Omit for the first page.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Page size (default 100, clamped to 1..100).",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 100,
+              "maximum": 100,
+              "minimum": 1
+            }
           }
         ],
         "responses": {
@@ -160,6 +210,14 @@
                   "items": {
                     "$ref": "#/components/schemas/TicketDto"
                   }
+                }
+              }
+            },
+            "headers": {
+              "X-Next-Cursor": {
+                "description": "Cursor of the next page; absent on the last page (ADR-0103).",
+                "schema": {
+                  "type": "string"
                 }
               }
             }
@@ -181,6 +239,26 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "Opaque keyset cursor: the X-Next-Cursor value of the previous page. Omit for the first page.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Page size (default 100, clamped to 1..100).",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 100,
+              "maximum": 100,
+              "minimum": 1
+            }
           }
         ],
         "responses": {
@@ -193,6 +271,14 @@
                   "items": {
                     "$ref": "#/components/schemas/CustomerRmaDto"
                   }
+                }
+              }
+            },
+            "headers": {
+              "X-Next-Cursor": {
+                "description": "Cursor of the next page; absent on the last page (ADR-0103).",
+                "schema": {
+                  "type": "string"
                 }
               }
             }

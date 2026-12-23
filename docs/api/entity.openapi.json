@@ -48,6 +48,26 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "Opaque keyset cursor: the X-Next-Cursor value of the previous page. Omit for the first page.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Page size (default 200, clamped to 1..200).",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 200,
+              "maximum": 200,
+              "minimum": 1
+            }
           }
         ],
         "responses": {
@@ -60,6 +80,14 @@
                   "items": {
                     "$ref": "#/components/schemas/EntitySummaryResponse"
                   }
+                }
+              }
+            },
+            "headers": {
+              "X-Next-Cursor": {
+                "description": "Cursor of the next page; absent on the last page (ADR-0103).",
+                "schema": {
+                  "type": "string"
                 }
               }
             }

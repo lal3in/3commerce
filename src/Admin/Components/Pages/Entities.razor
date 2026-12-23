@@ -387,7 +387,7 @@ else
             return;
         }
 
-        var entitiesPage = await Gateway.GetPageAsync<EntitySummary>($"/api/entity/entities?tenantId={_tenantId}"); // keyset-paged (audit E12, ADR-0097)
+        var entitiesPage = await Gateway.GetPageAsync<EntitySummary>($"/api/entity/entities?tenantId={_tenantId}"); // keyset-paged (audit E12, ADR-0103)
         _entities = entitiesPage.Items;
         _entitiesNext = entitiesPage.NextCursor;
         _requests = await Gateway.GetListAsync<ChangeRequest>($"/api/entity/entities/suppliers/change-requests?tenantId={_tenantId}&status=Pending");

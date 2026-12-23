@@ -32,7 +32,7 @@ public sealed class GatewayClient(IHttpClientFactory factory, AuthenticationStat
         return client;
     }
 
-    /// <summary>Response header carrying the next page's cursor (BuildingBlocks <c>KeysetPaging</c>, ADR-0097).</summary>
+    /// <summary>Response header carrying the next page's cursor (BuildingBlocks <c>KeysetPaging</c>, ADR-0103).</summary>
     public const string NextCursorHeader = "X-Next-Cursor";
 
     /// <summary>The most pages <see cref="GetListAsync{T}"/> follows — a runaway guard, not a product limit.</summary>
@@ -42,7 +42,7 @@ public sealed class GatewayClient(IHttpClientFactory factory, AuthenticationStat
     public sealed record Page<T>(List<T> Items, string? NextCursor);
 
     /// <summary>
-    /// Fetches ONE page (audit E12, ADR-0097): pass the previous page's <see cref="Page{T}.NextCursor"/> to continue.
+    /// Fetches ONE page (audit E12, ADR-0103): pass the previous page's <see cref="Page{T}.NextCursor"/> to continue.
     /// <paramref name="path"/> may already carry a query string.
     /// </summary>
     public async Task<Page<T>> GetPageAsync<T>(string path, string? cursor = null, int? limit = null)

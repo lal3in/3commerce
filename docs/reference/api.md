@@ -45,7 +45,8 @@ public static class CartEndpoints
   - `400` malformed **and** request validation failures (`TypedResults.ValidationProblem` and the built-in validation both answer 400 — that is the convention across the services) · `422` only for a well-formed request the domain refuses on business grounds (e.g. "that card is not one of your saved cards") · `401` unauthenticated · `403` unauthorized · `404` not-found-or-not-yours · `409` state conflicts (e.g. approving an already-denied RMA)
 - **Money:** integer minor units + ISO 4217 code in every payload — never decimals/floats on the wire (ADR-0014); the minor-unit exponent comes from the currency registry (ADR-0046), never an assumed 2.
 - **Enums cross HTTP as numbers** — never add `JsonStringEnumConverter` (AGENTS.md invariant).
-- **Pagination:** `?page=&pageSize=` with a server-side clamp (public search: max 100, `X-Total-Count` header — `ProductsEndpoints`; admin lists clamp to 200). Many small admin lists are unpaginated today; paginate any list that can grow with tenant data.
+- **Pagination (lists that grow — default for new ones):** keyset `?cursor=&limit=` via `KeysetPaging.PageAsync` (`BuildingBlocks.Infrastructure/Web`, ADR-0103): body stays an array, the next cursor is the `X-Next-Cursor` header, `limit` is clamped, the tenant/owner filter applies on every page, and the sort needs an index ending in the id. Page the ENTITY (not a record/constructor projection) and project after. Admin UI: `GatewayClient.GetPageAsync` + a "Load more" button and the `Common.Truncated` hint.
+- **Pagination (legacy, search):** `?page=&pageSize=` with a server-side clamp (public search: max 100, `X-Total-Count` header — `ProductsEndpoints`; admin lists clamp to 200). Many small admin lists are unpaginated today; paginate any list that can grow with tenant data.
 
 ## 4. Errors — ProblemDetails everywhere
 

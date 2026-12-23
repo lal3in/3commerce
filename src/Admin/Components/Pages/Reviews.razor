@@ -66,7 +66,7 @@ else
     private Guid? _confirm;
     private string? _error;
     private string? _status;
-    private string? _nextCursor; // keyset paging (audit E12, ADR-0097); null = the list is complete
+    private string? _nextCursor; // keyset paging (audit E12, ADR-0103); null = the list is complete
     private const string ReviewsUrl = "/api/catalog/admin/reviews";
 
     protected override Task OnInitializedAsync() => LoadAsync();

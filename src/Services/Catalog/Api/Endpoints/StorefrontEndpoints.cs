@@ -8,8 +8,8 @@ using ThreeCommerce.BuildingBlocks.Contracts.Catalog;
 using ThreeCommerce.BuildingBlocks.Contracts.Supply;
 using ThreeCommerce.BuildingBlocks.Infrastructure.Audit;
 using ThreeCommerce.BuildingBlocks.Infrastructure.Auth;
-using ThreeCommerce.BuildingBlocks.Infrastructure.Web;
 using ThreeCommerce.BuildingBlocks.Infrastructure.StorefrontAccess;
+using ThreeCommerce.BuildingBlocks.Infrastructure.Web;
 using ThreeCommerce.Catalog.Domain;
 using ThreeCommerce.Catalog.Infrastructure;
 using ThreeCommerce.Catalog.Infrastructure.Security;
@@ -769,7 +769,7 @@ public static class StorefrontEndpoints
             string.Equals(v.Currency, currency, StringComparison.OrdinalIgnoreCase)
             || v.Prices.Any(p => string.Equals(p.Currency, currency, StringComparison.OrdinalIgnoreCase)));
 
-    // Keyset-paged (audit E12, ADR-0097): the storefront's publications in product-id order (ids are time-ordered
+    // Keyset-paged (audit E12, ADR-0103): the storefront's publications in product-id order (ids are time-ordered
     // v7) — ?cursor=&limit= (default and max 200), the next cursor in X-Next-Cursor. Only the page's products (and
     // their variants/prices) are loaded, not the whole catalogue of a 10k-product store.
     private static async Task<Results<Ok<List<StorefrontProductResponse>>, NotFound>> ListStorefrontProducts(

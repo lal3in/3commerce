@@ -181,7 +181,7 @@ public class OrderingDbContext(DbContextOptions<OrderingDbContext> options) : Db
             o.Property(x => x.TaxDestinationCountry).HasMaxLength(2).HasDefaultValue(string.Empty);
             ConfigureBuyerIdentity(o);
             o.HasIndex(x => new { x.StorefrontId, x.PublicOrderNumber }).IsUnique();
-            // Audit E12 (ADR-0097): the customer order list (UserId, newest first), the guest-order attach (a
+            // Audit E12 (ADR-0103): the customer order list (UserId, newest first), the guest-order attach (a
             // case-insensitive email match over orders nobody owns yet) and the admin list (tenant, newest first)
             // were all sequential scans of ordering.Orders.
             o.HasIndex(x => new { x.UserId, x.CreatedAt, x.Id })

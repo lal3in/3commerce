@@ -121,7 +121,7 @@ public static class EntityEndpoints
         HttpResponse response,
         CancellationToken cancellationToken)
     {
-        // Keyset-paged (audit E12, ADR-0097): by display name, ?cursor=&limit= (default and max 200), the next cursor in
+        // Keyset-paged (audit E12, ADR-0103): by display name, ?cursor=&limit= (default and max 200), the next cursor in
         // X-Next-Cursor. The tenant filter is re-applied on every page.
         var page = await db.Entities.AsNoTracking()
             .Where(e => e.TenantId == tenantId && e.Status != EntityRecordStatus.Archived)

@@ -646,7 +646,7 @@ export type OrderSummaryDto = { id: string; status: string; grossMinor: number; 
 export type OrderPage = { orders: OrderSummaryDto[]; nextCursor: string | null };
 
 // One page (50, newest first) of the signed-in customer's orders; pass the previous page's nextCursor for the next
-// (keyset paging, ADR-0097 — the cursor travels in the X-Next-Cursor response header).
+// (keyset paging, ADR-0103 — the cursor travels in the X-Next-Cursor response header).
 export async function getMyOrders(cursor?: string): Promise<OrderPage> {
   const qs = cursor ? `?cursor=${encodeURIComponent(cursor)}` : "";
   const response = await gatewayFetch(`/api/ordering/orders${qs}`, { cache: "no-store" });

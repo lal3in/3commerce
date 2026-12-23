@@ -9,7 +9,7 @@ using ThreeCommerce.Ordering.Infrastructure;
 namespace ThreeCommerce.IntegrationTests;
 
 /// <summary>
-/// Audit E12 (ADR-0097): the order lists page by keyset cursor, and the lookups behind them are indexed.
+/// Audit E12 (ADR-0103): the order lists page by keyset cursor, and the lookups behind them are indexed.
 /// Paging returns every row exactly once across pages (rows sharing a CreatedAt included), under the caller's own
 /// tenant/owner binding (a cursor minted for tenant A reads nothing of A's from tenant B); the customer order list,
 /// the admin list and the guest-order attach each use their index (EXPLAIN on the real Postgres).

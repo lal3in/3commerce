@@ -222,7 +222,7 @@ public static class OrdersEndpoints
         return TypedResults.Ok(new OrderStatusResponse(order.Id, order.Status.ToString(), order.Version));
     }
 
-    // Keyset-paged (audit E12, ADR-0097): ?cursor=&limit= (default 50, max 100), newest first; the next cursor is in
+    // Keyset-paged (audit E12, ADR-0103): ?cursor=&limit= (default 50, max 100), newest first; the next cursor is in
     // the X-Next-Cursor header. Served by IX_Orders_UserId_CreatedAt.
     private static async Task<Ok<List<OrderSummary>>> ListMyOrders(
         ClaimsPrincipal user, OrderingDbContext db, HttpResponse response, string? cursor, int? limit, CancellationToken ct)
@@ -313,7 +313,7 @@ public static class OrdersEndpoints
             query = query.Where(o => o.CreatedAt < toExclusive);
         }
 
-        // Keyset-paged (audit E12, ADR-0097): the filters above span the whole history; ?cursor=&limit= (default and
+        // Keyset-paged (audit E12, ADR-0103): the filters above span the whole history; ?cursor=&limit= (default and
         // max 200 — the old fixed cap) walks it newest-first, the next cursor in X-Next-Cursor. The tenant filter is
         // re-applied on every page, so a cursor cannot reach another tenant's rows.
         var page = await query.PageAsync(o => o.CreatedAt, o => o.Id, descending: true, cursor, KeysetPaging.ClampLimit(limit, 200, 200), ct);

@@ -927,6 +927,14 @@
 #       the shopper after the worker restarts (order->email is durable), an order with no known email sends nothing and
 #       records a Failed delivery (never the old operations@ placeholder), the same message delivered twice sends one
 #       email, retention purges old order->email rows
+#   A4lv Integration · unbounded lists page by keyset cursor + the order lists are indexed (ADR-0103, audit E12 /
+#       messaging F11+F12; OrderListPagingTests, Phase3, + ProductReviewTests, Phase2, + SellerIdentityEndpointTests,
+#       Phase2, + KeysetPagingTests unit): the admin and customer order lists return every order exactly once across
+#       pages (rows sharing a CreatedAt included), a cursor replayed by another tenant reads none of the first tenant's
+#       rows, a malformed cursor is 400 and an oversized limit is clamped; EXPLAIN shows IX_Orders_UserId_CreatedAt,
+#       IX_Orders_TenantId_CreatedAt and the lower(Email) guest-attach index in use; public + admin review lists page
+#       while the aggregate rating spans every review; the entity list pages with equal names; the cursor round-trips
+#       each key type and the limit clamps
 #   A5  Integration · Identity auth: register no-enumeration, logout revocation,
 #       /me requires claims, wrong password rejected, reset revokes sessions;
 #       master-admin user mgmt (list / reset temp password — revokes sessions, clears lockout, sets must-change /

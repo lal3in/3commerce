@@ -191,7 +191,7 @@ public static class AdminEndpoints
                 g.Sum(x => x.CreditMinor),
                 g.Sum(x => x.DebitMinor) - g.Sum(x => x.CreditMinor)))
             .ToListAsync(ct);
-        // Paged (audit E12, ADR-0097): the grouping is the database's job, the (currency, account) walk is a keyset over
+        // Paged (audit E12, ADR-0103): the grouping is the database's job, the (currency, account) walk is a keyset over
         // its result — ?cursor=&limit= (default and max 200), the next cursor in X-Next-Cursor.
         var sorted = rows
             .OrderBy(b => b.Currency, StringComparer.Ordinal)

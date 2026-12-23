@@ -24,6 +24,26 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "Opaque keyset cursor: the X-Next-Cursor value of the previous page. Omit for the first page.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Page size (default 50, clamped to 1..100).",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1
+            }
           }
         ],
         "responses": {
@@ -33,6 +53,14 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ReviewSummaryDto"
+                }
+              }
+            },
+            "headers": {
+              "X-Next-Cursor": {
+                "description": "Cursor of the next page; absent on the last page (ADR-0103).",
+                "schema": {
+                  "type": "string"
                 }
               }
             }
@@ -401,9 +429,39 @@
                   }
                 }
               }
+            },
+            "headers": {
+              "X-Next-Cursor": {
+                "description": "Cursor of the next page; absent on the last page (ADR-0103).",
+                "schema": {
+                  "type": "string"
+                }
+              }
             }
           }
-        }
+        },
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "Opaque keyset cursor: the X-Next-Cursor value of the previous page. Omit for the first page.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Page size (default 200, clamped to 1..200).",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 200,
+              "maximum": 200,
+              "minimum": 1
+            }
+          }
+        ]
       }
     },
     "/admin/reviews/{id}": {
@@ -1272,6 +1330,26 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "Opaque keyset cursor: the X-Next-Cursor value of the previous page. Omit for the first page.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Page size (default 200, clamped to 1..200).",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 200,
+              "maximum": 200,
+              "minimum": 1
+            }
           }
         ],
         "responses": {
@@ -1284,6 +1362,14 @@
                   "items": {
                     "$ref": "#/components/schemas/StorefrontProductResponse"
                   }
+                }
+              }
+            },
+            "headers": {
+              "X-Next-Cursor": {
+                "description": "Cursor of the next page; absent on the last page (ADR-0103).",
+                "schema": {
+                  "type": "string"
                 }
               }
             }
@@ -1601,6 +1687,26 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "Opaque keyset cursor: the X-Next-Cursor value of the previous page. Omit for the first page.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Page size (default 200, clamped to 1..200).",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 200,
+              "maximum": 200,
+              "minimum": 1
+            }
           }
         ],
         "responses": {
@@ -1613,6 +1719,14 @@
                   "items": {
                     "$ref": "#/components/schemas/OfferDto"
                   }
+                }
+              }
+            },
+            "headers": {
+              "X-Next-Cursor": {
+                "description": "Cursor of the next page; absent on the last page (ADR-0103).",
+                "schema": {
+                  "type": "string"
                 }
               }
             }

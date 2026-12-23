@@ -10,7 +10,7 @@ namespace ThreeCommerce.BuildingBlocks.Infrastructure.Web;
 public sealed record KeysetPage<T>(IReadOnlyList<T> Items, string? NextCursor);
 
 /// <summary>
-/// The platform's list-paging contract (audit E12, ADR-0097): <c>?cursor=&amp;limit=</c>, keyset ("seek") rather
+/// The platform's list-paging contract (audit E12, ADR-0103): <c>?cursor=&amp;limit=</c>, keyset ("seek") rather
 /// than offset, so every row is returned exactly once however the table changes between requests and a deep page
 /// costs the same as the first. The response body stays what it always was (a JSON array); the cursor of the next
 /// page travels in the <see cref="NextCursorHeader"/> response header, absent on the last page — so an existing

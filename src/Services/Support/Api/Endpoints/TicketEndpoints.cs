@@ -65,7 +65,7 @@ public static class TicketEndpoints
     }
 
     // The caller's own tickets — those on orders they placed (every ticket names its order).
-    // Keyset-paged (audit E12, ADR-0097): newest first, ?cursor=&limit= (default and max 100 — the old fixed cap), next
+    // Keyset-paged (audit E12, ADR-0103): newest first, ?cursor=&limit= (default and max 100 — the old fixed cap), next
     // cursor in X-Next-Cursor; ownership is re-applied on every page.
     private static async Task<Ok<List<TicketDto>>> ListTickets(
         ClaimsPrincipal user, SupportDbContext db, HttpResponse response, string? cursor, int? limit, CancellationToken ct)

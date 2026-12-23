@@ -225,7 +225,7 @@ public class SellerIdentityEndpointTests(Phase2Fixture fixture) : IAsyncLifetime
         jurisdiction,
     };
 
-    // Audit E12 (ADR-0097): GET /entities pages by keyset cursor over the display name (ties broken by id), each row
+    // Audit E12 (ADR-0103): GET /entities pages by keyset cursor over the display name (ties broken by id), each row
     // exactly once, bound to the caller's tenant on every page.
     [Fact]
     public async Task The_entity_list_pages_every_entity_exactly_once()

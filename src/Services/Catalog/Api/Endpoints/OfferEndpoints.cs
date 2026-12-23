@@ -70,7 +70,7 @@ public static class OfferEndpoints
         // Priority alone leaves equal-priority offers (the seed sets many to the same priority) in an
         // arbitrary, run-to-run order; a stable secondary key (the Guid v7 id, creation-ordered) makes the
         // Suppliers cost table render the same rows in the same order across reloads.
-        // Keyset-paged (audit E12, ADR-0097): ?cursor=&limit= (default and max 200), the next cursor in X-Next-Cursor.
+        // Keyset-paged (audit E12, ADR-0103): ?cursor=&limit= (default and max 200), the next cursor in X-Next-Cursor.
         var page = await query.PageAsync(o => o.Priority, o => o.Id, descending: false, cursor, KeysetPaging.ClampLimit(limit, 200, 200), ct);
         KeysetPaging.WriteNextCursor(response, page.NextCursor);
         var offers = page.Items;

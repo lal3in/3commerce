@@ -34,7 +34,7 @@ public static class ReviewEndpoints
         return app;
     }
 
-    // Public and unauthenticated, so bounded (audit E12, ADR-0097): the aggregate rating is computed in SQL over every
+    // Public and unauthenticated, so bounded (audit E12, ADR-0103): the aggregate rating is computed in SQL over every
     // rated review, while the entries are keyset-paged newest-first — ?cursor=&limit= (default 50, max 100), the next
     // cursor in X-Next-Cursor — each page carrying its own replies oldest-first.
     private static async Task<Ok<ReviewSummaryDto>> ListForProduct(
@@ -162,7 +162,7 @@ public static class ReviewEndpoints
             return forbidden;
         }
 
-        // Keyset-paged (audit E12, ADR-0097): newest first, ?cursor=&limit= (default and max 200), next cursor in X-Next-Cursor.
+        // Keyset-paged (audit E12, ADR-0103): newest first, ?cursor=&limit= (default and max 200), next cursor in X-Next-Cursor.
         var page = await db.ProductReviews.AsNoTracking()
             .Join(db.Products.AsNoTracking().Where(p => p.TenantId == tenant), r => r.ProductId, p => p.Id, (r, p) => new { Review = r, Product = p })
             .PageAsync(x => x.Review.CreatedAt, x => x.Review.Id, descending: true, cursor, KeysetPaging.ClampLimit(limit, 200, 200), ct);
