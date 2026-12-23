@@ -915,6 +915,11 @@
 #       Phase4 + CatalogAdminTests): a stock change and its availability event commit in one transaction (a failing publish
 #       leaves no stock row or version), the product editor ignores a stale stockQuantity, the republish-availability sweep
 #       restores a corrupted mirror, is refused without fulfillment.manage and is audited
+#   A4lu Integration · Notifications emails survive restarts and send once (ADR-0102, audit E9 / messaging F9+F10;
+#       NotificationsDurabilityTests, real Postgres + the real migrations + the consumer inbox): tracking email still goes to
+#       the shopper after the worker restarts (order->email is durable), an order with no known email sends nothing and
+#       records a Failed delivery (never the old operations@ placeholder), the same message delivered twice sends one
+#       email, retention purges old order->email rows
 #   A5  Integration · Identity auth: register no-enumeration, logout revocation,
 #       /me requires claims, wrong password rejected, reset revokes sessions;
 #       master-admin user mgmt (list / reset temp password — revokes sessions, clears lockout, sets must-change /
