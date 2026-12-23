@@ -229,8 +229,13 @@ you are touching before you push.
   amendment 2026-10-16).** Each request or consumer that publishes is its own outbox batch. When Payments' "submitted"
   (readiness `false`) and "activated" (`true`) reached Catalog inverted, its blind upsert stuck on `false`.
   `ConcurrentMessageLimit = 1` only keeps QUEUE order. Fix: the event carries `AsOf` (the time the publisher read
-  the state) and the projection keeps the newer copy (`… DO UPDATE … WHERE r."AsOf" <= EXCLUDED."AsOf"`). A null
-  `AsOf` comes from a legacy publisher and still applies. `ReadinessOutboxOrderingTests` bursts the outbox and then
+  the state) and the projection keeps the newer copy (`… DO UPDATE … WHERE r."AsOf" <= EXCLUDED."AsOf"`). Since ADR-0100
+  EVERY "current truth" projection does (offers, products, promotions, shipping policy, storefront config, supplier
+  approval/warehouse, currencies; stock by a `Version`) through `ProjectionVersion`: a null `AsOf` (a legacy publisher)
+  applies only to a copy that holds none, else it is dropped. So a test that hand-publishes one of these events over a copy
+  a real publisher also feeds must stamp an `AsOf` newer than the publisher's — an undated override is silently ignored. To
+  know a stale message was DROPPED rather than still in flight, wait on the consumer's inbox row
+  (`Phase3Fixture.PublishAndAwaitConsumedAsync`), never on the read model. `ReadinessOutboxOrderingTests` bursts the outbox and then
   makes the two transitions. On failure it prints each delivery (value, AsOf, message id, retry, fault) and the
   stored row. The readiness test's own failure message also tells the cases apart: "no row" means the event never
   arrived, a row with a stale flag means an inversion.
