@@ -85,6 +85,16 @@ flowchart LR
   A separate MFA-challenge Redis store was deferred — `Session.MfaPending` in Postgres already provides
   cross-instance correctness.
 
+## Amendment 2026-12 (audit F13)
+
+`RedisTimeoutException` derives from `System.TimeoutException`, not `RedisException`, so a brownout (socket up,
+Valkey slow) escaped the outage handling as 500s after the 5 s default wait. Now every Valkey call site (session
+cache, rate-limit store, webhook dedupe) treats `RedisException or TimeoutException` as an outage
+(`RedisMetrics.IsOutage`), counts it in `redis_unavailable_total{concern}` (the `tc-valkey-unreachable` alert
+source, ADR-0089) and degrades per policy. Commands get an explicit budget — `Redis:CommandTimeoutMs`
+(default 400 ms, sets Sync/AsyncTimeout) and `Redis:ConnectTimeoutMs` (default 2000 ms) — unless the connection
+string sets them itself.
+
 ## Related
 
 - ADR-0008 (local read copies / no cross-service SQL), ADR-0009 (bare-run dev topology), ADR-0012

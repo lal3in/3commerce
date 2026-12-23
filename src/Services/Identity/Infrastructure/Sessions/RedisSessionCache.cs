@@ -56,7 +56,7 @@ public sealed class RedisSessionCache(IRedisConnection redis, IOptions<SessionCa
             RedisMetrics.RecordSessionCacheHit();
             return JsonSerializer.Deserialize<SessionInfo>((string)value!, Json);
         }
-        catch (RedisException)
+        catch (Exception ex) when (RedisMetrics.IsOutage(ex))
         {
             RedisMetrics.RecordUnavailable("session");
             RedisMetrics.RecordSessionCacheMiss();
@@ -83,8 +83,9 @@ public sealed class RedisSessionCache(IRedisConnection redis, IOptions<SessionCa
             await db.SetAddAsync(Usr(info.UserId), tokenHash);
             await db.KeyExpireAsync(Usr(info.UserId), UserSetTtl);
         }
-        catch (RedisException)
+        catch (Exception ex) when (RedisMetrics.IsOutage(ex))
         {
+            RedisMetrics.RecordUnavailable("session");
             // Best-effort: a failed prime just means the next introspection is a normal Postgres read.
         }
     }
@@ -107,8 +108,9 @@ public sealed class RedisSessionCache(IRedisConnection redis, IOptions<SessionCa
             await db.KeyDeleteAsync(Tok(tokenHash));
             await db.SetRemoveAsync(Usr(userId), tokenHash);
         }
-        catch (RedisException)
+        catch (Exception ex) when (RedisMetrics.IsOutage(ex))
         {
+            RedisMetrics.RecordUnavailable("session");
             // A missed eviction is bounded by the entry TTL; Postgres is authoritative on the next miss.
         }
     }
@@ -136,8 +138,9 @@ public sealed class RedisSessionCache(IRedisConnection redis, IOptions<SessionCa
 
             await db.KeyDeleteAsync(Usr(userId));
         }
-        catch (RedisException)
+        catch (Exception ex) when (RedisMetrics.IsOutage(ex))
         {
+            RedisMetrics.RecordUnavailable("session");
             // Bounded by the entry TTL; Postgres is authoritative on the next miss.
         }
     }

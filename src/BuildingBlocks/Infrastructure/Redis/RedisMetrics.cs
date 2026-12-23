@@ -43,6 +43,12 @@ public static class RedisMetrics
     public static void RecordUnavailable(string concern) =>
         Unavailable.Add(1, new KeyValuePair<string, object?>("concern", concern));
 
+    /// <summary>
+    /// True for a Valkey outage that must degrade, never fail the caller. <c>RedisTimeoutException</c> derives from
+    /// <see cref="TimeoutException"/>, NOT <c>RedisException</c> (audit F13), so both families are the outage.
+    /// </summary>
+    public static bool IsOutage(Exception ex) => ex is StackExchange.Redis.RedisException or TimeoutException;
+
     public static void RecordOperationDuration(string op, double seconds) =>
         OperationDuration.Record(seconds, new KeyValuePair<string, object?>("op", op));
 }

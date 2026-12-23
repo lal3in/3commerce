@@ -136,6 +136,9 @@
 #       sends not counts; Payments applies it once (a redelivery is a no-op) and a re-run selects 0; safe CLI, queue
 #       subscription-requested, deterministic message id; SubscriptionTests: CorrectLegacyQuantity never downgrades
 #       or re-prices a carried quantity; payment-customer-email command (PaymentCustomerEmailBackfillTests — see A3zp)
+#   A3fv Unit · Valkey brownout (ValkeyBrownoutTests, audit F13): RedisTimeoutException (a TimeoutException, not a
+#       RedisException) is an outage everywhere — session cache misses to Postgres, the rate limiter reports
+#       Unavailable (outage policy), dedupe reports not-processed (DB inbox); commands carry a 400 ms budget
 #   A3f Unit · services wait for their bus (BusStartupTests): both AddServiceBus overloads set
 #       MassTransitHostOptions.WaitUntilStarted with a bounded StartTimeout (Messaging:StartTimeoutSeconds, default
 #       120; non-positive refused); a host whose broker is unreachable fails its start at the bound with
@@ -1455,6 +1458,10 @@ run_automated() {
   if dotnet test "$ROOT/tests/3commerce.IntegrationTests" --no-build \
       --filter 'Category!=Integration&FullyQualifiedName~BusStartupTests' 2>&1 \
       | grep -q 'Failed: *0'; then pass "A3f services wait for their bus"; else fail "A3f services wait for their bus"; fi
+
+  stage "A3fv Valkey brownout — a timeout is an outage, not a 500 (audit F13)"
+  if dotnet test "$ROOT/src/Services/Identity/tests" --no-build --filter 'FullyQualifiedName~ValkeyBrownoutTests' 2>&1 \
+      | grep -q 'Failed: *0'; then pass "A3fv valkey brownout"; else fail "A3fv valkey brownout"; fi
 
   stage "A3g Order-write race guards — order-number allocator pool, xmin token, guest attach on the order partition"
   if dotnet test "$ROOT/3commerce.sln" --no-build \

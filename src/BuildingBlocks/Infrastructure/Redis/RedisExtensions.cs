@@ -14,12 +14,19 @@ namespace ThreeCommerce.BuildingBlocks.Infrastructure.Redis;
 /// </summary>
 public static class RedisExtensions
 {
+    /// <summary>Per-command budget (audit F13): a brownout must fall back in well under a request, not wait StackExchange.Redis' 5 s default.</summary>
+    public const int DefaultCommandTimeoutMs = 400;
+
+    public const int DefaultConnectTimeoutMs = 2000;
+
     public static TBuilder AddRedis<TBuilder>(this TBuilder builder)
         where TBuilder : IHostApplicationBuilder
     {
         var connectionString = builder.Configuration.GetConnectionString("Redis");
+        var timeoutMs = builder.Configuration.GetValue<int?>("Redis:CommandTimeoutMs") ?? DefaultCommandTimeoutMs;
+        var connectTimeoutMs = builder.Configuration.GetValue<int?>("Redis:ConnectTimeoutMs") ?? DefaultConnectTimeoutMs;
         builder.Services.AddSingleton<IRedisConnection>(sp =>
-            new RedisConnection(connectionString, sp.GetService<ILogger<RedisConnection>>()));
+            new RedisConnection(connectionString, timeoutMs, connectTimeoutMs, sp.GetService<ILogger<RedisConnection>>()));
         return builder;
     }
 
@@ -43,7 +50,7 @@ public static class RedisExtensions
         private readonly Lock _gate = new();
         private IConnectionMultiplexer? _connected;
 
-        public RedisConnection(string? connectionString, ILogger<RedisConnection>? logger)
+        public RedisConnection(string? connectionString, int commandTimeoutMs, int connectTimeoutMs, ILogger<RedisConnection>? logger)
         {
             IsConfigured = !string.IsNullOrWhiteSpace(connectionString);
             _multiplexer = new Lazy<IConnectionMultiplexer?>(() =>
@@ -58,6 +65,22 @@ public static class RedisExtensions
                 // until it heals (no service crash on a Redis outage).
                 var options = ConfigurationOptions.Parse(connectionString!);
                 options.AbortOnConnectFail = false;
+                // Short, explicit budgets; a value written in the connection string itself still wins.
+                if (!connectionString!.Contains("syncTimeout", StringComparison.OrdinalIgnoreCase))
+                {
+                    options.SyncTimeout = commandTimeoutMs;
+                }
+
+                if (!connectionString.Contains("asyncTimeout", StringComparison.OrdinalIgnoreCase))
+                {
+                    options.AsyncTimeout = commandTimeoutMs;
+                }
+
+                if (!connectionString.Contains("connectTimeout", StringComparison.OrdinalIgnoreCase))
+                {
+                    options.ConnectTimeout = connectTimeoutMs;
+                }
+
                 try
                 {
                     var multiplexer = ConnectionMultiplexer.Connect(options);

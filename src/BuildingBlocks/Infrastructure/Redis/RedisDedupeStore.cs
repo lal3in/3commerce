@@ -22,7 +22,7 @@ public sealed class RedisDedupeStore(IRedisConnection redis) : IDedupeStore
         {
             return await db.KeyExistsAsync(Key(key));
         }
-        catch (RedisException)
+        catch (Exception ex) when (RedisMetrics.IsOutage(ex))
         {
             RedisMetrics.RecordUnavailable("idempotency");
             return false;
@@ -41,8 +41,9 @@ public sealed class RedisDedupeStore(IRedisConnection redis) : IDedupeStore
         {
             await db.StringSetAsync(Key(key), "1", ttl);
         }
-        catch (RedisException)
+        catch (Exception ex) when (RedisMetrics.IsOutage(ex))
         {
+            RedisMetrics.RecordUnavailable("idempotency");
             // Best-effort: a failed mark just means the next duplicate falls through to the Postgres dedupe.
         }
     }

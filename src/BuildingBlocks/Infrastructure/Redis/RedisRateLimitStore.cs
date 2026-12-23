@@ -33,7 +33,7 @@ public sealed class RedisRateLimitStore(IRedisConnection redis) : IRateLimitStor
                 [(RedisValue)(long)window.TotalMilliseconds]);
             return count <= permitLimit ? RateLimitOutcome.Allowed : RateLimitOutcome.Rejected;
         }
-        catch (RedisException)
+        catch (Exception ex) when (RedisMetrics.IsOutage(ex))
         {
             // Connection dropped mid-flight — treat as unavailable so the caller applies its outage policy.
             return RateLimitOutcome.Unavailable;
