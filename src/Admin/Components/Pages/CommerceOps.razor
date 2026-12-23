@@ -126,7 +126,7 @@
                         }
                         @if (s.State != ArchivedState)
                         {
-                            <button @onclick='() => Transition(s.Id, "archive")' title="@L["Ops.Archive.Tip"]" style="color:#b91c1c;">@L["Ops.Archive"]</button>
+                            <ConfirmButton OnConfirm='() => Transition(s.Id, "archive")' Tip="@L["Ops.Archive.Tip"]" Style="color:#b91c1c;" Label="@L["Ops.Archive"]" />
                         }
                     </td>
                 </tr>

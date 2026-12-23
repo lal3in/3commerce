@@ -2079,4 +2079,5 @@
   <data name="StepUp.Again" xml:space="preserve"><value>Verified, but the action still asks for a check — enter the next code.</value></data>
   <data name="Common.LoadMore" xml:space="preserve"><value>Load more</value></data>
   <data name="Common.Truncated" xml:space="preserve"><value>Showing the first {0} rows. More are available.</value></data>
+  <data name="Common.PermissionRequired.Tip" xml:space="preserve"><value>You don't have the {0} permission — ask an administrator to add it to one of your roles.</value></data>
 </root>

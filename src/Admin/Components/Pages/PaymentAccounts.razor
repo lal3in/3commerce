@@ -70,7 +70,7 @@
                     }
                     @if (a.State != "Archived")
                     {
-                        <button @onclick='() => Act(a.Id, "archive")' title="@L["Pay.Archive.Tip"]" style="color:#b91c1c;">@L["Pay.Archive"]</button>
+                        <ConfirmButton OnConfirm='() => Act(a.Id, "archive")' Tip="@L["Pay.Archive.Tip"]" Style="color:#b91c1c;" Label="@L["Pay.Archive"]" />
                     }
                 </td>
             </tr>

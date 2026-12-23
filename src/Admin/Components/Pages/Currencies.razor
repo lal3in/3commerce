@@ -74,7 +74,7 @@ else
                         <button disabled="@_busy" @onclick="() => StartEdit(c)" style="margin-right:.25rem;">@L["Common.Edit"]</button>
                         @if (c.Enabled)
                         {
-                            <button disabled="@_busy" @onclick="() => ToggleAsync(c.Code, false)" style="color:#b91c1c;">Disable</button>
+                            <ConfirmButton Disabled="@_busy" OnConfirm="() => ToggleAsync(c.Code, false)" Style="color:#b91c1c;" Label="Disable" />
                         }
                         else
                         {

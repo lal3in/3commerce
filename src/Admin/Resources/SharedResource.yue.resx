@@ -1903,4 +1903,7 @@
   <data name="StepUp.Wrong" xml:space="preserve"><value>驗證碼唔啱——等下一個碼再試。錯誤嘅碼會計入帳戶鎖定次數。</value></data>
   <data name="StepUp.TooMany" xml:space="preserve"><value>嘗試次數太多——等一分鐘再試。</value></data>
   <data name="StepUp.Again" xml:space="preserve"><value>已驗證，但操作仍然要求檢查——請輸入下一個碼。</value></data>
+  <data name="Common.PermissionRequired.Tip" xml:space="preserve"><value>你冇 {0} 權限 — 請管理員將佢加入你嘅其中一個角色。</value></data>
+  <data name="Common.LoadMore" xml:space="preserve"><value>載入更多</value></data>
+  <data name="Common.Truncated" xml:space="preserve"><value>只顯示頭 {0} 行，仲有更多。</value></data>
 </root>

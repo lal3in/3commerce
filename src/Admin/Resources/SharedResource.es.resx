@@ -1905,4 +1905,5 @@
   <data name="StepUp.Again" xml:space="preserve"><value>Verificado, pero la acción sigue pidiendo una comprobación: introduce el siguiente código.</value></data>
   <data name="Common.LoadMore" xml:space="preserve"><value>Cargar más</value></data>
   <data name="Common.Truncated" xml:space="preserve"><value>Se muestran las primeras {0} filas. Hay más disponibles.</value></data>
+  <data name="Common.PermissionRequired.Tip" xml:space="preserve"><value>No tienes el permiso {0}: pide a un administrador que lo añada a uno de tus roles.</value></data>
 </root>

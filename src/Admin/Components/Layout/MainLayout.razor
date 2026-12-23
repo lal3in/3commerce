@@ -22,7 +22,9 @@
             <li><NavLink href="/xero" style="color:#cbd5e1;" title="@L["Nav.XeroSync.Tip"]">@L["Nav.XeroSync"]</NavLink></li>
             <li><NavLink href="/xero-mappings" style="color:#cbd5e1;" title="@L["Nav.XeroMappings.Tip"]">@L["Nav.XeroMappings"]</NavLink></li>
             <li><NavLink href="/imports" style="color:#cbd5e1;" title="@L["Nav.Imports.Tip"]">@L["Nav.Imports"]</NavLink></li>
-            <li><NavLink href="/rbac" style="color:#cbd5e1;" title="@L["Nav.Rbac.Tip"]">@L["Nav.Rbac"]</NavLink></li>
+            <RequirePermission Key="@AdminPermissions.RbacView">
+                <li><NavLink href="/rbac" style="color:#cbd5e1;" title="@L["Nav.Rbac.Tip"]">@L["Nav.Rbac"]</NavLink></li>
+            </RequirePermission>
             <li><NavLink href="/users" style="color:#cbd5e1;" title="@L["Nav.Users.Tip"]">@L["Nav.Users"]</NavLink></li>
             <li><NavLink href="/entities" style="color:#cbd5e1;" title="@L["Nav.Entities.Tip"]">@L["Nav.Entities"]</NavLink></li>
             <li><NavLink href="/suppliers" style="color:#cbd5e1;" title="@L["Nav.Suppliers.Tip"]">@L["Nav.Suppliers"]</NavLink></li>

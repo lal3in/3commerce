@@ -17,6 +17,12 @@ public sealed class AdminPermissions(GatewayClient gateway)
     /// <summary>Register / deactivate webhook signing secrets — platform staff only (audit D2, ADR-0092).</summary>
     public const string WebhookSecretManage = "payment.webhook_secret.manage";
 
+    /// <summary>See roles and permissions — Identity <c>/admin/rbac</c> reads (ADR-0025).</summary>
+    public const string RbacView = "rbac.role.view";
+
+    /// <summary>Create / edit / clone / delete roles — Identity <c>/admin/rbac</c> writes (ADR-0025).</summary>
+    public const string RbacManage = "rbac.role.manage";
+
     private HashSet<string>? _granted;
     private bool _isPlatformAdmin;
 

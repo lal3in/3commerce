@@ -1,0 +1,26 @@
+@* Renders its content only when the signed-in operator holds the permission (audit E13). Advisory UX only: the
+   services re-decide every call through the PDP (ADR-0025), so hiding never replaces the server-side check.
+   Fails closed — if the permissions can't be read, nothing guarded is shown. Platform="true" additionally needs
+   platform staff (webhook secrets, ADR-0092). *@
+@inject AdminPermissions Permissions
+
+@if (_allowed)
+{
+    @ChildContent
+}
+else if (Fallback is not null)
+{
+    @Fallback
+}
+
+@code {
+    [Parameter, EditorRequired] public string Key { get; set; } = "";
+    [Parameter] public bool Platform { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    [Parameter] public RenderFragment? Fallback { get; set; }
+
+    private bool _allowed;
+
+    protected override async Task OnParametersSetAsync() =>
+        _allowed = Platform ? await Permissions.HasPlatformAsync(Key) : await Permissions.HasAsync(Key);
+}

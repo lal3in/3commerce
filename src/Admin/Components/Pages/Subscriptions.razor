@@ -80,7 +80,7 @@ else
                             else
                             {
                                 <button disabled="@(_busy || !_canManage)" @onclick="() => RenewRow(s)" title="@(_canManage ? L["Subs.Renew.Tip"] : L["Subs.ManagePermissionRequired.Tip"])">@L["Subs.Renew"]</button>
-                                <button disabled="@(_busy || !_canManage)" @onclick="() => CancelRow(s.Id)" title="@(_canManage ? L["Subs.Cancel.Tip"] : L["Subs.ManagePermissionRequired.Tip"])" style="color:#b91c1c;">@L["Subs.Cancel"]</button>
+                                <ConfirmButton Disabled="@(_busy || !_canManage)" OnConfirm="() => CancelRow(s.Id)" Tip="@(_canManage ? L["Subs.Cancel.Tip"] : L["Subs.ManagePermissionRequired.Tip"])" Style="color:#b91c1c;" Label="@L["Subs.Cancel"]" />
                             }
                         }
                     }

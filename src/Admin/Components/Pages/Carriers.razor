@@ -60,7 +60,7 @@
                     <button @onclick="() => StartCredential(c)" title="@L["Carr.SetCredential.Tip"]">@L["Carr.SetCredential"]</button>
                     @if (c.Status != "Disabled")
                     {
-                        <button @onclick='() => Act(c.Id, "disable")' title="@L["Carr.Disable.Tip"]" style="color:#b91c1c;">@L["Carr.Disable"]</button>
+                        <ConfirmButton OnConfirm='() => Act(c.Id, "disable")' Tip="@L["Carr.Disable.Tip"]" Style="color:#b91c1c;" Label="@L["Carr.Disable"]" />
                     }
                 </td>
             </tr>

@@ -70,12 +70,12 @@
                         @if (account.State == "PendingApproval")
                         {
                             <button @onclick='() => Decide(account.Id, "approve")' title="@L["Payouts.Approve.Tip"]">@L["Payouts.Approve"]</button>
-                            <button @onclick='() => Decide(account.Id, "reject")' title="@L["Payouts.Reject.Tip"]" style="color:#b91c1c;">@L["Payouts.Reject"]</button>
+                            <ConfirmButton OnConfirm='() => Decide(account.Id, "reject")' Tip="@L["Payouts.Reject.Tip"]" Style="color:#b91c1c;" Label="@L["Payouts.Reject"]" />
                         }
                         @if (account.State != "Archived")
                         {
                             <button @onclick="() => StartEditBank(account)" title="@L["Payouts.EditBank.Tip"]">@L["Common.Edit"]</button>
-                            <button @onclick='() => Archive(account.Id)' title="@L["Payouts.Archive.Tip"]" style="color:#b91c1c;">@L["Payouts.Archive"]</button>
+                            <ConfirmButton OnConfirm='() => Archive(account.Id)' Tip="@L["Payouts.Archive.Tip"]" Style="color:#b91c1c;" Label="@L["Payouts.Archive"]" />
                         }
                     </td>
                 </tr>
@@ -130,7 +130,7 @@
                         <button @onclick="() => StartEditInstruction(instruction)" title="@L["Payouts.Instruction.Edit.Tip"]" style="margin-left:.5rem;">@L["Common.Edit"]</button>
                         @if (instruction.Active)
                         {
-                            <button @onclick='() => DeactivateInstruction(instruction.Id)' title="@L["Payouts.Instruction.Deactivate.Tip"]" style="margin-left:.3rem;">@L["Payouts.Instruction.Deactivate"]</button>
+                            <ConfirmButton OnConfirm='() => DeactivateInstruction(instruction.Id)' Tip="@L["Payouts.Instruction.Deactivate.Tip"]" Style="margin-left:.3rem;" Label="@L["Payouts.Instruction.Deactivate"]" />
                         }
                     </li>
                 }

@@ -231,7 +231,7 @@ else
                                 <button @onclick='() => Supplier(e.Id, "suppliers/verification-complete")' style="font-size:.75rem;" title="@L["Entities.Action.Verified.Tip"]">@L["Entities.Action.Verified"]</button>
                                 <button @onclick='() => Supplier(e.Id, "suppliers/activate")' style="font-size:.75rem;" title="@L["Entities.Action.Activate.Tip"]">@L["Entities.Action.Activate"]</button>
                                 <button @onclick='() => Supplier(e.Id, "suppliers/suspend")' style="font-size:.75rem;" title="@L["Entities.Action.Suspend.Tip"]">@L["Entities.Action.Suspend"]</button>
-                                <button @onclick='() => Supplier(e.Id, "suppliers/archive")' style="font-size:.75rem; color:#b91c1c;" title="@L["Entities.Action.Archive.Tip"]">@L["Entities.Action.Archive"]</button>
+                                <ConfirmButton OnConfirm='() => Supplier(e.Id, "suppliers/archive")' Style="font-size:.75rem; color:#b91c1c;" Tip="@L["Entities.Action.Archive.Tip"]" Label="@L["Entities.Action.Archive"]" />
                             </td>
                         </tr>
                     }

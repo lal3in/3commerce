@@ -43,7 +43,7 @@
             <button @onclick='() => Lifecycle("suppliers/verification-complete")' disabled="@_saving" style="font-size:.8rem;" title="@L["Entities.Action.Verified.Tip"]">@L["Entities.Action.Verified"]</button>
             <button @onclick='() => Lifecycle("suppliers/activate")' disabled="@_saving" style="font-size:.8rem;" title="@L["Entities.Action.Activate.Tip"]">@L["Entities.Action.Activate"]</button>
             <button @onclick='() => Lifecycle("suppliers/suspend")' disabled="@_saving" style="font-size:.8rem;" title="@L["Entities.Action.Suspend.Tip"]">@L["Entities.Action.Suspend"]</button>
-            <button @onclick='() => Lifecycle("suppliers/archive")' disabled="@_saving" style="font-size:.8rem; color:#b91c1c;" title="@L["Entities.Action.Archive.Tip"]">@L["Entities.Action.Archive"]</button>
+            <ConfirmButton OnConfirm='() => Lifecycle("suppliers/archive")' Disabled="@_saving" Style="font-size:.8rem; color:#b91c1c;" Tip="@L["Entities.Action.Archive.Tip"]" Label="@L["Entities.Action.Archive"]" />
         </div>
     </section>
 

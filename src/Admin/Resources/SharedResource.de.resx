@@ -1905,4 +1905,5 @@
   <data name="StepUp.Again" xml:space="preserve"><value>Bestätigt, aber die Aktion verlangt noch eine Prüfung — geben Sie den nächsten Code ein.</value></data>
   <data name="Common.LoadMore" xml:space="preserve"><value>Mehr laden</value></data>
   <data name="Common.Truncated" xml:space="preserve"><value>Die ersten {0} Zeilen werden angezeigt. Es gibt weitere.</value></data>
+  <data name="Common.PermissionRequired.Tip" xml:space="preserve"><value>Dir fehlt die Berechtigung {0} — bitte einen Administrator, sie einer deiner Rollen hinzuzufügen.</value></data>
 </root>
