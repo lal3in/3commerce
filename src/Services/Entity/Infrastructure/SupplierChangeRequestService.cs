@@ -190,7 +190,8 @@ public sealed class SupplierChangeRequestService(EntityDbContext db, AuditRecord
             EntityAddressPurpose.Warehouse, change.Line1, change.Line2, change.City, change.Region, change.Postcode, change.CountryCode, now);
         db.Entry(address).State = EntityState.Added;
         await publish.Publish(new SupplierWarehouseChanged(
-            entity.TenantId, entity.Id, entity.DisplayName, address.Line1, address.Line2, address.City, address.Region, address.Postcode, address.CountryCode),
+            entity.TenantId, entity.Id, entity.DisplayName, address.Line1, address.Line2, address.City, address.Region, address.Postcode, address.CountryCode,
+            address.CreatedAt), // ADR-0100
             cancellationToken);
     }
 

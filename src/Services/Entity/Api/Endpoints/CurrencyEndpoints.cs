@@ -142,7 +142,7 @@ public static class CurrencyEndpoints
     private static async Task PublishAsync(
         IPublishEndpoint publish, AuditRecorder audit, ClaimsPrincipal user, Currency c, string action, CancellationToken ct)
     {
-        await publish.Publish(new CurrencyChanged(c.TenantId, c.Code, c.Name, c.Symbol, c.DecimalPlaces, c.Enabled), ct);
+        await publish.Publish(new CurrencyChanged(c.TenantId, c.Code, c.Name, c.Symbol, c.DecimalPlaces, c.Enabled, c.UpdatedAt), ct);
         await audit.RecordAsync(user.Mutation(c.TenantId, "Currency", c.Code, $"entity.currency.{action}", c.Code), ct);
     }
 

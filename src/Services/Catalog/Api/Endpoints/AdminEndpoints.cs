@@ -518,7 +518,8 @@ public static class AdminEndpoints
                 v.Id, v.Sku, v.PriceMinor, v.Currency, v.StockQuantity,
                 v.Prices.Select(p => new VariantCurrencyPrice(p.Currency, p.PriceMinor)).ToList(),
                 v.ShipWeightGrams, v.ShipLengthMm, v.ShipWidthMm, v.ShipHeightMm)).ToList(),
-            product.ShipRules.Select(r => new ProductShipRuleContract(r.CountryCode, r.ChargeDestinationTax, r.ShippingCovered)).ToList()), ct);
+            product.ShipRules.Select(r => new ProductShipRuleContract(r.CountryCode, r.ChargeDestinationTax, r.ShippingCovered)).ToList(),
+            AsOf: product.UpdatedAt), ct); // ADR-0100: an overtaken upsert never restores old prices
 
     /// <summary>
     /// Validates every variant currency against the projected registry (currency_2), mirroring

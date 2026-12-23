@@ -12,4 +12,7 @@ public record CurrencyChanged(
     string Name,
     string Symbol,
     int DecimalPlaces,
-    bool Enabled);
+    bool Enabled,
+    // ADR-0100 (audit E7): when the publisher read this state — the registry entry's UpdatedAt. Consumers keep the newer copy (ties apply);
+    // null = a publisher older than the field: applies only to a copy that holds no AsOf yet, else it counts as oldest.
+    DateTimeOffset? AsOf = null);

@@ -14,7 +14,10 @@ public record ProductUpserted(
     IReadOnlyList<ProductVariantUpserted> Variants,
     // Per-destination ship rules (ISO-2 country or '*' whole-world default). Optional/back-compatible:
     // null means the publisher predates the field — consumers treat it as "no per-country overrides".
-    IReadOnlyList<ProductShipRuleContract>? ShipRules = null);
+    IReadOnlyList<ProductShipRuleContract>? ShipRules = null,
+    // ADR-0100 (audit E7): when the publisher read this state — the product's UpdatedAt. Consumers keep the newer copy (ties apply);
+    // null = a publisher older than the field: applies only to a copy that holds no AsOf yet, else it counts as oldest.
+    DateTimeOffset? AsOf = null);
 
 // Per-product, per-destination tax/shipping override projected into consuming services (ADR-0008).
 public record ProductShipRuleContract(string CountryCode, bool ChargeDestinationTax, bool ShippingCovered);

@@ -13,6 +13,7 @@ public class FulfillmentDbContext(DbContextOptions<FulfillmentDbContext> options
     public DbSet<InventoryLocation> InventoryLocations => Set<InventoryLocation>();
     public DbSet<InventoryItem> InventoryItems => Set<InventoryItem>();
     public DbSet<InventoryMovement> InventoryMovements => Set<InventoryMovement>();
+    public DbSet<AvailabilityVersion> AvailabilityVersions => Set<AvailabilityVersion>();
     public DbSet<CarrierIntegration> CarrierIntegrations => Set<CarrierIntegration>();
     public DbSet<Domain.Dropship.SupplierOrder> SupplierOrders => Set<Domain.Dropship.SupplierOrder>();
     public DbSet<Domain.Dropship.SupplierAvailability> SupplierAvailabilities => Set<Domain.Dropship.SupplierAvailability>();
@@ -57,6 +58,9 @@ public class FulfillmentDbContext(DbContextOptions<FulfillmentDbContext> options
             item.HasIndex(x => new { x.TenantId, x.LocationId, x.ProductId, x.VariantId });
             item.HasIndex(x => new { x.TenantId, x.ProductId, x.VariantId });
         });
+
+        // ADR-0100: the per-key availability counter, written only by AvailabilityNotifier's raw upsert.
+        modelBuilder.Entity<AvailabilityVersion>(v => v.HasKey(x => new { x.TenantId, x.ProductId, x.VariantKey }));
 
         modelBuilder.Entity<InventoryMovement>(move =>
         {

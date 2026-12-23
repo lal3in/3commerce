@@ -292,7 +292,7 @@ public static class PromotionEndpoints
         new(p.Id, p.TenantId, p.StorefrontId, p.Name, p.Currency, (PromotionScopeKind)(int)p.Scope, p.ProductId,
             p.MinimumAmountMinor, p.MinimumQuantity, p.GrantsFreeShipping, p.PercentOff, p.DiscountAmountMinor,
             p.Combinable, p.IsActive, p.ActiveFrom, p.ActiveUntil,
-            p.Code, p.MaxRedemptions, p.MaxRedemptionsPerCustomer, p.AppliesToRenewals);
+            p.Code, p.MaxRedemptions, p.MaxRedemptionsPerCustomer, p.AppliesToRenewals, AsOf: p.UpdatedAt); // ADR-0100
 
 
     private static PromotionDto ToDto(Promotion p, string productTitle = "") =>

@@ -213,7 +213,7 @@ public static class OfferEndpoints
 
     internal static OfferChanged ToEvent(Offer o, ProductType productType) =>
         new(o.Id, o.TenantId, o.ProductId, o.VariantId, o.SupplierId, o.SupplyCategory, o.FulfilmentType, o.PricingModel, o.BillingPeriod, o.Priority, o.IsActive, o.SupplierCostMinor, o.Currency, productType,
-            o.PriceMinor, o.StorefrontId, o.ActiveFrom, o.ActiveUntil);
+            o.PriceMinor, o.StorefrontId, o.ActiveFrom, o.ActiveUntil, AsOf: o.UpdatedAt); // ADR-0100
 
     // The product's nature drives the checkout shipping policy (projected onto OfferCopy). Returns the
     // default 0 ("unknown") only if the product row can't be found — an offer always references a real
