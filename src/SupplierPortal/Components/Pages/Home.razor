@@ -36,7 +36,9 @@ else if (self is not null)
     </section>
 }
 
-<details style="margin:1rem 0;">
+@* data-interactive flips to "true" once the circuit has connected and re-rendered this page: a disclosure opened
+   before that (on the prerendered HTML) is dropped by the re-render, so the E2E opens it only after (audit E15). *@
+<details style="margin:1rem 0;" data-interactive="@(RendererInfo.IsInteractive ? "true" : "false")">
     <summary style="cursor:pointer;color:#6b7280;">@L["Home_LookupOther"]</summary>
     <div style="margin-top:.5rem;padding:1rem;background:#fff;border:1px solid #e5e7eb;border-radius:8px;">
         <label title="@L["Common_EntityId_Tooltip"]">

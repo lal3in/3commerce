@@ -30,14 +30,12 @@ test.describe("Supplier portal", () => {
     // auto-load their own entity above; this lookup is the operator-only fallback), so it must
     // be expanded before its contents are visible/interactable.
     // The page is prerendered, then re-rendered when its circuit connects — which drops a disclosure opened before
-    // that, so open it as a retrying unit.
-    await expect(async () => {
-      const lookup = page.getByRole("button", { name: /check readiness/i });
-      if (!(await lookup.isVisible())) {
-        await page.getByText(/look up another supplier by id/i).click();
-      }
-      await expect(lookup).toBeVisible({ timeout: 2_000 });
-    }).toPass({ timeout: 20_000 });
+    // that. So wait for the page to be interactive (the disclosure's data-interactive marker), then open it once — a
+    // deterministic wait instead of the click-until-it-sticks retry (audit E15).
+    const disclosure = page.locator('details[data-interactive="true"]');
+    await expect(disclosure).toBeAttached({ timeout: 30_000 });
+    await page.getByText(/look up another supplier by id/i).click();
+    await expect(page.getByRole("button", { name: /check readiness/i })).toBeVisible();
 
     // Stock feed and change-request forms are @rendermode InteractiveServer EditForms:
     // @bind-Value and OnValidSubmit only take effect once the Blazor Server circuit is
