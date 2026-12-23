@@ -19,6 +19,7 @@ builder.Services.AddDbContext<EntitlementDbContext>(options =>
 builder.Services.AddServiceBus<EntitlementDbContext>(builder.Configuration, bus =>
 {
     bus.AddConsumer<EntitlementIssuingConsumer>();
+    bus.AddConsumer<EntitlementEmailChangedConsumer>(); // a user's verified email changed: re-key their access (audit F-Q, ADR-0099)
     bus.AddConsumer<EntitlementRevocationConsumer>(); // a full refund / lost chargeback revokes the access (ADR-0096)
 });
 builder.Services.AddServiceHealth<EntitlementDbContext>();

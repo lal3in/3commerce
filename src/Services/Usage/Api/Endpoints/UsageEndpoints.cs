@@ -25,10 +25,12 @@ public static class UsageEndpoints
 
         // Customer "my usage" (mt7_6): scoped to the signed-in customer's tenant + email claims.
         app.MapGet("/me/usage", Mine).WithTags("Usage")
-            .RequireAuthorization(InternalClaimsAuth.CustomerPolicy);
+            .RequireAuthorization(InternalClaimsAuth.CustomerPolicy)
+            .RequireVerifiedEmail(); // audit F-C (ADR-0099): email-keyed data needs a verified email
         // The customer chooses their own prepaid auto-load (jobmgr_3): enable + threshold + reload amount.
         app.MapPut("/me/usage/autoload", ConfigureAutoLoad).WithTags("Usage")
-            .RequireAuthorization(InternalClaimsAuth.CustomerPolicy);
+            .RequireAuthorization(InternalClaimsAuth.CustomerPolicy)
+            .RequireVerifiedEmail(); // audit F-C (ADR-0099): email-keyed data needs a verified email
         return app;
     }
 

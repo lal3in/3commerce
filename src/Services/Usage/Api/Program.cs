@@ -29,6 +29,7 @@ builder.Services.AddServiceBus<UsageDbContext>(builder.Configuration, bus =>
     // An auto top-up with no saved card is skipped; a card reported resumes it (owner decision 2026-11-06, jobmgr_3_settlement).
     bus.AddConsumer<UsageBalanceAutoLoadSkippedConsumer>();
     bus.AddConsumer<UsageBalancePaymentMethodReadyConsumer>();
+    bus.AddConsumer<UsageEmailChangedConsumer>(); // a user's verified email changed: re-key their balances (audit F-Q, ADR-0099)
 });
 builder.Services.AddServiceHealth<UsageDbContext>();
 builder.Services.AddAuditRecorder("usage"); // admin mutations audit through the bus outbox (audit E5, ADR-0098)

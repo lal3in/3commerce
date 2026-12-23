@@ -127,6 +127,19 @@ spec:
       containers:
         - name: rabbitmq
           image: {{ .Values.rabbitmq.image }}
+          {{- if .Values.rabbitmq.credentialsSecret }}
+          env:
+            - name: RABBITMQ_DEFAULT_USER
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.rabbitmq.credentialsSecret }}
+                  key: username
+            - name: RABBITMQ_DEFAULT_PASS
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.rabbitmq.credentialsSecret }}
+                  key: password
+          {{- end }}
           ports:
             - containerPort: 5672
             # rabbitmq_prometheus (on in the image): the collector scrapes broker + per-queue metrics here — the

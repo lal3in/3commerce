@@ -12,6 +12,11 @@
 #     (mode 600) when set, else printed on stderr. Run them on the database (the roles come from
 #     infra/postgres/init-databases.sql or your managed-DB provisioning) BEFORE the helm install/upgrade.
 #     values-prod.yaml requires this Secret (database.passwordsSecret) — the render fails without it.
+#
+#   The RabbitMQ account Secret (audit E6, `3commerce-rabbitmq`: username + password; values-prod.yaml requires it —
+#   rabbitmq.credentialsSecret) is ALWAYS emitted as a third document; override the name with RABBITMQ_SECRET_NAME. A broker
+#   whose PVC already holds the guest user keeps it (RABBITMQ_DEFAULT_* only seed a fresh volume): after applying, run
+#   kubectl exec deploy/rabbitmq -- rabbitmqctl add_user/change_password … then delete_user guest (docs/ops/helm-deploy.md).
 set -euo pipefail
 WITH_DB=0
 if [ "${1:-}" = "--db" ]; then WITH_DB=1; shift; fi
@@ -44,6 +49,12 @@ data:
 EOF
 
 echo "# admin password (store it): ${ADMIN}" >&2
+
+RMQ_SECRET="${RABBITMQ_SECRET_NAME:-3commerce-rabbitmq}"
+RMQ_PW="$(openssl rand -hex 24)"   # hex only: it sits inside an amqp:// URL
+echo "---"
+printf 'apiVersion: v1\nkind: Secret\nmetadata:\n  name: %s\ntype: Opaque\ndata:\n  username: %s\n  password: %s\n' \
+  "$RMQ_SECRET" "$(b64 3commerce)" "$(b64 "$RMQ_PW")"
 
 if [ "$WITH_DB" = 1 ]; then
   SQL=""

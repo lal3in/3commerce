@@ -1,0 +1,93 @@
+{{- /* NetworkPolicies (audit E6, F-J; ADR-0099). Without them every pod reaches every other: Identity's /internal/*, Postgres,
+       RabbitMQ and Kafka were open to any pod in the namespace. Enabled by values-prod.yaml (a CNI that enforces them is
+       required); off elsewhere, because kind's default CNI does not enforce and a dev cluster gains nothing.
+       INGRESS only, default-deny for the whole namespace, then allow-lists:
+         - the public fronts (gateway, storefront, admin, supplier-portal): from anywhere — the ingress controller lives in
+           another namespace and appends the real peer;
+         - the DB-owning services: from the fronts, Notifications and the other services (read-time queries, the PDP);
+         - Postgres / RabbitMQ / Kafka: from the services + Notifications + the jobs/tools that use them;
+         - the observability collector and backends: from any pod here (OTLP, Faro) + `networkPolicy.observabilityNamespace`.
+       Egress is left open (DNS, the managed Postgres, Stripe, SMTP, the object store); pin it per cluster if needed. */ -}}
+{{- if .Values.networkPolicy.enabled }}
+{{- $fronts := list "gateway" "storefront" "admin" "supplier-portal" }}
+{{- $svcs := .Values.services }}
+{{- $callers := concat $fronts $svcs (list "notifications") }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-ingress
+  labels:
+    {{- include "3commerce.labels" . | nindent 4 }}
+spec:
+  podSelector: {}
+  policyTypes: [Ingress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-public-fronts
+  labels:
+    {{- include "3commerce.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchExpressions:
+      - {key: app, operator: In, values: [{{ join ", " $fronts }}]}
+  policyTypes: [Ingress]
+  ingress:
+    - {}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-services-from-callers
+  labels:
+    {{- include "3commerce.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchExpressions:
+      - {key: app, operator: In, values: [{{ join ", " $svcs }}]}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchExpressions:
+              - {key: app, operator: In, values: [{{ join ", " $callers }}]}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-infra-from-workloads
+  labels:
+    {{- include "3commerce.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchExpressions:
+      - {key: app, operator: In, values: [postgres, rabbitmq, kafka]}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchExpressions:
+              - {key: app, operator: In, values: [{{ join ", " (concat $callers (list "db-backup" "pgadmin" "kafka-ui" "postgres-exporter" "otel-collector")) }}]}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-observability
+  labels:
+    {{- include "3commerce.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchExpressions:
+      - {key: app, operator: In, values: [otel-collector, loki, tempo, mimir, postgres-exporter]}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector: {}
+        {{- if .Values.networkPolicy.observabilityNamespace }}
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ .Values.networkPolicy.observabilityNamespace | quote }}
+        {{- end }}
+{{- end }}

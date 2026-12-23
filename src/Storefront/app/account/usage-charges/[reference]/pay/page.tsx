@@ -14,7 +14,7 @@ export const metadata = { title: "Complete payment" };
 // ask for 3-D Secure — optionally on another saved card. Paying it lifts the hold on the customer's usage. Dynamic,
 // cookie-dependent — never cached (components.md §1).
 export default async function PayUsageChargePage({ params }: { params: Promise<{ reference: string }> }) {
-  const [t, profile] = await Promise.all([getTranslations("usageCharges"), getProfile()]);
+  const [t, ta, profile] = await Promise.all([getTranslations("usageCharges"), getTranslations("account"), getProfile()]);
   if (!profile) {
     redirect("/login");
   }
@@ -25,6 +25,11 @@ export default async function PayUsageChargePage({ params }: { params: Promise<{
     return (
       <div className="max-w-xl">
         <h1 className="text-xl font-semibold mb-4">{t("pageTitle")}</h1>
+        {!profile.emailVerified && (
+          <p className="mb-3 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+            {ta("verifyEmailNotice", { email: profile.email })}
+          </p>
+        )}
         <p className="text-sm text-neutral-600">{t("notFound")}</p>
         <Link href="/account" className="mt-4 inline-block text-sm underline">
           {t("backToAccount")}

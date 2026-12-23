@@ -75,7 +75,12 @@ if (app.Environment.IsDevelopment())
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapServiceHealth();
-app.MapPing();
+// The Phase-1 messaging-spine demo writes a row and publishes per anonymous call (audit F-I, ADR-0099): Development
+// (and tests, which run as Development) only — or an explicit Ping:Enabled opt-in. Production answers 404.
+if (PingEndpoints.IsEnabled(app.Environment, app.Configuration))
+{
+    app.MapPing();
+}
 app.MapProducts();
 app.MapReviews();
 app.MapAdmin();

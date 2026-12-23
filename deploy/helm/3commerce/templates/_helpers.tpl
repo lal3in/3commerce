@@ -238,3 +238,26 @@ readinessProbe:
   value: {{ .root.Values.clientIp.devSigningKey | quote }}
 {{- end }}
 {{- end -}}
+
+{{- /* RabbitMQ credentials (audit E6): outside Development `rabbitmq.credentialsSecret` is REQUIRED — the render fails without
+       it, so a prod install can never run the broker or the services on guest/guest. Renders the env that carries the
+       account and the connection string override (env wins over appsettings.Container.json). Takes the root context. */ -}}
+{{- define "3commerce.rabbitEnv" -}}
+{{- if and (ne .Values.environment "Development") (not .Values.rabbitmq.credentialsSecret) -}}
+{{- fail "rabbitmq.credentialsSecret is required outside Development: a Secret with keys username + password (deploy/helm/make-secret.sh) — the chart must not run on the committed guest/guest" -}}
+{{- end -}}
+{{- if .Values.rabbitmq.credentialsSecret }}
+- name: RABBIT_USER
+  valueFrom:
+    secretKeyRef:
+      name: {{ .Values.rabbitmq.credentialsSecret }}
+      key: username
+- name: RABBIT_PASSWORD
+  valueFrom:
+    secretKeyRef:
+      name: {{ .Values.rabbitmq.credentialsSecret }}
+      key: password
+- name: ConnectionStrings__RabbitMq
+  value: "amqp://$(RABBIT_USER):$(RABBIT_PASSWORD)@rabbitmq:5672"
+{{- end }}
+{{- end -}}

@@ -181,7 +181,8 @@ public sealed class StripePaymentProvider : IPaymentProvider, IDirectDebitProvid
             method.Card?.Brand ?? "card",
             method.Card?.Last4 ?? "unknown",
             (int)(method.Card?.ExpMonth ?? 0),
-            (int)(method.Card?.ExpYear ?? 0));
+            (int)(method.Card?.ExpYear ?? 0),
+            method.CustomerId ?? string.Empty);
     }
 
     public async Task<ProviderRefundResult> RefundAsync(string paymentIntentId, long amountMinor, string idempotencyKey, CancellationToken ct)

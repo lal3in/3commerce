@@ -55,6 +55,7 @@ builder.Services.AddServiceBus<PaymentsDbContext>(builder.Configuration, bus =>
     bus.AddConsumer<OrderCostsRecognizedConsumer>(); // COGS accrual per supplier (phase 1)
     bus.AddConsumer<ReturnedGoodsValuedConsumer>(); // RMA disposition: COGS reversal / write-off reclass (phase 1)
     bus.AddConsumer<EuDistanceSaleCopyConsumer>(); // the sellers' EU distance-sales running total, for renewals (ADR-0063 § 16)
+    bus.AddConsumer<PaymentsEmailChangedConsumer>(); // a user's verified email changed: re-key subscriptions/charges/vault (audit F-Q, ADR-0099)
     bus.AddConsumer<PaymentCustomerEmailConsumer>(); // backfill tool's payment-customer-email sends (payment_customer_email_backfill)
 });
 builder.Services.AddServiceHealth<PaymentsDbContext>();

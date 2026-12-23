@@ -158,8 +158,17 @@ public sealed class AdminUserService(IdentityDbContext db, IPasswordHasher passw
             return false;
         }
 
+        var oldEmail = user.Email;
+        var oldWasVerified = user.EmailVerified;
         user.Email = normalized;
         user.EmailVerified = false;
+        if (oldWasVerified && !string.Equals(oldEmail, normalized, StringComparison.OrdinalIgnoreCase))
+        {
+            // Audit F-Q (ADR-0099): the records other services keep under the old address follow the person (same outbox
+            // transaction as the change). The new address is unverified, so they stay hidden until it is verified (F-C).
+            await publisher.Publish(new UserEmailChanged(tenantId, userId, oldEmail.Trim().ToLowerInvariant(), normalized), ct);
+        }
+
         await audit.RecordAsync(AuditCategories.Mutation(
             tenantId, actorId, actorRole, "User", userId.ToString(), "identity.user.change_email"), ct);
         await db.SaveChangesAsync(ct);

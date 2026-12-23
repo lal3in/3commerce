@@ -132,6 +132,19 @@ public class SavedPaymentMethod
 
 public sealed record SavedPaymentMethodSnapshot(string Provider, string ProviderPaymentMethodId, string Brand, string Last4);
 
-public sealed record SavedPaymentMethodDetails(string ProviderPaymentMethodId, string Brand, string Last4, int ExpMonth, int ExpYear);
+/// <param name="OwnerProviderCustomerId">
+/// The provider customer the method is attached to, when the provider models ownership (Stripe: <c>""</c> = attached to no
+/// one). Null = the provider has no such notion (mock/skeleton adapters), so nothing can be checked. Audit F-D (ADR-0099).
+/// </param>
+public sealed record SavedPaymentMethodDetails(
+    string ProviderPaymentMethodId, string Brand, string Last4, int ExpMonth, int ExpYear, string? OwnerProviderCustomerId = null)
+{
+    /// <summary>
+    /// Whether this method may be saved for <paramref name="providerCustomerId"/>: a provider that reports an owner must
+    /// report exactly that customer — otherwise anyone could save (and then charge off-session) a method id they merely know.
+    /// </summary>
+    public bool BelongsTo(string providerCustomerId) =>
+        OwnerProviderCustomerId is null || string.Equals(OwnerProviderCustomerId, providerCustomerId, StringComparison.Ordinal);
+}
 
 public sealed class SavedPaymentMethodRuleException(string message) : Exception(message);
