@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
 using ThreeCommerce.BuildingBlocks.Contracts.Support;
 using ThreeCommerce.BuildingBlocks.Infrastructure.Auth;
+using ThreeCommerce.BuildingBlocks.Infrastructure.Web;
 using ThreeCommerce.Support.Domain;
 using ThreeCommerce.Support.Infrastructure;
 using ThreeCommerce.Support.Infrastructure.Sagas;
@@ -64,27 +65,35 @@ public static class TicketEndpoints
     }
 
     // The caller's own tickets — those on orders they placed (every ticket names its order).
-    private static async Task<Ok<List<TicketDto>>> ListTickets(ClaimsPrincipal user, SupportDbContext db, CancellationToken ct)
+    // Keyset-paged (audit E12, ADR-0097): newest first, ?cursor=&limit= (default and max 100 — the old fixed cap), next
+    // cursor in X-Next-Cursor; ownership is re-applied on every page.
+    private static async Task<Ok<List<TicketDto>>> ListTickets(
+        ClaimsPrincipal user, SupportDbContext db, HttpResponse response, string? cursor, int? limit, CancellationToken ct)
     {
         var owned = OrderOwnership.OwnedOrderIds(db, user);
-        var tickets = await db.Tickets.AsNoTracking().Include(t => t.Messages)
+        var page = await db.Tickets.AsNoTracking().Include(t => t.Messages)
             .Where(t => owned.Contains(t.OrderId))
-            .OrderByDescending(t => t.CreatedAt).Take(100).ToListAsync(ct);
-        return TypedResults.Ok(tickets.Select(t => ToDto(t)).ToList());
+            .PageAsync(t => t.CreatedAt, t => t.Id, descending: true, cursor, KeysetPaging.ClampLimit(limit, 100, 100), ct);
+        KeysetPaging.WriteNextCursor(response, page.NextCursor);
+        return TypedResults.Ok(page.Items.Select(t => ToDto(t)).ToList());
     }
 
     // Ticket history for one order (drives the customer's "your requests" thread list on the order
     // support page). Owner-only: someone else's order id reads 404.
     private static async Task<Results<Ok<List<TicketDto>>, NotFound>> ListByOrder(
-        Guid orderId, ClaimsPrincipal user, SupportDbContext db, CancellationToken ct)
+        Guid orderId, ClaimsPrincipal user, SupportDbContext db, HttpResponse response, string? cursor, int? limit, CancellationToken ct)
     {
         if (!await OrderOwnership.OwnsOrderAsync(db, orderId, user, ct))
         {
             return TypedResults.NotFound();
         }
 
-        var tickets = await db.Tickets.AsNoTracking().Include(t => t.Messages)
-            .Where(t => t.OrderId == orderId).OrderByDescending(t => t.CreatedAt).ToListAsync(ct);
+        // Paged like the list above (audit E12): default and max 100, the next cursor in X-Next-Cursor.
+        var page = await db.Tickets.AsNoTracking().Include(t => t.Messages)
+            .Where(t => t.OrderId == orderId)
+            .PageAsync(t => t.CreatedAt, t => t.Id, descending: true, cursor, KeysetPaging.ClampLimit(limit, 100, 100), ct);
+        KeysetPaging.WriteNextCursor(response, page.NextCursor);
+        var tickets = page.Items.ToList();
         var attachments = await AttachmentsForTicketsAsync(db, tickets.Select(t => t.Id).ToList(), ct);
         return TypedResults.Ok(tickets.Select(t => ToDto(t, attachments)).ToList());
     }
@@ -303,15 +312,18 @@ public static class TicketEndpoints
     // The customer's refund/return requests for one order, each enriched with its live saga state
     // (defaults to "Requested" until the RMA saga has materialized its read-model row).
     private static async Task<Results<Ok<List<CustomerRmaDto>>, NotFound>> ListRmasByOrder(
-        Guid orderId, ClaimsPrincipal user, SupportDbContext db, CancellationToken ct)
+        Guid orderId, ClaimsPrincipal user, SupportDbContext db, HttpResponse response, string? cursor, int? limit, CancellationToken ct)
     {
         if (!await OrderOwnership.OwnsOrderAsync(db, orderId, user, ct))
         {
             return TypedResults.NotFound();
         }
 
-        var records = await db.RmaRequests.AsNoTracking().Include(r => r.Lines)
-            .Where(r => r.OrderId == orderId).OrderByDescending(r => r.CreatedAt).ToListAsync(ct);
+        var page = await db.RmaRequests.AsNoTracking().Include(r => r.Lines)
+            .Where(r => r.OrderId == orderId)
+            .PageAsync(r => r.CreatedAt, r => r.Id, descending: true, cursor, KeysetPaging.ClampLimit(limit, 100, 100), ct);
+        KeysetPaging.WriteNextCursor(response, page.NextCursor);
+        var records = page.Items.ToList();
         var states = await db.Rmas.AsNoTracking().Where(s => s.OrderId == orderId)
             .ToDictionaryAsync(s => s.CorrelationId, s => s.CurrentState, ct);
         return TypedResults.Ok(records.Select(r => new CustomerRmaDto(

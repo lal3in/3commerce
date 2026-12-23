@@ -935,6 +935,14 @@ namespace ThreeCommerce.Ordering.Infrastructure.Migrations
                     b.HasIndex("StorefrontId", "PublicOrderNumber")
                         .IsUnique();
 
+                    b.HasIndex("TenantId", "CreatedAt", "Id")
+                        .IsDescending(false, true, true)
+                        .HasDatabaseName("IX_Orders_TenantId_CreatedAt");
+
+                    b.HasIndex("UserId", "CreatedAt", "Id")
+                        .IsDescending(false, true, true)
+                        .HasDatabaseName("IX_Orders_UserId_CreatedAt");
+
                     b.ToTable("Orders", "ordering");
                 });
 

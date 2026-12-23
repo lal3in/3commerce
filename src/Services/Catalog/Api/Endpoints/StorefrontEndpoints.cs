@@ -8,6 +8,7 @@ using ThreeCommerce.BuildingBlocks.Contracts.Catalog;
 using ThreeCommerce.BuildingBlocks.Contracts.Supply;
 using ThreeCommerce.BuildingBlocks.Infrastructure.Audit;
 using ThreeCommerce.BuildingBlocks.Infrastructure.Auth;
+using ThreeCommerce.BuildingBlocks.Infrastructure.Web;
 using ThreeCommerce.BuildingBlocks.Infrastructure.StorefrontAccess;
 using ThreeCommerce.Catalog.Domain;
 using ThreeCommerce.Catalog.Infrastructure;
@@ -768,8 +769,11 @@ public static class StorefrontEndpoints
             string.Equals(v.Currency, currency, StringComparison.OrdinalIgnoreCase)
             || v.Prices.Any(p => string.Equals(p.Currency, currency, StringComparison.OrdinalIgnoreCase)));
 
+    // Keyset-paged (audit E12, ADR-0097): the storefront's publications in product-id order (ids are time-ordered
+    // v7) — ?cursor=&limit= (default and max 200), the next cursor in X-Next-Cursor. Only the page's products (and
+    // their variants/prices) are loaded, not the whole catalogue of a 10k-product store.
     private static async Task<Results<Ok<List<StorefrontProductResponse>>, NotFound>> ListStorefrontProducts(
-        Guid id, ClaimsPrincipal user, CatalogDbContext db, CancellationToken cancellationToken)
+        Guid id, string? cursor, int? limit, ClaimsPrincipal user, CatalogDbContext db, HttpResponse response, CancellationToken cancellationToken)
     {
         var storefront = await db.Storefronts.AsNoTracking().SingleOrDefaultAsync(s => s.Id == id, cancellationToken);
         if (storefront is null || !AdminTenant.Owns(user, storefront.TenantId))
@@ -777,13 +781,15 @@ public static class StorefrontEndpoints
             return TypedResults.NotFound();
         }
 
-        var publications = await db.ProductPublications.AsNoTracking()
-            .Where(p => p.StorefrontId == id).ToListAsync(cancellationToken);
-        var productIds = publications.Select(p => p.ProductId).ToList();
+        var page = await db.ProductPublications.AsNoTracking()
+            .Where(p => p.TenantId == storefront.TenantId && p.StorefrontId == id)
+            .PageAsync(p => p.ProductId, p => p.ProductId, descending: false, cursor, KeysetPaging.ClampLimit(limit, 200, 200), cancellationToken);
+        KeysetPaging.WriteNextCursor(response, page.NextCursor);
+        var productIds = page.Items.Select(p => p.ProductId).ToList();
         var products = await db.Products.AsNoTracking().Include(p => p.Variants).ThenInclude(v => v.Prices)
             .Where(p => productIds.Contains(p.Id)).ToDictionaryAsync(p => p.Id, cancellationToken);
 
-        var rows = publications
+        var rows = page.Items
             .Select(pub =>
             {
                 products.TryGetValue(pub.ProductId, out var product);
@@ -791,7 +797,6 @@ public static class StorefrontEndpoints
                     pub.ProductId, product?.Title ?? "(unknown)", pub.State.ToString(), storefront.Currency,
                     product is not null && IsPricedForCurrency(product, storefront.Currency));
             })
-            .OrderBy(r => r.Title)
             .ToList();
         return TypedResults.Ok(rows);
     }

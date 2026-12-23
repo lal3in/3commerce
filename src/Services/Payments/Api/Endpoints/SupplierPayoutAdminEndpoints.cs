@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using ThreeCommerce.BuildingBlocks.Infrastructure.Audit;
 using ThreeCommerce.BuildingBlocks.Infrastructure.Auth;
 using ThreeCommerce.BuildingBlocks.Infrastructure.Authz;
+using ThreeCommerce.BuildingBlocks.Infrastructure.Web;
 using ThreeCommerce.Payments.Domain;
 using ThreeCommerce.Payments.Infrastructure;
 
@@ -192,7 +193,8 @@ public static class SupplierPayoutAdminEndpoints
     }
 
     private static async Task<Results<Ok<List<PayoutInstructionDto>>, ProblemHttpResult>> ListInstructions(
-        Guid? tenantId, Guid? supplierEntityId, ClaimsPrincipal user, PaymentsDbContext db, CancellationToken ct)
+        Guid? tenantId, Guid? supplierEntityId, string? cursor, int? limit, ClaimsPrincipal user, PaymentsDbContext db,
+        HttpResponse response, CancellationToken ct)
     {
         if (AdminTenant.Resolve(user, tenantId, out var tenant) is { } forbidden)
         {
@@ -205,11 +207,10 @@ public static class SupplierPayoutAdminEndpoints
             query = query.Where(i => i.SupplierEntityId == supplierEntityId);
         }
 
-        var instructions = await query
-            .OrderByDescending(i => i.CreatedAt)
-            .Select(i => ToDto(i))
-            .ToListAsync(ct);
-        return TypedResults.Ok(instructions);
+        // Keyset-paged (audit E12, ADR-0097): newest first, ?cursor=&limit= (default and max 200), next cursor in X-Next-Cursor.
+        var page = await query.PageAsync(i => i.CreatedAt, i => i.Id, descending: true, cursor, KeysetPaging.ClampLimit(limit, 200, 200), ct);
+        KeysetPaging.WriteNextCursor(response, page.NextCursor);
+        return TypedResults.Ok(page.Items.Select(ToDto).ToList());
     }
 
     private static async Task<Results<Created<PayoutInstructionDto>, NotFound, Conflict<string>, ProblemHttpResult>> CreateInstruction(

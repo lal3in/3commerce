@@ -6,6 +6,7 @@ using Microsoft.EntityFrameworkCore;
 using ThreeCommerce.BuildingBlocks.Contracts.Entity;
 using ThreeCommerce.BuildingBlocks.Infrastructure.Audit;
 using ThreeCommerce.BuildingBlocks.Infrastructure.Auth;
+using ThreeCommerce.BuildingBlocks.Infrastructure.Web;
 using ThreeCommerce.Entity.Domain;
 using ThreeCommerce.Entity.Infrastructure;
 
@@ -112,16 +113,26 @@ public static class EntityEndpoints
         return group;
     }
 
+    private sealed record EntityRow(
+        Guid Id, Guid TenantId, EntityType Type, string LegalName, string? TradingName, string DisplayName,
+        EntityRecordStatus Status, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt);
+
     private static async Task<Ok<List<EntitySummaryResponse>>> List(
         Guid tenantId,
+        string? cursor,
+        int? limit,
         EntityDbContext db,
+        HttpResponse response,
         CancellationToken cancellationToken)
     {
-        var entities = await db.Entities.AsNoTracking()
+        // Keyset-paged (audit E12, ADR-0097): by display name, ?cursor=&limit= (default and max 200), the next cursor in
+        // X-Next-Cursor. The tenant filter is re-applied on every page.
+        var page = await db.Entities.AsNoTracking()
             .Where(e => e.TenantId == tenantId && e.Status != EntityRecordStatus.Archived)
-            .OrderBy(e => e.DisplayName)
-            .Select(e => new { e.Id, e.TenantId, e.Type, e.LegalName, e.TradingName, e.DisplayName, e.Status, e.CreatedAt, e.UpdatedAt })
-            .ToListAsync(cancellationToken);
+            .Select(e => new EntityRow(e.Id, e.TenantId, e.Type, e.LegalName, e.TradingName, e.DisplayName, e.Status, e.CreatedAt, e.UpdatedAt))
+            .PageAsync(e => e.DisplayName, e => e.Id, descending: false, cursor, KeysetPaging.ClampLimit(limit, 200, 200), cancellationToken);
+        KeysetPaging.WriteNextCursor(response, page.NextCursor);
+        var entities = page.Items;
 
         // A supplier is an entity that has started supplier onboarding; expose its onboarding state so the
         // admin Suppliers page can filter to suppliers and show the approval status (null = not a supplier).
