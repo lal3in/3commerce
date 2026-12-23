@@ -405,6 +405,9 @@ namespace ThreeCommerce.Payments.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<DateTimeOffset?>("ConfigAsOf")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("ReceivableAccountCode")
                         .IsRequired()
                         .HasMaxLength(80)

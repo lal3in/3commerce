@@ -1015,6 +1015,9 @@ namespace ThreeCommerce.Catalog.Infrastructure.Migrations
                     b.Property<bool>("Approved")
                         .HasColumnType("boolean");
 
+                    b.Property<DateTimeOffset?>("AsOf")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uuid");
 
@@ -1034,6 +1037,9 @@ namespace ThreeCommerce.Catalog.Infrastructure.Migrations
                     b.Property<string>("Code")
                         .HasMaxLength(3)
                         .HasColumnType("character varying(3)");
+
+                    b.Property<DateTimeOffset?>("AsOf")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<int>("DecimalPlaces")
                         .HasColumnType("integer");
@@ -1121,6 +1127,9 @@ namespace ThreeCommerce.Catalog.Infrastructure.Migrations
 
                     b.Property<int>("StockQuantity")
                         .HasColumnType("integer");
+
+                    b.Property<long?>("StockVersion")
+                        .HasColumnType("bigint");
 
                     b.Property<int?>("WeightGrams")
                         .HasColumnType("integer");
