@@ -24,7 +24,7 @@
         <tbody>
         @foreach (var mapping in _mappings)
         {
-            <tr style="border-bottom:1px solid #f3f4f6;"><td style="padding:.4rem;"><code>@mapping.LedgerAccountCode</code></td><td><code>@mapping.XeroAccountCode</code></td><td>@ScopeLabel(mapping.Scope)</td><td>@Target(mapping)</td><td>@(mapping.Active ? L["Common.Yes"] : L["Common.No"])</td><td><button @onclick="() => Edit(mapping)" title="@L["XeroMap.Edit.Tip"]">@L["Common.Edit"]</button> <button @onclick="() => Delete(mapping.Id)" title="@L["XeroMap.Delete.Tip"]" style="color:#b91c1c;">@L["Common.Delete"]</button></td></tr>
+            <tr style="border-bottom:1px solid #f3f4f6;"><td style="padding:.4rem;"><code>@mapping.LedgerAccountCode</code></td><td><code>@mapping.XeroAccountCode</code></td><td>@ScopeLabel(mapping.Scope)</td><td>@Target(mapping)</td><td>@(mapping.Active ? L["Common.Yes"] : L["Common.No"])</td><td><button @onclick="() => Edit(mapping)" title="@L["XeroMap.Edit.Tip"]">@L["Common.Edit"]</button> <ConfirmButton OnConfirm="() => Delete(mapping.Id)" Tip="@L["XeroMap.Delete.Tip"]" Style="color:#b91c1c;" Label="@L["Common.Delete"]" /></td></tr>
         }
         </tbody>
     </table>

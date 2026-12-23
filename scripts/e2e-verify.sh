@@ -606,6 +606,12 @@
 #       open intent, publishes EntitlementsRevoked (whole order) + audits each; a partial refund changes nothing; a lost
 #       chargeback of a renewal cancels only its subscription and revokes only its line, once; Entitlement cancels the
 #       whole order's access or only the named line, never another order's / tenant's, idempotently
+#   A3zz24 Unit · admin UI safety (ADR-0104, audit E13; src/Admin/tests AdminPermissionsTests + ResxCompletenessTests): the
+#       operator is offered refunds / subscription renew+cancel / role management only with payment.refund /
+#       subscription.manage / rbac.role.manage (platform-only keys need platform staff; an unreadable answer denies and is
+#       re-asked; read once per circuit); every admin string key exists in all 6 locales except the shrink-only
+#       ResxKnownUntranslated.txt list; live: e2e-admin/destructive-confirm.spec.ts (Catalog Delete, Xero mapping Delete,
+#       Subscriptions Cancel arm to a "Confirm?" and disarm on focus loss) runs with the L20 admin specs
 #   A4  Integration · spine: outbox atomicity, durable redelivery, inbox idempotency
 #       (every fixture's teardown also fails the run if a test left a service host running —
 #       TestHostTracker; the check below treats an xUnit 'Cleanup Failure' as a failure)
@@ -1797,6 +1803,11 @@ run_automated() {
   if dotnet test "$ROOT/3commerce.sln" --no-build \
       --filter 'Category!=Integration&(FullyQualifiedName~SubscriptionRenewSafetyTests|FullyQualifiedName~SubscriptionDunningTests|FullyQualifiedName~EntitlementRevocationTests)' 2>&1 \
       | grep -q 'Failed: *0'; then pass "A3zz19 subscription renew safety"; else fail "A3zz19 subscription renew safety"; fi
+
+  stage "A3zz24 Admin UI safety (ADR-0104) — permission-gated buttons, resx completeness across the 6 locales"
+  if dotnet test "$ROOT/src/Admin/tests/3commerce.Admin.Tests.csproj" --no-build \
+      --filter 'FullyQualifiedName~AdminPermissionsTests|FullyQualifiedName~ResxCompletenessTests' 2>&1 \
+      | grep -q 'Failed: *0'; then pass "A3zz24 admin UI safety"; else fail "A3zz24 admin UI safety"; fi
 
   stage "A3zz20 Stripe processing fee read from the balance transaction, booked once, never refunded (ADR-0097)"
   if dotnet test "$ROOT/3commerce.sln" --no-build \

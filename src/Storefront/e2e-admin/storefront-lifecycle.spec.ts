@@ -57,7 +57,9 @@ test.describe("Commerce ops storefront lifecycle", () => {
     await expect(stateCell).toHaveText("Preview");
 
     // Archive is terminal — the admin list excludes Archived storefronts, so the row disappears.
+    // Archive asks first (audit E13): the first click arms it, the second confirms.
     await row.getByRole("button", { name: "Archive" }).click();
+    await row.getByRole("button", { name: /confirm/i }).click();
     await expect(page.getByText("Storefront archive requested.")).toBeVisible();
     await expect(row).toHaveCount(0);
   });

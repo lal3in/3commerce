@@ -52,7 +52,7 @@
                     <td style="text-align:center;">@p.TotalStock</td>
                     <td style="text-align:right; white-space:nowrap;">
                         <button @onclick="() => EditProduct(p.Id)" title="@L["Catalog.Edit.Tip"]" style="padding:.2rem .6rem;">@L["Common.Edit"]</button>
-                        <button @onclick="() => DeleteProduct(p.Id)" title="@L["Catalog.Delete.Tip"]" style="padding:.2rem .6rem; color:#b91c1c;">@L["Common.Delete"]</button>
+                        <ConfirmButton OnConfirm="() => DeleteProduct(p.Id)" Tip="@L["Catalog.Delete.Tip"]" Style="padding:.2rem .6rem; color:#b91c1c;" Label="@L["Common.Delete"]" />
                     </td>
                 </tr>
             }

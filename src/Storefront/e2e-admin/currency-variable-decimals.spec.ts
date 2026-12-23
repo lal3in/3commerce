@@ -80,7 +80,9 @@ test("a disabled currency is not offered for a new storefront", async ({ page })
   // (Currencies.razor: <button ... @onclick="() => ToggleAsync(c.Code, false)">Disable</button>).
   const row = page.locator("tr").filter({ has: page.getByText(code, { exact: true }) });
   await expect(row.getByRole("button", { name: "Disable", exact: true })).toBeVisible({ timeout: 10_000 });
+  // Disable asks first (audit E13): the first click arms it, the second confirms.
   await row.getByRole("button", { name: "Disable", exact: true }).click();
+  await row.getByRole("button", { name: /confirm/i }).click();
 
   // ToggleAsync reloads the list; the row now shows the "Disabled" status badge.
   await page.waitForTimeout(1500);

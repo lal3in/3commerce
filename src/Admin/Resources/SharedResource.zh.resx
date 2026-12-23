@@ -1903,4 +1903,7 @@
   <data name="StepUp.Wrong" xml:space="preserve"><value>验证码无效——请等待下一个代码后重试。错误的代码会计入账户锁定次数。</value></data>
   <data name="StepUp.TooMany" xml:space="preserve"><value>尝试次数过多——请等待一分钟后重试。</value></data>
   <data name="StepUp.Again" xml:space="preserve"><value>已验证，但操作仍需检查——请输入下一个代码。</value></data>
+  <data name="Common.PermissionRequired.Tip" xml:space="preserve"><value>你没有 {0} 权限——请联系管理员将其添加到你的某个角色。</value></data>
+  <data name="Common.LoadMore" xml:space="preserve"><value>加载更多</value></data>
+  <data name="Common.Truncated" xml:space="preserve"><value>仅显示前 {0} 行，还有更多。</value></data>
 </root>

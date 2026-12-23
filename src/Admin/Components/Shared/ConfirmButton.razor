@@ -1,0 +1,28 @@
+@* Two-click destructive button (audit E13): the first click only arms it and the label turns into the confirm
+   text; the second click runs OnConfirm. Losing focus (clicking elsewhere / tabbing away) disarms it, so a stray
+   armed button never lingers. Same convention as the Orders cancel/refund, Reviews and Rbac confirms. *@
+<button type="button" @onclick="ClickAsync" @onfocusout="Disarm" disabled="@Disabled" title="@Tip"
+        data-armed="@(_armed ? "true" : "false")" style="@StyleAttr">@(_armed ? (ConfirmLabel ?? L["Common.Confirm"]) : Label)</button>
+
+@code {
+    [Parameter, EditorRequired] public string Label { get; set; } = "";
+    /// <summary>Text while armed; defaults to "Confirm?".</summary>
+    [Parameter] public string? ConfirmLabel { get; set; }
+    [Parameter] public string? Tip { get; set; }
+    [Parameter] public string? Style { get; set; }
+    [Parameter] public bool Disabled { get; set; }
+    [Parameter, EditorRequired] public EventCallback OnConfirm { get; set; }
+
+    private bool _armed;
+
+    private string StyleAttr => (_armed ? "color:#b91c1c; font-weight:600; " : "") + Style;
+
+    private async Task ClickAsync()
+    {
+        if (!_armed) { _armed = true; return; }
+        _armed = false;
+        await OnConfirm.InvokeAsync();
+    }
+
+    private void Disarm() => _armed = false;
+}
