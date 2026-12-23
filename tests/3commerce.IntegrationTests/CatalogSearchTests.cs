@@ -137,7 +137,10 @@ public class CatalogSearchTests(Phase2Fixture fixture) : IAsyncLifetime
         var db = scope.ServiceProvider.GetRequiredService<CatalogDbContext>();
         var touched = await db.Products.CountAsync(p => p.SupplierRef!.StartsWith("sample:") && p.UpdatedAt >= before);
         Assert.Equal(0, touched);
-        Assert.Equal(0, await db.Set<OutboxMessage>().CountAsync());
+        // Nothing re-announced: no ProductUpserted staged. The run's own audit entry (AuditEntryRecorded, ADR-0098) is
+        // expected and may still be waiting for the delivery service, so it is not counted.
+        var staged = await db.Set<OutboxMessage>().Select(m => m.MessageType).ToListAsync();
+        Assert.DoesNotContain(staged, type => !type.Contains("AuditEntryRecorded"));
     }
 
     [Fact]
