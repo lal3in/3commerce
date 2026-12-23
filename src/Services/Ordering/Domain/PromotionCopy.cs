@@ -65,6 +65,9 @@ public class PromotionCopy
     /// <summary>Inclusive end of the active window (UTC); null = open-ended (never expires).</summary>
     public DateTimeOffset? ActiveUntil { get; set; }
 
+    /// <summary>The publisher's AsOf of the message this copy last applied (ADR-0100); null = none carried one yet.</summary>
+    public DateTimeOffset? AsOf { get; set; }
+
     /// <summary>
     /// The coupon code that gates this promotion (ADR-0052), projected from Catalog in its canonical
     /// trimmed-UPPERCASE form. Null/empty = the promotion is AUTOMATIC and applies without a code

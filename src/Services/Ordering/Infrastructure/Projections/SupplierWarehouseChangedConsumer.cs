@@ -1,6 +1,7 @@
 using MassTransit;
 using Microsoft.EntityFrameworkCore;
 using ThreeCommerce.BuildingBlocks.Contracts.Entity;
+using ThreeCommerce.BuildingBlocks.Infrastructure.Messaging;
 using ThreeCommerce.Ordering.Domain;
 
 namespace ThreeCommerce.Ordering.Infrastructure.Projections;
@@ -9,7 +10,7 @@ namespace ThreeCommerce.Ordering.Infrastructure.Projections;
 /// Keeps the local <see cref="SupplierWarehouseCopy"/> current from the Entity service's
 /// <see cref="SupplierWarehouseChanged"/> (ADR-0008). Each event carries the current warehouse address, so
 /// the upsert is idempotent — mirrors <c>SupplierApprovalChangedConsumer</c>. "Collect at warehouse"
-/// checkout reads this to stamp the warehouse address onto the order.
+/// checkout reads this to stamp the warehouse address onto the order. Versioned by <c>AsOf</c> (ADR-0100).
 /// </summary>
 public sealed class SupplierWarehouseChangedConsumer(OrderingDbContext db) : IConsumer<SupplierWarehouseChanged>
 {
@@ -31,6 +32,10 @@ public sealed class SupplierWarehouseChangedConsumer(OrderingDbContext db) : ICo
             };
             db.SupplierWarehouseCopies.Add(copy);
         }
+        else if (!ProjectionVersion.Accepts(copy.AsOf, m.AsOf))
+        {
+            return; // an older (overtaken or retried) message: the copy already holds newer state (ADR-0100)
+        }
 
         copy.TenantId = m.TenantId;
         copy.Name = m.SupplierName;
@@ -41,6 +46,7 @@ public sealed class SupplierWarehouseChangedConsumer(OrderingDbContext db) : ICo
         copy.Postcode = m.Postcode;
         copy.CountryCode = m.CountryCode;
         copy.UpdatedAt = context.SentTime ?? DateTimeOffset.UtcNow;
+        copy.AsOf = ProjectionVersion.Next(copy.AsOf, m.AsOf);
         await db.SaveChangesAsync(context.CancellationToken);
     }
 }

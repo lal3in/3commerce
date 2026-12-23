@@ -47,4 +47,10 @@ public sealed class StorefrontLedgerAccounts
     /// </summary>
     public string TaxJurisdiction { get; set; } = string.Empty;
     public DateTimeOffset UpdatedAt { get; set; }
+
+    /// <summary>
+    /// The <c>AsOf</c> of the storefront config this row last applied (ADR-0100): an older snapshot (an overtaken or
+    /// retried message) is dropped, so an old tax rate or account code never comes back. Null = none carried one yet.
+    /// </summary>
+    public DateTimeOffset? ConfigAsOf { get; set; }
 }

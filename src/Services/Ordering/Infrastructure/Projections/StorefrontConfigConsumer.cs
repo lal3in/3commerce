@@ -1,5 +1,6 @@
 using MassTransit;
 using ThreeCommerce.BuildingBlocks.Contracts.Catalog;
+using ThreeCommerce.BuildingBlocks.Infrastructure.Messaging;
 using ThreeCommerce.Ordering.Domain;
 
 namespace ThreeCommerce.Ordering.Infrastructure.Projections;
@@ -48,10 +49,13 @@ public sealed class StorefrontConfigConsumer(OrderingDbContext db) : IConsumer<S
             : StorefrontVisibility.Private;
         copy.IsPreview = m.IsPreview;
         copy.AccessVersion = m.AccessVersion ?? string.Empty;
-        copy.ConfigAsOf = m.AsOf ?? copy.ConfigAsOf;
+        copy.ConfigAsOf = ProjectionVersion.Next(copy.ConfigAsOf, m.AsOf);
     }
 
-    /// <summary>True when the copy already holds a newer snapshot than <paramref name="m"/> (ties apply; a null AsOf applies as before).</summary>
+    /// <summary>
+    /// True when the copy already holds a newer snapshot than <paramref name="m"/> — the shared rule of ADR-0100: ties
+    /// apply; a message without AsOf applies only while the copy holds none (it is the oldest possible otherwise).
+    /// </summary>
     public static bool IsStale(StorefrontTaxCopy copy, StorefrontConfigChanged m) =>
-        m.AsOf is { } incoming && copy.ConfigAsOf is { } held && incoming < held;
+        !ProjectionVersion.Accepts(copy.ConfigAsOf, m.AsOf);
 }

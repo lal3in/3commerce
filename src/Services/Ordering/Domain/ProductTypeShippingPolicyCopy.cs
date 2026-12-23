@@ -13,6 +13,9 @@ public class ProductTypeShippingPolicyCopy
     public Guid TenantId { get; init; }
     public string RequiresShippingTypes { get; set; } = string.Empty;
 
+    /// <summary>The publisher's AsOf of the message this copy last applied (ADR-0100); null = none carried one yet.</summary>
+    public DateTimeOffset? AsOf { get; set; }
+
     public bool RequiresShipping(ProductType type)
     {
         if (string.IsNullOrWhiteSpace(RequiresShippingTypes))

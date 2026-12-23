@@ -18,6 +18,9 @@ public class ProductCopy
     public string? ImageUrl { get; set; }
     public List<ProductVariantCopy> Variants { get; init; } = [];
 
+    /// <summary>The publisher's AsOf of the message this copy last applied (ADR-0100); null = none carried one yet.</summary>
+    public DateTimeOffset? AsOf { get; set; }
+
     /// <summary>
     /// Per-destination ship rules projected from Catalog (ADR-0008). EMPTY = no per-country overrides
     /// (worldwide, taxed, shipping charged as normal). Checkout resolves the rule via <see cref="RuleFor"/>.

@@ -15,4 +15,7 @@ public sealed class SupportedCurrency
     public int DecimalPlaces { get; set; } = 2;
     public bool Enabled { get; set; } = true;
     public DateTimeOffset UpdatedAt { get; set; }
+
+    /// <summary>The publisher's AsOf of the message this row last applied (ADR-0100); null = none carried one yet.</summary>
+    public DateTimeOffset? AsOf { get; set; }
 }

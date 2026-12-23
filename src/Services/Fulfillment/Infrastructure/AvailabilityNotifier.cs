@@ -65,15 +65,19 @@ public sealed class AvailabilityNotifier(FulfillmentDbContext db, IPublishEndpoi
         }
     }
 
-    // One atomic upsert: takes the key's row lock (held to commit) and returns the new version. Schema-qualified (ADR-0022).
+    // One atomic upsert: takes the key's row lock (held to commit) and returns the new version. The version is a hybrid
+    // clock — the database clock in microseconds since the epoch, or the held version + 1 when that is larger — so it
+    // strictly increases per key AND survives a restore of this database from a backup (a plain counter restarting at 1
+    // would be ignored by Catalog until it overtook the old value). Schema-qualified (ADR-0022).
     private async Task<long> NextVersionAsync(Guid tenantId, Guid productId, Guid? variantId, CancellationToken ct)
     {
         var variantKey = variantId ?? Guid.Empty;
         var versions = await db.Database.SqlQuery<long>(
             $"""
             INSERT INTO fulfillment."AvailabilityVersions" AS v ("TenantId", "ProductId", "VariantKey", "Version")
-            VALUES ({tenantId}, {productId}, {variantKey}, 1)
-            ON CONFLICT ("TenantId", "ProductId", "VariantKey") DO UPDATE SET "Version" = v."Version" + 1
+            VALUES ({tenantId}, {productId}, {variantKey}, (extract(epoch FROM clock_timestamp()) * 1000000)::bigint)
+            ON CONFLICT ("TenantId", "ProductId", "VariantKey") DO UPDATE
+            SET "Version" = GREATEST(v."Version" + 1, (extract(epoch FROM clock_timestamp()) * 1000000)::bigint)
             RETURNING v."Version" AS "Value"
             """).ToListAsync(ct);
         return versions.Single();
