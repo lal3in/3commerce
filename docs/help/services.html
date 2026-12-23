@@ -171,6 +171,21 @@
           <li>Add a Sydney head office establishment and bind the AU storefront to it (Admin <b>Entities → Details → Seller of record</b>, then <b>Commerce ops → Manage</b>).</li>
           <li>Duplicate a storefront: the copy keeps the same jurisdiction and establishment.</li>
         </ul>
+        <h2 id="list-paging">List paging <span style="opacity:.6">(every service &mdash; ADR-0103)</span></h2>
+        <p>Lists that grow with tenant data are paged by an opaque keyset cursor: <code>?cursor=&amp;limit=</code>. The response body stays a JSON array; the next page's cursor is the <code>X-Next-Cursor</code> response header (absent on the last page). <code>limit</code> is clamped to its maximum and an omitted <code>limit</code> keeps the old row count. A malformed cursor is a 400 problem+json. The tenant/owner filter is applied on every page, so a cursor never reaches another tenant's rows. Paging walks every row exactly once, even when rows share a timestamp.</p>
+        <table><thead><tr><th>Method</th><th>Path</th><th>Auth</th><th>Default / max, order</th></tr></thead><tbody>
+              <tr><td><code>GET</code></td><td><code>/api/ordering/orders</code></td><td>session</td><td>50 / 100, newest first (served by <code>IX_Orders_UserId_CreatedAt</code>)</td></tr>
+              <tr><td><code>GET</code></td><td><code>/api/ordering/admin/orders</code></td><td>admin</td><td>200 / 200, newest first, with the existing filters &mdash; older orders are reachable instead of cut off (<code>IX_Orders_TenantId_CreatedAt</code>)</td></tr>
+              <tr><td><code>GET</code></td><td><code>/api/catalog/admin/storefronts/{id}/products</code> &middot; <code>/admin/offers</code> &middot; <code>/admin/reviews</code></td><td>admin</td><td>200 / 200 (storefront products by product id, offers by priority, reviews newest first)</td></tr>
+              <tr><td><code>GET</code></td><td><code>/api/catalog/products/{productId}/reviews</code></td><td>anonymous</td><td>50 / 100, newest first; the aggregate rating always spans every review</td></tr>
+              <tr><td><code>GET</code></td><td><code>/api/entity/entities</code></td><td>admin</td><td>200 / 200, by display name</td></tr>
+              <tr><td><code>GET</code></td><td><code>/api/payments/admin/ledger/balances</code> &middot; <code>/admin/supplier-payouts/instructions</code></td><td>admin</td><td>200 / 200 (balances by currency then account; instructions newest first)</td></tr>
+              <tr><td><code>GET</code></td><td><code>/api/support/tickets</code> &middot; <code>/tickets/by-order/{orderId}</code> &middot; <code>/tickets/rmas/by-order/{orderId}</code></td><td>session</td><td>100 / 100, newest first</td></tr>
+        </tbody></table>
+        <p><b>Use cases</b></p><ul>
+          <li>Admin Orders, Reviews, Offers, Entities, Supplier payouts and a storefront's product list show the first page and a <em>Load more</em> button with a note that more rows exist &mdash; a long list is never silently cut off.</li>
+          <li>The storefront account page pages the order history with <em>Older orders</em> / <em>Newest orders</em> links (<code>/account?orders=&lt;cursor&gt;</code>).</li>
+        </ul>
         <h2 id="product-sellability">Product sellability <span style="opacity:.6">(Catalog <code>/api/catalog</code> → Ordering <code>/api/ordering</code> — ADR-0079)</span></h2>
         <p>Ordering sells a product on a storefront only while Catalog says it is <b>Active</b> and <b>published on that storefront</b> — the rule the public catalog shows by. Catalog tells Ordering with two events through the outbox: <code>ProductStatusChanged</code> (Active / Inactive / Deleted — Deleted is terminal) on every product create, save and delete, and <code>ProductPublicationChanged</code> on publish, unpublish and storefront duplication. Each carries <code>asOf</code>, so an older message never overwrites a newer state. A missing fact counts as not sellable. Deleting a product also deactivates all of its offers.</p>
         <table><thead><tr><th>Method</th><th>Path</th><th>Auth</th><th>Purpose</th></tr></thead><tbody>

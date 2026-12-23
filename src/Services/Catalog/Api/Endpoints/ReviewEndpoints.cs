@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
 using ThreeCommerce.BuildingBlocks.Infrastructure.Audit;
 using ThreeCommerce.BuildingBlocks.Infrastructure.Auth;
+using ThreeCommerce.BuildingBlocks.Infrastructure.Web;
 using ThreeCommerce.Catalog.Domain;
 using ThreeCommerce.Catalog.Infrastructure;
 
@@ -33,29 +34,38 @@ public static class ReviewEndpoints
         return app;
     }
 
-    private static async Task<Ok<ReviewSummaryDto>> ListForProduct(Guid productId, CatalogDbContext db, CancellationToken ct)
+    // Public and unauthenticated, so bounded (audit E12, ADR-0103): the aggregate rating is computed in SQL over every
+    // rated review, while the entries are keyset-paged newest-first — ?cursor=&limit= (default 50, max 100), the next
+    // cursor in X-Next-Cursor — each page carrying its own replies oldest-first.
+    private static async Task<Ok<ReviewSummaryDto>> ListForProduct(
+        Guid productId, string? cursor, int? limit, CatalogDbContext db, HttpResponse response, CancellationToken ct)
     {
-        var all = await db.ProductReviews.AsNoTracking()
-            .Where(r => r.ProductId == productId)
-            .OrderBy(r => r.CreatedAt)
-            .ToListAsync(ct);
+        var page = await db.ProductReviews.AsNoTracking()
+            .Where(r => r.ProductId == productId && r.ParentId == null)
+            .PageAsync(r => r.CreatedAt, r => r.Id, descending: true, cursor, KeysetPaging.ClampLimit(limit, 50, 100), ct);
+        KeysetPaging.WriteNextCursor(response, page.NextCursor);
 
-        // Replies grouped under their parent; top-level entries (reviews + comments) newest-first, each
-        // carrying its replies oldest-first (a conversation reads top-to-bottom).
-        var repliesByParent = all.Where(r => r.ParentId is not null)
-            .GroupBy(r => r.ParentId!.Value)
+        var parentIds = page.Items.Select(r => r.Id).ToList();
+        var replies = parentIds.Count == 0
+            ? []
+            : await db.ProductReviews.AsNoTracking()
+                .Where(r => r.ProductId == productId && r.ParentId != null && parentIds.Contains(r.ParentId.Value))
+                .OrderBy(r => r.CreatedAt).ThenBy(r => r.Id)
+                .ToListAsync(ct);
+        var repliesByParent = replies.GroupBy(r => r.ParentId!.Value)
             .ToDictionary(g => g.Key, g => g.Select(ToReplyDto).ToList());
 
-        var topLevel = all.Where(r => r.ParentId is null)
-            .OrderByDescending(r => r.CreatedAt)
+        var topLevel = page.Items
             .Select(r => new ReviewDto(r.Id, r.AuthorName, r.Rating, r.Comment, r.CreatedAt,
-                repliesByParent.TryGetValue(r.Id, out var replies) ? replies : []))
+                repliesByParent.TryGetValue(r.Id, out var rs) ? rs : []))
             .ToList();
 
         // Only rating reviews feed the aggregate; comments/replies (no rating) are excluded.
-        var rated = all.Where(r => r.ParentId is null && r.Rating is not null).Select(r => r.Rating!.Value).ToList();
-        var average = rated.Count == 0 ? 0 : Math.Round(rated.Average(), 2);
-        return TypedResults.Ok(new ReviewSummaryDto(productId, average, rated.Count, topLevel));
+        var rated = db.ProductReviews.AsNoTracking()
+            .Where(r => r.ProductId == productId && r.ParentId == null && r.Rating != null);
+        var count = await rated.CountAsync(ct);
+        var average = count == 0 ? 0 : Math.Round(await rated.AverageAsync(r => (double)r.Rating!.Value, ct), 2);
+        return TypedResults.Ok(new ReviewSummaryDto(productId, average, count, topLevel));
     }
 
     private static ReplyDto ToReplyDto(ProductReview r) => new(r.Id, r.AuthorName, r.Comment ?? string.Empty, r.CreatedAt);
@@ -145,20 +155,20 @@ public static class ReviewEndpoints
 
     // Reviews carry no tenant of their own: a review is its product's (audit D3, ADR-0093).
     private static async Task<Results<Ok<List<AdminReviewDto>>, ProblemHttpResult>> ListRecent(
-        Guid? tenantId, ClaimsPrincipal user, CatalogDbContext db, CancellationToken ct)
+        Guid? tenantId, string? cursor, int? limit, ClaimsPrincipal user, CatalogDbContext db, HttpResponse response, CancellationToken ct)
     {
         if (AdminTenant.Resolve(user, tenantId, out var tenant) is { } forbidden)
         {
             return forbidden;
         }
 
-        var reviews = await db.ProductReviews.AsNoTracking()
-            .Join(db.Products.AsNoTracking().Where(p => p.TenantId == tenant), r => r.ProductId, p => p.Id, (r, p) => new { r, p })
-            .OrderByDescending(x => x.r.CreatedAt)
-            .Take(200)
-            .Select(x => new AdminReviewDto(
-                x.r.Id, x.r.ProductId, x.p.Title, x.p.Slug, x.r.AuthorName, x.r.Rating, x.r.Comment, x.r.CreatedAt))
-            .ToListAsync(ct);
+        // Keyset-paged (audit E12, ADR-0103): newest first, ?cursor=&limit= (default and max 200), next cursor in X-Next-Cursor.
+        var page = await db.ProductReviews.AsNoTracking()
+            .Join(db.Products.AsNoTracking().Where(p => p.TenantId == tenant), r => r.ProductId, p => p.Id, (r, p) => new { Review = r, Product = p })
+            .PageAsync(x => x.Review.CreatedAt, x => x.Review.Id, descending: true, cursor, KeysetPaging.ClampLimit(limit, 200, 200), ct);
+        KeysetPaging.WriteNextCursor(response, page.NextCursor);
+        var reviews = page.Items.Select(x => new AdminReviewDto(
+            x.Review.Id, x.Review.ProductId, x.Product.Title, x.Product.Slug, x.Review.AuthorName, x.Review.Rating, x.Review.Comment, x.Review.CreatedAt)).ToList();
         return TypedResults.Ok(reviews);
     }
 

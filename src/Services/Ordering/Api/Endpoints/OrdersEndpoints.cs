@@ -6,6 +6,7 @@ using ThreeCommerce.BuildingBlocks.Contracts.Ordering;
 using ThreeCommerce.BuildingBlocks.Contracts.Tax;
 using ThreeCommerce.BuildingBlocks.Infrastructure.Audit;
 using ThreeCommerce.BuildingBlocks.Infrastructure.Auth;
+using ThreeCommerce.BuildingBlocks.Infrastructure.Web;
 using ThreeCommerce.Ordering.Domain;
 using ThreeCommerce.Ordering.Infrastructure;
 using ThreeCommerce.Ordering.Infrastructure.Sagas;
@@ -221,18 +222,21 @@ public static class OrdersEndpoints
         return TypedResults.Ok(new OrderStatusResponse(order.Id, order.Status.ToString(), order.Version));
     }
 
+    // Keyset-paged (audit E12, ADR-0103): ?cursor=&limit= (default 50, max 100), newest first; the next cursor is in
+    // the X-Next-Cursor header. Served by IX_Orders_UserId_CreatedAt.
     private static async Task<Ok<List<OrderSummary>>> ListMyOrders(
-        ClaimsPrincipal user, OrderingDbContext db, CancellationToken ct)
+        ClaimsPrincipal user, OrderingDbContext db, HttpResponse response, string? cursor, int? limit, CancellationToken ct)
     {
         var uid = Guid.Parse(user.FindFirstValue("sub")!);
-        var orders = await db.Orders.AsNoTracking()
+        var page = await db.Orders.AsNoTracking()
             .Where(o => o.UserId == uid)
-            .OrderByDescending(o => o.CreatedAt)
-            .Select(o => new OrderSummary(o.Id, o.Status.ToString(), o.GrossMinor, o.Currency, o.CreatedAt,
-                string.IsNullOrEmpty(o.PaymentOption) ? "CreditCard" : o.PaymentOption, o.StorefrontId, o.PartiallyRefunded, o.Disputed))
-            .ToListAsync(ct);
-        return TypedResults.Ok(orders);
+            .PageAsync(o => o.CreatedAt, o => o.Id, descending: true, cursor, KeysetPaging.ClampLimit(limit, 50, 100), ct);
+        KeysetPaging.WriteNextCursor(response, page.NextCursor);
+        return TypedResults.Ok(page.Items.Select(ToSummary).ToList());
     }
+
+    private static OrderSummary ToSummary(Order o) => new(o.Id, o.Status.ToString(), o.GrossMinor, o.Currency, o.CreatedAt,
+        string.IsNullOrEmpty(o.PaymentOption) ? "CreditCard" : o.PaymentOption, o.StorefrontId, o.PartiallyRefunded, o.Disputed);
 
     private static async Task<Results<Ok<OrderDetail>, NotFound>> GetMyOrder(
         Guid id, ClaimsPrincipal user, OrderingDbContext db, CancellationToken ct)
@@ -259,8 +263,8 @@ public static class OrdersEndpoints
     }
 
     private static async Task<Results<Ok<List<OrderSummary>>, ProblemHttpResult>> ListAllOrders(
-        OrderingDbContext db, ClaimsPrincipal user, Guid? tenantId, string? status, Guid? storefrontId, string? product,
-        DateOnly? start, DateOnly? end, CancellationToken ct)
+        OrderingDbContext db, ClaimsPrincipal user, HttpResponse response, Guid? tenantId, string? status, Guid? storefrontId,
+        string? product, DateOnly? start, DateOnly? end, string? cursor, int? limit, CancellationToken ct)
     {
         // Audit D3 (ADR-0093): only the acting tenant's orders — the caller's own, or a named one for platform staff.
         if (AdminTenant.Resolve(user, tenantId, out var tenant) is { } forbidden)
@@ -309,11 +313,12 @@ public static class OrdersEndpoints
             query = query.Where(o => o.CreatedAt < toExclusive);
         }
 
-        var orders = await query.OrderByDescending(o => o.CreatedAt).Take(200)
-            .Select(o => new OrderSummary(o.Id, o.Status.ToString(), o.GrossMinor, o.Currency, o.CreatedAt,
-                string.IsNullOrEmpty(o.PaymentOption) ? "CreditCard" : o.PaymentOption, o.StorefrontId, o.PartiallyRefunded, o.Disputed))
-            .ToListAsync(ct);
-        return TypedResults.Ok(orders);
+        // Keyset-paged (audit E12, ADR-0103): the filters above span the whole history; ?cursor=&limit= (default and
+        // max 200 — the old fixed cap) walks it newest-first, the next cursor in X-Next-Cursor. The tenant filter is
+        // re-applied on every page, so a cursor cannot reach another tenant's rows.
+        var page = await query.PageAsync(o => o.CreatedAt, o => o.Id, descending: true, cursor, KeysetPaging.ClampLimit(limit, 200, 200), ct);
+        KeysetPaging.WriteNextCursor(response, page.NextCursor);
+        return TypedResults.Ok(page.Items.Select(ToSummary).ToList());
     }
 
     private static async Task<Results<Ok<OrderDetail>, NotFound>> GetAnyOrder(

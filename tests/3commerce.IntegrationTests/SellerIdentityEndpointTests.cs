@@ -225,6 +225,40 @@ public class SellerIdentityEndpointTests(Phase2Fixture fixture) : IAsyncLifetime
         jurisdiction,
     };
 
+    // Audit E12 (ADR-0103): GET /entities pages by keyset cursor over the display name (ties broken by id), each row
+    // exactly once, bound to the caller's tenant on every page.
+    [Fact]
+    public async Task The_entity_list_pages_every_entity_exactly_once()
+    {
+        var ids = new List<Guid>();
+        foreach (var name in new[] { "Pager Co", "Pager Co", "Pager Co", "Alpha Pager", "Zulu Pager" })
+        {
+            var response = await _admin.PostAsJsonAsync("/entities", new { tenantId = _tenantId, type = Company, legalName = name });
+            Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+            ids.Add((await response.Content.ReadFromJsonAsync<DetailDto>())!.Id);
+        }
+
+        var seen = new List<(Guid Id, string Name)>();
+        string? cursor = null;
+        var pages = 0;
+        do
+        {
+            var response = await _admin.GetAsync($"/entities?tenantId={_tenantId}&limit=2" + (cursor is null ? "" : $"&cursor={Uri.EscapeDataString(cursor)}"));
+            response.EnsureSuccessStatusCode();
+            seen.AddRange((await response.Content.ReadFromJsonAsync<List<SummaryDto>>())!.Select(e => (e.Id, e.DisplayName)));
+            cursor = response.Headers.TryGetValues("X-Next-Cursor", out var v) ? v.Single() : null;
+            pages++;
+        }
+        while (cursor is not null && pages < 10);
+
+        Assert.Equal(3, pages);
+        Assert.Equal(ids.OrderBy(x => x), seen.Select(s => s.Id).OrderBy(x => x));
+        Assert.Equal("Alpha Pager", seen[0].Name);
+        Assert.Equal("Zulu Pager", seen[^1].Name);
+    }
+
+    private sealed record SummaryDto(Guid Id, string DisplayName);
+
     private async Task<Guid> CreateEntityAsync(string legalName)
     {
         var response = await _admin.PostAsJsonAsync("/entities", new { tenantId = _tenantId, type = Company, legalName = $"{legalName} {Guid.NewGuid():N}"[..40] });

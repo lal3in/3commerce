@@ -7,6 +7,7 @@ using ThreeCommerce.BuildingBlocks.Contracts.Catalog;
 using ThreeCommerce.BuildingBlocks.Contracts.Supply;
 using ThreeCommerce.BuildingBlocks.Infrastructure.Audit;
 using ThreeCommerce.BuildingBlocks.Infrastructure.Auth;
+using ThreeCommerce.BuildingBlocks.Infrastructure.Web;
 using ThreeCommerce.Catalog.Domain;
 using ThreeCommerce.Catalog.Infrastructure;
 
@@ -30,7 +31,8 @@ public static class OfferEndpoints
     }
 
     private static async Task<Results<Ok<List<OfferDto>>, ProblemHttpResult>> List(
-        Guid? tenantId, string? product, Guid? supplierId, ClaimsPrincipal user, CatalogDbContext db, CancellationToken ct)
+        Guid? tenantId, string? product, Guid? supplierId, string? cursor, int? limit, ClaimsPrincipal user, CatalogDbContext db,
+        HttpResponse response, CancellationToken ct)
     {
         // Audit D3 (ADR-0093): the caller's own tenant; a named other tenant only for platform staff.
         if (AdminTenant.Resolve(user, tenantId, out var tid) is { } forbidden)
@@ -68,7 +70,10 @@ public static class OfferEndpoints
         // Priority alone leaves equal-priority offers (the seed sets many to the same priority) in an
         // arbitrary, run-to-run order; a stable secondary key (the Guid v7 id, creation-ordered) makes the
         // Suppliers cost table render the same rows in the same order across reloads.
-        var offers = await query.OrderBy(o => o.Priority).ThenBy(o => o.Id).ToListAsync(ct);
+        // Keyset-paged (audit E12, ADR-0103): ?cursor=&limit= (default and max 200), the next cursor in X-Next-Cursor.
+        var page = await query.PageAsync(o => o.Priority, o => o.Id, descending: false, cursor, KeysetPaging.ClampLimit(limit, 200, 200), ct);
+        KeysetPaging.WriteNextCursor(response, page.NextCursor);
+        var offers = page.Items;
         var ids = offers.Select(o => o.ProductId).Distinct().ToList();
         var titles = await db.Products.AsNoTracking().Where(p => ids.Contains(p.Id)).ToDictionaryAsync(p => p.Id, p => p.Title, ct);
         // Resolve variant SKUs for the referenced variants in one query, so the Suppliers page can label

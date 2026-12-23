@@ -643,9 +643,15 @@ export async function getOrderStatus(orderId: string): Promise<string | null> {
 
 export type OrderSummaryDto = { id: string; status: string; grossMinor: number; currency: string; createdAt: string };
 
-export async function getMyOrders(): Promise<OrderSummaryDto[]> {
-  const response = await gatewayFetch(`/api/ordering/orders`, { cache: "no-store" });
-  return response.ok ? ((await response.json()) as OrderSummaryDto[]) : [];
+export type OrderPage = { orders: OrderSummaryDto[]; nextCursor: string | null };
+
+// One page (50, newest first) of the signed-in customer's orders; pass the previous page's nextCursor for the next
+// (keyset paging, ADR-0103 — the cursor travels in the X-Next-Cursor response header).
+export async function getMyOrders(cursor?: string): Promise<OrderPage> {
+  const qs = cursor ? `?cursor=${encodeURIComponent(cursor)}` : "";
+  const response = await gatewayFetch(`/api/ordering/orders${qs}`, { cache: "no-store" });
+  if (!response.ok) return { orders: [], nextCursor: null };
+  return { orders: (await response.json()) as OrderSummaryDto[], nextCursor: response.headers.get("X-Next-Cursor") };
 }
 
 export type Entitlement = {

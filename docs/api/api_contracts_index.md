@@ -27,6 +27,17 @@ seven services below have an exported file; the extracted services and the Notif
 > Entitlement, Audit and Entity. Response shapes are unchanged. Not tenant-bound yet: `GET /api/ordering/admin/checkouts`
 > (aggregate saga counts), Support `/admin/tickets`, `/api/workflow/admin/*`.
 
+> **List paging (audit E12, ADR-0103).** Every list that can grow with tenant data is keyset-paged with `?cursor=&limit=`:
+> the body stays a JSON array (unchanged), the next page's opaque cursor is in the **`X-Next-Cursor`** response header
+> (absent on the last page), and `limit` is clamped to `1..max`; an omitted `limit` keeps the old row count, so an existing
+> client sees the same first page. A malformed cursor is `400` problem+json. The tenant/owner filter is re-applied on every
+> page — a cursor is only a position, never a grant. Covered: Ordering `GET /orders` (default 50, max 100) and
+> `GET /admin/orders` (200/200, newest first — older orders are reachable); Catalog `GET /admin/storefronts/{id}/products`,
+> `GET /admin/offers`, `GET /admin/reviews` (200/200) and the public `GET /products/{productId}/reviews` (50/100; the
+> aggregate rating always spans every review); Entity `GET /entities` (200/200, by display name); Payments
+> `GET /admin/ledger/balances` and `GET /admin/supplier-payouts/instructions` (200/200); Support `GET /tickets`,
+> `/tickets/by-order/{orderId}`, `/tickets/rmas/by-order/{orderId}` (100/100).
+
 Kafka event-stream contracts are documented separately in [event-streams.md](./event-streams.md). Message scheduling policy is documented in [message-scheduling.md](./message-scheduling.md). RabbitMQ/MassTransit remains the operational command/saga bus; Kafka carries committed facts only (ADR-0034).
 
 | Service | Contract | Gateway prefix | Source port |

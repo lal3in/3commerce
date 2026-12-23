@@ -7,6 +7,7 @@ using ThreeCommerce.BuildingBlocks.Contracts.Payments;
 using ThreeCommerce.BuildingBlocks.Infrastructure.Audit;
 using ThreeCommerce.BuildingBlocks.Infrastructure.Auth;
 using ThreeCommerce.BuildingBlocks.Infrastructure.Authz;
+using ThreeCommerce.BuildingBlocks.Infrastructure.Web;
 using ThreeCommerce.Payments.Domain;
 using ThreeCommerce.Payments.Domain.Ledger;
 using ThreeCommerce.Payments.Infrastructure;
@@ -173,7 +174,8 @@ public static class AdminEndpoints
     /// are never summed across them. The trial balance holds PER currency (Σ debits = Σ credits).
     /// </summary>
     private static async Task<Results<Ok<List<BalanceDto>>, ProblemHttpResult>> ListBalances(
-        Guid? tenantId, ClaimsPrincipal user, PaymentsDbContext db, IConfiguration config, CancellationToken ct)
+        Guid? tenantId, string? cursor, int? limit, ClaimsPrincipal user, PaymentsDbContext db, IConfiguration config,
+        HttpResponse response, CancellationToken ct)
     {
         if (await ViewAsync(user, tenantId, db, config, ct) is not { } view)
         {
@@ -189,10 +191,15 @@ public static class AdminEndpoints
                 g.Sum(x => x.CreditMinor),
                 g.Sum(x => x.DebitMinor) - g.Sum(x => x.CreditMinor)))
             .ToListAsync(ct);
-        return TypedResults.Ok(rows
+        // Paged (audit E12, ADR-0103): the grouping is the database's job, the (currency, account) walk is a keyset over
+        // its result — ?cursor=&limit= (default and max 200), the next cursor in X-Next-Cursor.
+        var sorted = rows
             .OrderBy(b => b.Currency, StringComparer.Ordinal)
             .ThenBy(b => b.AccountCode, StringComparer.Ordinal)
-            .ToList());
+            .ToList();
+        var page = KeysetPaging.Slice(sorted, b => $"{b.Currency}:{b.AccountCode}", cursor, KeysetPaging.ClampLimit(limit, 200, 200));
+        KeysetPaging.WriteNextCursor(response, page.NextCursor);
+        return TypedResults.Ok(page.Items.ToList());
     }
 
     /// <summary>
