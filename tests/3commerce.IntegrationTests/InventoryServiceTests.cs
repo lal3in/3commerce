@@ -87,6 +87,61 @@ public class InventoryServiceTests(Phase4Fixture fixture)
     }
 
     [Fact]
+    public async Task Concurrent_stock_changes_publish_distinct_versions_and_the_highest_carries_the_final_quantity()
+    {
+        // ADR-0100 (audit E7): Catalog keeps the availability with the highest Version, whatever order the outbox delivers
+        // in — so the highest version must always carry the LATEST quantity, even when notifiers of one key race.
+        var tenant = Guid.NewGuid();
+        var product = Guid.NewGuid();
+        var variant = Guid.NewGuid();
+        var startedMicros = DateTimeOffset.UtcNow.AddMinutes(-1).ToUnixTimeMilliseconds() * 1000;
+
+        var seen = new System.Collections.Concurrent.ConcurrentQueue<InventoryAvailabilityChanged>();
+        var probe = Bus.Factory.CreateUsingRabbitMq(cfg =>
+        {
+            cfg.Host(new Uri(fixture.RabbitMqUri));
+            cfg.ReceiveEndpoint($"availability-version-probe-{Guid.NewGuid():N}", endpoint =>
+            {
+                endpoint.AutoDelete = true;
+                endpoint.Durable = false;
+                endpoint.Handler<InventoryAvailabilityChanged>(context =>
+                {
+                    if (context.Message.VariantId == variant)
+                    {
+                        seen.Enqueue(context.Message);
+                    }
+
+                    return Task.CompletedTask;
+                });
+            });
+        });
+        await probe.StartAsync();
+        try
+        {
+            var location = await WithServiceAsync(s =>
+                s.CreateLocationAsync(tenant, Guid.NewGuid(), null, "DC-version", LocationKind.TenantWarehouse, default));
+            await WithServiceAsync(s => s.SetStockAsync(tenant, location.Id, product, variant, 1, default));
+            await Task.WhenAll(Enumerable.Range(2, 8).Select(onHand =>
+                WithServiceAsync(s => s.SetStockAsync(tenant, location.Id, product, variant, onHand, default))));
+
+            await Eventually.UntilAsync(
+                () => Task.FromResult(seen.Count >= 9),
+                () => new TimeoutException($"Only {seen.Count} of 9 availability events arrived."),
+                TimeSpan.FromSeconds(30));
+
+            var final = (await WithServiceAsync(s => s.ListStockAsync(tenant, product, default))).Single().QuantityOnHand;
+            var versions = seen.Select(m => m.Version).ToList();
+            Assert.All(versions, v => Assert.True(v >= startedMicros, $"version {v} is not a database-clock microsecond count"));
+            Assert.Equal(versions.Count, versions.Distinct().Count());
+            Assert.Equal(final, seen.MaxBy(m => m.Version)!.Available);
+        }
+        finally
+        {
+            await probe.StopAsync();
+        }
+    }
+
+    [Fact]
     public async Task Stock_feed_rejects_a_location_from_another_tenant()
     {
         var tenantA = Guid.NewGuid();
