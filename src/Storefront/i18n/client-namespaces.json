@@ -1,6 +1,25 @@
 {
-  "_readme": "Message namespaces the root layout sends to the browser (NextIntlClientProvider). `light` serves browse pages; `heavy` ones are added only on the routes in `heavyRoutes` (first path segment). scripts/check-messages.mjs fails the lint step if a client component uses a namespace that is in neither list.",
-  "light": ["common", "header", "consent", "errorPage", "storefrontAccess", "cart", "product", "reviews", "auth", "member"],
-  "heavy": ["checkout", "confirmation", "account", "usageCharges", "subscriptions", "support", "refunds", "privacy"],
-  "heavyRoutes": ["account", "checkout", "orders", "privacy", "preview", "probe"]
+  "_readme": "Message namespaces sent to the browser (NextIntlClientProvider). `light` is what the root layout sends for every page; `heavy` is added only by the segment layouts of account, checkout, orders and privacy (components/i18n/HeavyMessagesProvider). Providers are per segment, not per URL, so soft navigation stays correct. scripts/check-messages.mjs fails the lint step if a client component uses a namespace that is in neither list.",
+  "light": [
+    "common",
+    "header",
+    "consent",
+    "errorPage",
+    "storefrontAccess",
+    "cart",
+    "product",
+    "reviews",
+    "auth",
+    "member"
+  ],
+  "heavy": [
+    "checkout",
+    "confirmation",
+    "account",
+    "usageCharges",
+    "subscriptions",
+    "support",
+    "refunds",
+    "privacy"
+  ]
 }

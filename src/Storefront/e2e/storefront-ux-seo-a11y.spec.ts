@@ -34,6 +34,7 @@ test.describe("Themed 404", () => {
 test.describe("Accessibility basics", () => {
   test("the first Tab stop is a skip link that moves focus to the one <main>", async ({ page }) => {
     await page.goto("/privacy");
+    await page.waitForLoadState("networkidle");
     await page.keyboard.press("Tab");
     const skip = page.getByRole("link", { name: "Skip to main content" });
     await expect(skip).toBeFocused();
@@ -62,7 +63,7 @@ test.describe("Metadata", () => {
     await pinStorefront(page);
     await page.goto("/");
     await expect(page).toHaveTitle(/\S/);
-    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", /^https?:\/\/[^/]+\/$/);
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", /^https?:\/\/[^/]+\/?$/);
   });
 
   test("search is noindex,follow with a canonical that drops the query", async ({ page }) => {

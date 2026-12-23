@@ -606,6 +606,11 @@
 #       open intent, publishes EntitlementsRevoked (whole order) + audits each; a partial refund changes nothing; a lost
 #       chargeback of a renewal cancels only its subscription and revokes only its line, once; Entitlement cancels the
 #       whole order's access or only the named line, never another order's / tenant's, idempotently
+#   A3zz25 Static + live · storefront UX/SEO/a11y (ADR-0105, audit E14; src/Storefront/scripts/check-messages.mjs + e2e/storefront-ux-seo-a11y.spec.ts):
+#       every locale carries every `en` key and every namespace a client component uses is in i18n/client-namespaces.json
+#       (the root layout sends the browser only the light ones, the account/checkout/orders/privacy segments add the heavy ones); the spec pins the themed translated 404, the skip link + single <main>,
+#       reduced motion, home/search/landing metadata + canonical (search noindex,follow), the sitemap INDEX listing every
+#       Active+Public product with its real lastmod, and no CSP violation / missing message on the key pages
 #   A3zz24 Unit · admin UI safety (ADR-0104, audit E13; src/Admin/tests AdminPermissionsTests + ResxCompletenessTests): the
 #       operator is offered refunds / subscription renew+cancel / role management only with payment.refund /
 #       subscription.manage / rbac.role.manage (platform-only keys need platform staff; an unreadable answer denies and is
@@ -1808,6 +1813,9 @@ run_automated() {
   if dotnet test "$ROOT/src/Admin/tests/3commerce.Admin.Tests.csproj" --no-build \
       --filter 'FullyQualifiedName~AdminPermissionsTests|FullyQualifiedName~ResxCompletenessTests' 2>&1 \
       | grep -q 'Failed: *0'; then pass "A3zz24 admin UI safety"; else fail "A3zz24 admin UI safety"; fi
+
+  stage "A3zz25 Storefront UX/SEO/a11y (ADR-0105) — locale completeness + client message namespaces"
+  if ( cd "$ROOT/src/Storefront" && node scripts/check-messages.mjs >/dev/null 2>&1 ); then pass "A3zz25 storefront messages"; else fail "A3zz25 storefront messages"; fi
 
   stage "A3zz20 Stripe processing fee read from the balance transaction, booked once, never refunded (ADR-0097)"
   if dotnet test "$ROOT/3commerce.sln" --no-build \

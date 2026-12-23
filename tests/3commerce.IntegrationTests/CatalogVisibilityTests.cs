@@ -71,6 +71,23 @@ public class CatalogVisibilityTests(Phase2Fixture fixture) : IAsyncLifetime
         variants = new[] { new { id = (Guid?)null, sku = $"VIS-{Guid.NewGuid():N}"[..12], priceMinor = 2_000L, currency = "EUR", stockQuantity = 5 } },
     };
 
+    private sealed record StampedHitDto(string Slug, DateTimeOffset? UpdatedAt);
+
+    /// <summary>Audit E14: the public listing carries each product's real UpdatedAt (the storefront sitemap's lastmod).</summary>
+    [Fact]
+    public async Task Public_listing_hits_carry_the_products_real_UpdatedAt()
+    {
+        var marker = $"Sitemapium{Guid.NewGuid():N}"[..18];
+        var slug = $"vis-lastmod-{Guid.NewGuid():N}";
+        var before = DateTimeOffset.UtcNow.AddMinutes(-1);
+        (await _admin.PostAsJsonAsync("/admin/products", WriteBody(slug, $"{marker} Widget", marker, status: 1))).EnsureSuccessStatusCode();
+
+        var hits = (await _public.GetFromJsonAsync<List<StampedHitDto>>($"/products?q={marker}"))!;
+        var hit = Assert.Single(hits, h => h.Slug == slug);
+        Assert.NotNull(hit.UpdatedAt);
+        Assert.InRange(hit.UpdatedAt!.Value, before, DateTimeOffset.UtcNow.AddMinutes(1));
+    }
+
     [Fact]
     public async Task Inactive_product_is_hidden_from_public_search_and_detail_but_visible_to_admin()
     {
