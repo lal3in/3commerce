@@ -2077,4 +2077,6 @@
   <data name="StepUp.Wrong" xml:space="preserve"><value>That code didn't work — wait for the next one and try again. Wrong codes count toward the account lockout.</value></data>
   <data name="StepUp.TooMany" xml:space="preserve"><value>Too many attempts — wait a minute and try again.</value></data>
   <data name="StepUp.Again" xml:space="preserve"><value>Verified, but the action still asks for a check — enter the next code.</value></data>
+  <data name="Common.LoadMore" xml:space="preserve"><value>Load more</value></data>
+  <data name="Common.Truncated" xml:space="preserve"><value>Showing the first {0} rows. More are available.</value></data>
 </root>

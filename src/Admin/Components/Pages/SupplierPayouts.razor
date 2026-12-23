@@ -139,6 +139,13 @@
             {
                 <p style="color:#9ca3af;">@L["Payouts.NoInstructions"]</p>
             }
+            @if (_instructionsNext is not null)
+            {
+                <p style="margin-top:.5rem;">
+                    <span data-testid="instructions-truncated">@string.Format(L["Common.Truncated"], _instructions.Count)</span>
+                    <button @onclick="LoadMoreInstructions" data-testid="instructions-load-more">@L["Common.LoadMore"]</button>
+                </p>
+            }
             @if (_editInstruction is not null)
             {
                 <div style="border:1px solid #e5e7eb; border-radius:8px; padding:.8rem; margin-top:.6rem;">
@@ -208,6 +215,20 @@
     private string _supplierEntityId = string.Empty;
     private List<SupplierBankAccountDto>? _bankAccounts;
     private List<PayoutInstructionDto>? _instructions;
+    private string? _instructionsNext;
+    private string _instructionsQuery = "";
+
+    private async Task LoadMoreInstructions()
+    {
+        if (_instructionsNext is null || _instructions is null) { return; }
+        try
+        {
+            var page = await Gateway.GetPageAsync<PayoutInstructionDto>(_instructionsQuery, _instructionsNext);
+            _instructions.AddRange(page.Items);
+            _instructionsNext = page.NextCursor;
+        }
+        catch (Exception ex) { _error = ex.Message; }
+    }
     private List<SupplierOption> _suppliers = [];
     private string? _status;
     private string? _error;
@@ -240,7 +261,10 @@
                 .ToList();
 
             _bankAccounts = await Gateway.GetListAsync<SupplierBankAccountDto>($"/api/payments/admin/supplier-payouts/bank-accounts?{query}");
-            _instructions = await Gateway.GetListAsync<PayoutInstructionDto>($"/api/payments/admin/supplier-payouts/instructions?{query}");
+            _instructionsQuery = $"/api/payments/admin/supplier-payouts/instructions?{query}";
+            var instructionsPage = await Gateway.GetPageAsync<PayoutInstructionDto>(_instructionsQuery); // keyset-paged (audit E12, ADR-0097)
+            _instructions = instructionsPage.Items;
+            _instructionsNext = instructionsPage.NextCursor;
         }
         catch (Exception ex) { _error = ex.Message; }
     }

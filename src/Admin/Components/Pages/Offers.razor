@@ -48,6 +48,14 @@
         </tbody>
     </table>
     @if (_offers.Count == 0) { <p style="color:#9ca3af;">@L["Offers.Empty"]</p> }
+    @if (_offersNext is not null)
+    {
+        <p style="margin-top:.5rem;">
+            <span data-testid="offers-truncated">@string.Format(L["Common.Truncated"], _offers.Count)</span>
+            <button @onclick="LoadMoreOffers" data-testid="offers-load-more">@L["Common.LoadMore"]</button>
+        </p>
+    }
+
 
     @if (_showForm)
     {
@@ -181,6 +189,20 @@
     private string _tenantId = "00000000-0000-0000-0000-000000000001";
     private string _productFilter = string.Empty;
     private List<OfferDto>? _offers;
+    private string? _offersNext;
+    private string _offersQuery = "";
+
+    private async Task LoadMoreOffers()
+    {
+        if (_offersNext is null || _offers is null) { return; }
+        try
+        {
+            var page = await Gateway.GetPageAsync<OfferDto>(_offersQuery, _offersNext);
+            _offers.AddRange(page.Items);
+            _offersNext = page.NextCursor;
+        }
+        catch (Exception ex) { _error = ex.Message; }
+    }
     private List<StorefrontDto>? _storefronts;
     private List<ProductListItem>? _products;
     private List<SupplierOption>? _suppliers;
@@ -201,7 +223,10 @@
         {
             var query = $"tenantId={Uri.EscapeDataString(_tenantId)}";
             if (!string.IsNullOrWhiteSpace(_productFilter)) query += $"&product={Uri.EscapeDataString(_productFilter)}";
-            _offers = await Gateway.GetListAsync<OfferDto>($"{Base}?{query}");
+            _offersQuery = $"{Base}?{query}";
+            var offersPage = await Gateway.GetPageAsync<OfferDto>(_offersQuery); // keyset-paged (audit E12, ADR-0097)
+            _offers = offersPage.Items;
+            _offersNext = offersPage.NextCursor;
             // Storefronts feed the scope picker + the table labels; a failure here must not block offers.
             _storefronts = await SafeStorefronts();
             // Products + suppliers feed the New-offer dropdowns; a failure here must not block the list/modal.

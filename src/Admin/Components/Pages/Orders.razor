@@ -163,19 +163,28 @@ else
         }
         </tbody>
     </table>
+    @if (_nextCursor is not null)
+    {
+        <p style="margin-top:.5rem;">
+            <span data-testid="orders-truncated">@string.Format(L["Common.Truncated"], _orders.Count)</span>
+            <button @onclick="LoadMoreAsync" disabled="@_loading" data-testid="orders-load-more">@L["Common.LoadMore"]</button>
+        </p>
+    }
 }
 </LoggingErrorBoundary>
 
 @code {
     private const string Tenant = "00000000-0000-0000-0000-000000000001";
     private List<OrderDto>? _orders;
+    // Keyset paging (audit E12, ADR-0097): the next page's cursor, null when the list is complete.
+    private string? _nextCursor;
     private List<StorefrontDto>? _storefronts;
     private string? _status;
     private string? _error;
     private string? _confirm;
     private bool _loading;
     private bool _canRefund;
-    // Filters (server-side — the endpoint caps at 200 rows, so filtering the full set on the server is what
+    // Filters (server-side — the endpoint pages 200 rows at a time, so filtering the full set on the server is what
     // makes the filter meaningful).
     private DateOnly? _start;
     private DateOnly? _end;
@@ -228,7 +237,27 @@ else
         if (!string.IsNullOrEmpty(_statusFilter)) { q.Add($"status={Uri.EscapeDataString(_statusFilter)}"); }
         if (!string.IsNullOrWhiteSpace(_product)) { q.Add($"product={Uri.EscapeDataString(_product.Trim())}"); }
         var url = "/api/ordering/admin/orders" + (q.Count > 0 ? "?" + string.Join("&", q) : "");
-        _orders = await Gateway.GetListAsync<OrderDto>(url);
+        _lastUrl = url;
+        var page = await Gateway.GetPageAsync<OrderDto>(url);
+        _orders = page.Items;
+        _nextCursor = page.NextCursor;
+        _loading = false;
+    }
+
+    private string _lastUrl = "";
+
+    // Append the next page of the current filter; older orders are reachable, no longer cut off at 200.
+    private async Task LoadMoreAsync()
+    {
+        if (_nextCursor is null || _orders is null)
+        {
+            return;
+        }
+
+        _loading = true;
+        var page = await Gateway.GetPageAsync<OrderDto>(_lastUrl, _nextCursor);
+        _orders.AddRange(page.Items);
+        _nextCursor = page.NextCursor;
         _loading = false;
     }
 

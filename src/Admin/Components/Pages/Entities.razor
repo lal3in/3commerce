@@ -237,6 +237,14 @@ else
                     }
                     </tbody>
                 </table>
+@if (_entitiesNext is not null)
+{
+    <p style="margin-top:.5rem;">
+        <span data-testid="entities-truncated">@string.Format(L["Common.Truncated"], _entities.Count)</span>
+        <button @onclick="LoadMoreEntities" data-testid="entities-load-more">@L["Common.LoadMore"]</button>
+    </p>
+}
+
             }
 
             <h3>@L["Entities.Create"]</h3>
@@ -319,6 +327,15 @@ else
     private string? _info;
     private bool _saving;
     private List<EntitySummary> _entities = [];
+    private string? _entitiesNext;
+
+    private async Task LoadMoreEntities()
+    {
+        if (_entitiesNext is null) { return; }
+        var page = await Gateway.GetPageAsync<EntitySummary>($"/api/entity/entities?tenantId={_tenantId}", _entitiesNext);
+        _entities.AddRange(page.Items);
+        _entitiesNext = page.NextCursor;
+    }
     private List<ChangeRequest> _requests = [];
     private string _newLegalName = string.Empty;
     private string _newTradingName = string.Empty;
@@ -370,7 +387,9 @@ else
             return;
         }
 
-        _entities = await Gateway.GetListAsync<EntitySummary>($"/api/entity/entities?tenantId={_tenantId}");
+        var entitiesPage = await Gateway.GetPageAsync<EntitySummary>($"/api/entity/entities?tenantId={_tenantId}"); // keyset-paged (audit E12, ADR-0097)
+        _entities = entitiesPage.Items;
+        _entitiesNext = entitiesPage.NextCursor;
         _requests = await Gateway.GetListAsync<ChangeRequest>($"/api/entity/entities/suppliers/change-requests?tenantId={_tenantId}&status=Pending");
     }
 

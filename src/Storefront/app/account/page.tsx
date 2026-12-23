@@ -15,7 +15,7 @@ import { MeterKeys, UsageChargeKind } from "@/lib/usage-charge-pay";
 export const metadata = { title: "Account" };
 
 // Dynamic, cookie-dependent page — never cached (components.md §1 rendering table).
-export default async function AccountPage({ searchParams }: { searchParams: Promise<{ address?: string; card?: string }> }) {
+export default async function AccountPage({ searchParams }: { searchParams: Promise<{ address?: string; card?: string; orders?: string }> }) {
   const [t, tc, ts, tu] = await Promise.all([
     getTranslations("account"), getTranslations("common"), getTranslations("subscriptions"), getTranslations("usageCharges"),
   ]);
@@ -23,8 +23,10 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
   if (!profile) {
     redirect("/login");
   }
-  const [orders, addresses, paymentMethods, subscriptions, usageCharges, status] = await Promise.all([
-    getMyOrders(), getAddresses(), getSavedPaymentMethods(), getMySubscriptions(), getMyUsageCharges(), searchParams,
+  const status = await searchParams;
+  // Order history is keyset-paged and the page is URL state (components.md §4): ?orders=<cursor> is an older page.
+  const [{ orders, nextCursor }, addresses, paymentMethods, subscriptions, usageCharges] = await Promise.all([
+    getMyOrders(status.orders), getAddresses(), getSavedPaymentMethods(), getMySubscriptions(), getMyUsageCharges(),
   ]);
   const statusKey = (s: string) => (["Active", "Trialing", "PastDue", "Cancelled"] as const).find((k) => k === s) ?? "Active";
 
@@ -127,6 +129,20 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
         !profile.emailVerified ? null : <p className="mt-2 text-sm text-neutral-500">{t("noOrders")}</p>
       ) : (
         <OrderHistory orders={orders} />
+      )}
+      {(status.orders || nextCursor) && (
+        <nav aria-label={t("ordersPaging")} className="mt-2 flex gap-4 text-sm" data-testid="orders-paging">
+          {status.orders && (
+            <Link href="/account" className="underline text-neutral-500" data-testid="orders-newest">
+              {t("newestOrders")}
+            </Link>
+          )}
+          {nextCursor && (
+            <Link href={`/account?orders=${encodeURIComponent(nextCursor)}`} className="underline text-neutral-500" data-testid="orders-older">
+              {t("olderOrders")}
+            </Link>
+          )}
+        </nav>
       )}
 
       {/* Subscriptions (ADR-0057 amendment 2026-10-27): a past-due one links its "complete payment" page. */}

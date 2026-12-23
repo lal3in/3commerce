@@ -378,6 +378,13 @@
                 }
                 </tbody>
             </table>
+            @if (_storefrontProductsNext is not null)
+            {
+                <p style="margin-top:.5rem;">
+                    <span data-testid="storefront-products-truncated">@string.Format(L["Common.Truncated"], _storefrontProducts.Count)</span>
+                    <button @onclick="LoadMoreStorefrontProducts" data-testid="storefront-products-load-more">@L["Common.LoadMore"]</button>
+                </p>
+            }
         }
     </section>
 }
@@ -588,8 +595,29 @@
     {
         if (_selectedStorefront is null) { return; }
         _storefrontProducts = null;
-        try { _storefrontProducts = await Gateway.GetListAsync<StorefrontProductDto>($"/api/catalog/admin/storefronts/{_selectedStorefront.Id}/products"); }
+        _storefrontProductsNext = null;
+        try
+        {
+            // Keyset-paged (audit E12, ADR-0097): a 10k-product store loads 200 rows at a time.
+            var page = await Gateway.GetPageAsync<StorefrontProductDto>($"/api/catalog/admin/storefronts/{_selectedStorefront.Id}/products");
+            _storefrontProducts = page.Items;
+            _storefrontProductsNext = page.NextCursor;
+        }
         catch { _storefrontProducts = []; }
+    }
+
+    private string? _storefrontProductsNext;
+
+    private async Task LoadMoreStorefrontProducts()
+    {
+        if (_selectedStorefront is null || _storefrontProducts is null || _storefrontProductsNext is null) { return; }
+        try
+        {
+            var page = await Gateway.GetPageAsync<StorefrontProductDto>($"/api/catalog/admin/storefronts/{_selectedStorefront.Id}/products", _storefrontProductsNext);
+            _storefrontProducts.AddRange(page.Items);
+            _storefrontProductsNext = page.NextCursor;
+        }
+        catch { /* keep what is shown; the button stays for a retry */ }
     }
 
     private async Task RowProductTransition(Guid productId, string transition)

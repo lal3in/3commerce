@@ -1903,4 +1903,6 @@
   <data name="StepUp.Wrong" xml:space="preserve"><value>Ce code n'a pas fonctionné — attendez le suivant et réessayez. Les codes erronés comptent pour le verrouillage du compte.</value></data>
   <data name="StepUp.TooMany" xml:space="preserve"><value>Trop de tentatives — attendez une minute et réessayez.</value></data>
   <data name="StepUp.Again" xml:space="preserve"><value>Vérifié, mais l'action demande encore une vérification — saisissez le code suivant.</value></data>
+  <data name="Common.LoadMore" xml:space="preserve"><value>Charger plus</value></data>
+  <data name="Common.Truncated" xml:space="preserve"><value>Les {0} premières lignes sont affichées. D'autres sont disponibles.</value></data>
 </root>

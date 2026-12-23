@@ -32,10 +32,61 @@ public sealed class GatewayClient(IHttpClientFactory factory, AuthenticationStat
         return client;
     }
 
+    /// <summary>Response header carrying the next page's cursor (BuildingBlocks <c>KeysetPaging</c>, ADR-0097).</summary>
+    public const string NextCursorHeader = "X-Next-Cursor";
+
+    /// <summary>The most pages <see cref="GetListAsync{T}"/> follows — a runaway guard, not a product limit.</summary>
+    public const int MaxFollowedPages = 25;
+
+    /// <summary>One page of a keyset-paged list; <see cref="NextCursor"/> is null on the last page.</summary>
+    public sealed record Page<T>(List<T> Items, string? NextCursor);
+
+    /// <summary>
+    /// Fetches ONE page (audit E12, ADR-0097): pass the previous page's <see cref="Page{T}.NextCursor"/> to continue.
+    /// <paramref name="path"/> may already carry a query string.
+    /// </summary>
+    public async Task<Page<T>> GetPageAsync<T>(string path, string? cursor = null, int? limit = null)
+    {
+        var url = path;
+        if (limit is { } l)
+        {
+            url += (url.Contains('?') ? "&" : "?") + $"limit={l}";
+        }
+
+        if (!string.IsNullOrEmpty(cursor))
+        {
+            url += (url.Contains('?') ? "&" : "?") + $"cursor={Uri.EscapeDataString(cursor)}";
+        }
+
+        var client = await ClientAsync();
+        using var response = await client.GetAsync(url);
+        response.EnsureSuccessStatusCode();
+        var items = await response.Content.ReadFromJsonAsync<List<T>>() ?? [];
+        var next = response.Headers.TryGetValues(NextCursorHeader, out var values) ? values.FirstOrDefault() : null;
+        return new Page<T>(items, string.IsNullOrEmpty(next) ? null : next);
+    }
+
+    /// <summary>
+    /// Every row of a paged list, following the cursors (up to <see cref="MaxFollowedPages"/> pages). For the many
+    /// dropdown/lookup loads that need the whole set; a screen that shows a long table uses
+    /// <see cref="GetPageAsync{T}"/> and a "Load more" button instead.
+    /// </summary>
     public async Task<List<T>> GetListAsync<T>(string path)
     {
-        var client = await ClientAsync();
-        return await client.GetFromJsonAsync<List<T>>(path) ?? [];
+        var all = new List<T>();
+        string? cursor = null;
+        for (var page = 0; page < MaxFollowedPages; page++)
+        {
+            var result = await GetPageAsync<T>(path, cursor);
+            all.AddRange(result.Items);
+            cursor = result.NextCursor;
+            if (cursor is null)
+            {
+                break;
+            }
+        }
+
+        return all;
     }
 
     public async Task<T?> GetAsync<T>(string path)

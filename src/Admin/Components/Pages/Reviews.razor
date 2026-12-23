@@ -51,6 +51,13 @@ else
         }
         </tbody>
     </table>
+    @if (_nextCursor is not null)
+    {
+        <p style="margin-top:.5rem;">
+            <span data-testid="reviews-truncated">@string.Format(L["Common.Truncated"], _reviews.Count)</span>
+            <button @onclick="LoadMoreAsync" data-testid="reviews-load-more">@L["Common.LoadMore"]</button>
+        </p>
+    }
 }
 </LoggingErrorBoundary>
 
@@ -59,6 +66,8 @@ else
     private Guid? _confirm;
     private string? _error;
     private string? _status;
+    private string? _nextCursor; // keyset paging (audit E12, ADR-0097); null = the list is complete
+    private const string ReviewsUrl = "/api/catalog/admin/reviews";
 
     protected override Task OnInitializedAsync() => LoadAsync();
 
@@ -66,7 +75,24 @@ else
     {
         _error = _status = null;
         _confirm = null;
-        try { _reviews = await Gateway.GetListAsync<AdminReviewDto>("/api/catalog/admin/reviews"); }
+        try
+        {
+            var page = await Gateway.GetPageAsync<AdminReviewDto>(ReviewsUrl);
+            _reviews = page.Items;
+            _nextCursor = page.NextCursor;
+        }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+
+    private async Task LoadMoreAsync()
+    {
+        if (_nextCursor is null || _reviews is null) { return; }
+        try
+        {
+            var page = await Gateway.GetPageAsync<AdminReviewDto>(ReviewsUrl, _nextCursor);
+            _reviews.AddRange(page.Items);
+            _nextCursor = page.NextCursor;
+        }
         catch (Exception ex) { _error = ex.Message; }
     }
 
