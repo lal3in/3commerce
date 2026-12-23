@@ -1,13 +1,12 @@
 import { test, expect } from "../e2e-support/fixtures";
-import { loginAsAdmin } from "./helpers";
+import { adminLoaded, loginAsAdmin } from "./helpers";
 
 // The Ledger journal-entries table has a Storefront column, between Description and Reference, derived from
 // the store token in each entry's line account codes and mapped to the storefront name.
 test("Ledger journal entries show a Storefront column between Description and Reference", async ({ page }) => {
   await loginAsAdmin(page);
   await page.goto("/ledger");
-  await expect(page.getByRole("heading", { name: /journal entries/i })).toBeVisible();
-  await page.waitForTimeout(1500);
+  await adminLoaded(page, /journal entries/i);
 
   const entries = page.locator("table").filter({ has: page.getByRole("columnheader", { name: /reference/i }) });
   // The Storefront header exists and sits between Description and Reference.

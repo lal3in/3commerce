@@ -8,7 +8,7 @@ test("Offers: Title column + create/edit open a modal dialog", async ({ page }) 
   await loginAsAdmin(page);
   await page.goto("/offers");
   await expect(page.getByRole("heading", { name: /offers/i }).first()).toBeVisible();
-  await page.waitForTimeout(1500); // let the Blazor circuit load the offers list
+  await expect(page.locator("table").first()).toBeVisible({ timeout: 30_000 }); // the offers list loaded (rendered only then)
 
   const table = page.locator("table").first();
   const headers = (await table.locator("thead th").allInnerTexts()).map((h) => h.trim());

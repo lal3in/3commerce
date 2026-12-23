@@ -24,6 +24,14 @@ export async function loginAsAdmin(page: Page): Promise<void> {
   await expect(page.getByRole("heading", { name: /dashboard/i })).toBeVisible({ timeout: DASHBOARD_READY_MS });
 }
 
+/** The page's data has loaded: its interactive circuit rendered, and no "Loading…" placeholder (Common.Loading,
+ *  Home.Loading "Loading metrics…", Offers.Loading …) is left in the main content. Replaces the fixed "let the Blazor
+ *  circuit load" sleeps (audit E15). Pass the page's heading so a not-yet-rendered page can't pass vacuously. */
+export async function adminLoaded(page: Page, heading: RegExp | string): Promise<void> {
+  await expect(page.getByRole("heading", { name: heading }).first()).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole("main").getByText(/^Loading/)).toHaveCount(0, { timeout: 30_000 });
+}
+
 /** Resolve a live demo storefront (au/eu/us) — its id AND currency — so seeded orders belong to a real
  *  storefront (never the synthetic default) and we can pick a product priced in that store's currency.
  *  Returns null when none is published — callers should test.skip in that case. */

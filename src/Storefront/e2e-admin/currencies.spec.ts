@@ -1,5 +1,5 @@
 import { test, expect } from "../e2e-support/fixtures";
-import { loginAsAdmin, unusedCurrencyCode } from "./helpers";
+import { adminLoaded, loginAsAdmin, unusedCurrencyCode } from "./helpers";
 
 // Currency registry admin page (currency_1): lists the managed currencies and adds a new one, which the
 // registry accepts (variable decimals) and then displays — the surface an operator uses to add/retire the
@@ -8,7 +8,7 @@ test("Currencies page lists the seeded set and can add a currency", async ({ pag
   await loginAsAdmin(page);
   await page.goto("/currencies");
   await expect(page.getByRole("heading", { name: /currencies/i })).toBeVisible();
-  await page.waitForTimeout(1500); // let the Blazor circuit load the registry
+  await adminLoaded(page, /currencies/i); // the registry loaded
 
   // The seeded currencies render as rows with their ISO codes.
   const table = page.locator("table").first();
@@ -30,8 +30,7 @@ test("Currencies page lists the seeded set and can add a currency", async ({ pag
 // full ISO 4217 list — so a currency the tenant hasn't registered (e.g. SEK) is not offered.
 test("Storefront currency picker offers only registered currencies", async ({ page }) => {
   await loginAsAdmin(page);
-  await page.goto("/commerce-ops");
-  await page.waitForTimeout(2500); // let the CurrencySelect fetch the registry
+  await page.goto("/commerce-ops"); // the select below appears once CurrencySelect has fetched the registry
   const select = page.locator("select").filter({ has: page.locator('option[value="EUR"]') }).first();
   await expect(select).toBeVisible({ timeout: 10_000 });
   // A registered currency is offered; an unregistered ISO code (SEK) is not (would appear if the picker

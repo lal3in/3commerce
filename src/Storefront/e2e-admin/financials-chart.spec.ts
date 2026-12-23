@@ -1,5 +1,5 @@
 import { test, expect } from "../e2e-support/fixtures";
-import { loginAsAdmin } from "./helpers";
+import { adminLoaded, loginAsAdmin } from "./helpers";
 
 // ledger_sf_4: the Financials page surfaces each storefront's OWN chart of accounts. Selecting a store
 // lists every account a movement for it posts to — all storefront-scoped (…store-{id}), never a shared
@@ -7,8 +7,7 @@ import { loginAsAdmin } from "./helpers";
 test("Financials per-storefront chart lists only store-scoped accounts", async ({ page }) => {
   await loginAsAdmin(page);
   await page.goto("/financials");
-  await expect(page.getByRole("heading", { name: /financials/i })).toBeVisible();
-  await page.waitForTimeout(2000); // let the Blazor circuit load balances/storefronts
+  await adminLoaded(page, /financials/i); // balances/storefronts loaded (no fixed sleep)
 
   // The chart section only renders once there is ledger activity (same as the by-storefront table);
   // an import-only stack shows the empty-state with no sections — skip rather than fail.

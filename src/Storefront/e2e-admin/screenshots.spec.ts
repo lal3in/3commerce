@@ -1,6 +1,7 @@
-import { test } from "../e2e-support/fixtures";
+import { test, expect } from "../e2e-support/fixtures";
 import { loginAsAdmin } from "./helpers";
 import { capture } from "../e2e-support/screenshots";
+import { visuallySettled } from "../e2e-support/settle";
 
 // Captures Blazor admin screenshots for the Operations Wiki into the run archive (never straight into the
 // wiki). Run against a live stack, then promote the run once the images look right:
@@ -14,7 +15,7 @@ const NETWORK_IDLE_MS = 10_000;
 
 async function shot(page: import("@playwright/test").Page, name: string) {
   await page.waitForLoadState("networkidle", { timeout: NETWORK_IDLE_MS }).catch(() => {});
-  await page.waitForTimeout(500);
+  await visuallySettled(page);
   await capture(page, name, { docName: `admin-${name}.png` });
 }
 
@@ -23,7 +24,9 @@ async function shot(page: import("@playwright/test").Page, name: string) {
 // connects, so allow extra time for the interactive render before capturing.
 async function shotInteractive(page: import("@playwright/test").Page, name: string) {
   await page.waitForLoadState("networkidle", { timeout: NETWORK_IDLE_MS }).catch(() => {});
-  await page.waitForTimeout(2000);
+  // The data has loaded once no "Loading…" placeholder is left (a page without one passes at once), then settle.
+  await expect(page.getByRole("main").getByText(/^Loading/)).toHaveCount(0, { timeout: 30_000 }).catch(() => {});
+  await visuallySettled(page);
   await capture(page, name, { docName: `admin-${name}.png` });
 }
 

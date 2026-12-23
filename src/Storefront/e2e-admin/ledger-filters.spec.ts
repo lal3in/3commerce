@@ -1,13 +1,12 @@
 import { test, expect } from "../e2e-support/fixtures";
-import { loginAsAdmin } from "./helpers";
+import { adminLoaded, loginAsAdmin } from "./helpers";
 
 // The Ledger page's Journal entries: the When column is now a full date/time, and the entries can be
 // filtered by start/end date, storefront and currency (server-side). Uses the seeded multi-currency ledger.
 test("Journal entries show a full date/time and filter by currency", async ({ page }) => {
   await loginAsAdmin(page);
   await page.goto("/ledger");
-  await expect(page.getByRole("heading", { name: /journal entries/i })).toBeVisible();
-  await page.waitForTimeout(1500);
+  await adminLoaded(page, /journal entries/i);
 
   // Scope to the page content — the sidebar has its own "Apply" (the language switcher).
   const main = page.getByRole("main");
@@ -23,12 +22,12 @@ test("Journal entries show a full date/time and filter by currency", async ({ pa
   await expect(currency).toBeVisible({ timeout: 10_000 });
   await currency.selectOption("JPY");
   await main.getByRole("button", { name: "Apply", exact: true }).click();
-  await page.waitForTimeout(1500);
+  // No sleep: the assertions below retry until the filtered feed has re-rendered (the EUR count reaching 0 is the
+  // "filter applied" signal; the JPY rows alone could still be the unfiltered feed).
   await expect(entries.getByRole("cell", { name: "JPY", exact: true }).first()).toBeVisible({ timeout: 10_000 });
   await expect(entries.getByRole("cell", { name: "EUR", exact: true })).toHaveCount(0);
 
   // Clear restores the unfiltered feed (EUR entries return).
   await main.getByRole("button", { name: "Clear", exact: true }).click();
-  await page.waitForTimeout(1500);
   await expect(entries.getByRole("cell", { name: "EUR", exact: true }).first()).toBeVisible({ timeout: 10_000 });
 });

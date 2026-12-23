@@ -8,7 +8,7 @@ test("Offers: storefront scope + active window in the table and the modal", asyn
   await loginAsAdmin(page);
   await page.goto("/offers");
   await expect(page.getByRole("heading", { name: /offers/i }).first()).toBeVisible();
-  await page.waitForTimeout(1500); // let the Blazor circuit load the offers list
+  await expect(page.locator("table").first()).toBeVisible({ timeout: 30_000 }); // the offers list loaded (rendered only then)
 
   // The table has the new Storefront + Active window columns.
   const table = page.locator("table").first();

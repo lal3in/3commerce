@@ -50,7 +50,7 @@ test("an RBAC change asks for a fresh authenticator code, then goes through", as
   // goto below (net::ERR_ABORTED, audit E15). The wait itself is a known TTL, not a guess, so it stays a timed wait.
   await page.goto("about:blank");
   const wait = signedInAt + GATEWAY_SESSION_CACHE_MS - Date.now();
-  if (wait > 0) await page.waitForTimeout(wait);
+  if (wait > 0) await page.waitForTimeout(wait); // e2e-sleep-ok: a known server-side TTL (the 60 s introspection cache), not a guess
 
   // 5. Create a role: the gateway answers 403 step_up_required and the Admin opens the step-up dialog.
   await page.goto("/rbac");

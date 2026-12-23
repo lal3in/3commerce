@@ -1,5 +1,5 @@
 import { test, expect, request as pwRequest } from "../e2e-support/fixtures";
-import { loginAsAdmin } from "./helpers";
+import { adminLoaded, loginAsAdmin } from "./helpers";
 
 async function reachable(url: string): Promise<boolean> {
   const ctx = await pwRequest.newContext();
@@ -51,8 +51,7 @@ test.describe("Mission Control monitors", () => {
   test("scheduled jobs section lists the live per-service jobs", async ({ page }) => {
     await loginAsAdmin(page);
     await page.goto("/mission-control");
-    await expect(page.getByRole("heading", { name: /mission control/i })).toBeVisible();
-    await page.waitForTimeout(2000); // let the Blazor circuit aggregate the per-service job schedules
+    await adminLoaded(page, /mission control/i); // the per-service job schedules are polled below (15 s each)
 
     // Mission Control reads the LIVE per-service schedule (payments/usage/marketing/ordering/fulfillment). Previously it read
     // the Workflow registry, which is empty until a job has run — so the section showed no jobs at all.

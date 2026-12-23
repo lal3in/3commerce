@@ -71,7 +71,7 @@ test.describe("Storefront security headers", () => {
 
   test("another site cannot frame the storefront", async ({ page }) => {
     await page.setContent(`<iframe id="sf" src="${STOREFRONT}/privacy" width="600" height="400"></iframe>`);
-    await page.waitForTimeout(3_000);
+    await page.waitForTimeout(3_000); // e2e-sleep-ok: an observation window — the refused frame must NOT render in it
     const child = page.frames().find((f) => f !== page.mainFrame());
     const rendered = await child
       ?.evaluate(() => document.querySelector("header") !== null && location.href.startsWith("http"))
@@ -162,7 +162,7 @@ test.describe("Storefront CSP in the browser", () => {
     await expect(page.getByRole("button", { name: /log out/i })).toBeVisible();
 
     // Let late RUM batches / polling settle, then nothing may have been refused.
-    await page.waitForTimeout(1_500);
+    await page.waitForTimeout(1_500); // e2e-sleep-ok: an observation window — asserting NO CSP violation arrives late
     if (watch.consoleErrors.length) test.info().annotations.push({ type: "console-errors", description: watch.consoleErrors.join("\n") });
     expect(watch.violations, JSON.stringify(watch.violations, null, 2)).toEqual([]);
   });
