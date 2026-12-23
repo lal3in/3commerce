@@ -118,7 +118,7 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
               <span className="flex items-center gap-3">
                 {formatMoney(v.priceMinor, v.currency)}
                 <span
-                  className={v.inStock ? "text-green-600" : "text-neutral-400"}
+                  className={v.inStock ? "text-green-700" : "text-neutral-600"}
                   title={v.inStock ? undefined : t("tips.outOfStock")}
                 >
                   {v.inStock ? t("inStock") : t("outOfStock")}

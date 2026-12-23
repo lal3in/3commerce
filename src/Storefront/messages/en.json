@@ -12,7 +12,8 @@
     "default": "default",
     "notSet": "Not set",
     "yes": "Yes",
-    "pending": "Pending"
+    "pending": "Pending",
+    "skipToContent": "Skip to main content"
   },
   "header": {
     "home": "3commerce",
@@ -43,7 +44,8 @@
     "tips": {
       "startShopping": "Open the full catalog.",
       "category": "Show only products in this category."
-    }
+    },
+    "metaTitle": "Home"
   },
   "categories": {
     "audio": "Audio",
@@ -109,7 +111,9 @@
       "type": "Show only {type} products.",
       "previous": "Go to the previous page of results.",
       "next": "Go to the next page of results."
-    }
+    },
+    "metaTitle": "Search",
+    "metaTitleQuery": "Search: {query}"
   },
   "productTypes": {
     "physical": "Physical",
@@ -561,7 +565,8 @@
         "clear": "Remove the billing address from this card. Orders you already placed keep theirs."
       }
     },
-    "changePassword": "Change password"
+    "changePassword": "Change password",
+    "expiryPlaceholder": "MM/YY"
   },
   "support": {
     "title": "Order support",
@@ -818,5 +823,12 @@
     "reference": "Support reference",
     "retry": "Try again",
     "home": "Go to the home page"
+  },
+  "notFound": {
+    "title": "We couldn't find that page",
+    "body": "The page may have moved, or the link may be wrong. Try the shop, or head back to the home page.",
+    "home": "Back to home",
+    "shop": "Browse the shop",
+    "code": "Error 404"
   }
 }

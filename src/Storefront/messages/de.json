@@ -12,7 +12,8 @@
     "default": "Standard",
     "notSet": "Nicht festgelegt",
     "yes": "Ja",
-    "pending": "Ausstehend"
+    "pending": "Ausstehend",
+    "skipToContent": "Zum Hauptinhalt springen"
   },
   "header": {
     "home": "3commerce",
@@ -43,7 +44,8 @@
     "tips": {
       "startShopping": "Den vollständigen Katalog öffnen.",
       "category": "Nur Produkte dieser Kategorie anzeigen."
-    }
+    },
+    "metaTitle": "Startseite"
   },
   "categories": {
     "audio": "Audio",
@@ -109,7 +111,9 @@
       "type": "Nur {type}-Produkte anzeigen.",
       "previous": "Zur vorherigen Ergebnisseite wechseln.",
       "next": "Zur nächsten Ergebnisseite wechseln."
-    }
+    },
+    "metaTitle": "Suche",
+    "metaTitleQuery": "Suche: {query}"
   },
   "productTypes": {
     "physical": "Physisch",
@@ -378,8 +382,24 @@
       "passwordMin": "Mindestens 10 Zeichen. Längere Passphrasen sind stärker als kurze komplexe.",
       "mfaCode": "Der 6-stellige Code aus Ihrer Authenticator-App.",
       "logIn": "Bei Ihrem Konto anmelden.",
-      "createAccount": "Erstellen Sie Ihr Konto und beginnen Sie mit dem Einkaufen."
-    }
+      "createAccount": "Erstellen Sie Ihr Konto und beginnen Sie mit dem Einkaufen.",
+      "currentPassword": "Das Passwort, mit dem Sie sich angemeldet haben (nach einem Zurücksetzen das temporäre).",
+      "newPassword": "Mindestens 10 Zeichen. Längere Passphrasen sind stärker als kurze komplexe.",
+      "confirmPassword": "Geben Sie das neue Passwort erneut ein.",
+      "changePassword": "Das neue Passwort speichern."
+    },
+    "changePasswordTitle": "Neues Passwort wählen",
+    "changePasswordRequired": "Ihr Passwort wurde vom Shop zurückgesetzt. Wählen Sie ein neues, um die Anmeldung abzuschließen – alle anderen Sitzungen dieses Kontos wurden abgemeldet.",
+    "changePasswordIntro": "Ändern Sie das Passwort, mit dem Sie sich anmelden. Alle anderen Sitzungen dieses Kontos werden abgemeldet.",
+    "currentPassword": "Aktuelles Passwort",
+    "currentPasswordTemporary": "Temporäres Passwort",
+    "newPassword": "Neues Passwort (mind. 10 Zeichen)",
+    "confirmPassword": "Neues Passwort bestätigen",
+    "changePassword": "Passwort ändern",
+    "changingPassword": "Wird gespeichert…",
+    "passwordMismatch": "Die neuen Passwörter stimmen nicht überein.",
+    "passwordRejected": "Nicht akzeptiert: Prüfen Sie Ihr aktuelles Passwort und wählen Sie ein neues mit mindestens 10 Zeichen, das sich davon unterscheidet.",
+    "passwordChangeFailed": "Das Passwort konnte nicht geändert werden – bitte erneut versuchen."
   },
   "member": {
     "title": "Anrede",
@@ -478,7 +498,8 @@
       "support": "Ein Support-Ticket eröffnen oder eine Rückerstattung für diese Bestellung anfordern.",
       "logOut": "Von diesem Gerät abmelden.",
       "orderDetails": "Vollständige Bestelldetails anzeigen",
-      "hideOrderDetails": "Bestelldetails ausblenden"
+      "hideOrderDetails": "Bestelldetails ausblenden",
+      "changePassword": "Wählen Sie ein neues Passwort; alle anderen Sitzungen werden abgemeldet."
     },
     "selectCountry": "Land auswählen",
     "orderDetails": "Bestelldetails",
@@ -535,7 +556,17 @@
         "save": "Diese Rechnungsadresse nur für diese Karte speichern.",
         "clear": "Die Rechnungsadresse von dieser Karte entfernen. Bereits aufgegebene Bestellungen behalten ihre."
       }
-    }
+    },
+    "myAccess": "Mein Zugang",
+    "myAccessLink": "Meinen digitalen Zugang ansehen",
+    "myAccessIntro": "Digitale Produkte und Abos, auf die Sie zugreifen können.",
+    "accessType": "Typ",
+    "accessStatus": "Status",
+    "accessGranted": "Gewährt am",
+    "accessExpires": "Läuft ab",
+    "noAccess": "Sie haben noch keinen digitalen Zugang.",
+    "changePassword": "Passwort ändern",
+    "expiryPlaceholder": "MM/JJ"
   },
   "support": {
     "title": "Bestellsupport",
@@ -792,5 +823,12 @@
     "reference": "Support-Referenz",
     "retry": "Erneut versuchen",
     "home": "Zur Startseite"
+  },
+  "notFound": {
+    "title": "Diese Seite wurde nicht gefunden",
+    "body": "Die Seite wurde möglicherweise verschoben oder der Link ist falsch. Stöbern Sie im Shop oder gehen Sie zurück zur Startseite.",
+    "home": "Zur Startseite",
+    "shop": "Im Shop stöbern",
+    "code": "Fehler 404"
   }
 }

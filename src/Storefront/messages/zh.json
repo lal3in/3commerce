@@ -12,7 +12,8 @@
     "default": "默认",
     "notSet": "未设置",
     "yes": "是",
-    "pending": "处理中"
+    "pending": "处理中",
+    "skipToContent": "跳到主要内容"
   },
   "header": {
     "home": "3commerce",
@@ -43,7 +44,8 @@
     "tips": {
       "startShopping": "打开完整目录。",
       "category": "仅显示此分类中的商品。"
-    }
+    },
+    "metaTitle": "首页"
   },
   "categories": {
     "audio": "音频",
@@ -109,7 +111,9 @@
       "type": "仅显示 {type} 类商品。",
       "previous": "转到上一页结果。",
       "next": "转到下一页结果。"
-    }
+    },
+    "metaTitle": "搜索",
+    "metaTitleQuery": "搜索：{query}"
   },
   "productTypes": {
     "physical": "实物",
@@ -378,8 +382,24 @@
       "passwordMin": "至少 10 个字符。较长的口令比短而复杂的密码更安全。",
       "mfaCode": "来自您验证器应用的 6 位代码。",
       "logIn": "登录您的账户。",
-      "createAccount": "创建账户并开始购物。"
-    }
+      "createAccount": "创建账户并开始购物。",
+      "currentPassword": "您登录时使用的密码（重置后为临时密码）。",
+      "newPassword": "至少 10 个字符。较长的口令短语比简短复杂的密码更安全。",
+      "confirmPassword": "再次输入新密码。",
+      "changePassword": "保存新密码。"
+    },
+    "changePasswordTitle": "设置新密码",
+    "changePasswordRequired": "商店已重置您的密码。请设置新密码以完成登录——此账户的其他所有会话均已退出。",
+    "changePasswordIntro": "修改您登录所用的密码。此账户的其他所有会话将被退出。",
+    "currentPassword": "当前密码",
+    "currentPasswordTemporary": "临时密码",
+    "newPassword": "新密码（至少 10 个字符）",
+    "confirmPassword": "确认新密码",
+    "changePassword": "修改密码",
+    "changingPassword": "保存中…",
+    "passwordMismatch": "两次输入的新密码不一致。",
+    "passwordRejected": "未被接受：请检查当前密码，并设置一个至少 10 个字符且与之不同的新密码。",
+    "passwordChangeFailed": "无法修改密码，请重试。"
   },
   "member": {
     "title": "称谓",
@@ -478,7 +498,8 @@
       "support": "为此订单开具客服工单或申请退款。",
       "logOut": "从此设备退出登录。",
       "orderDetails": "查看完整订单详情",
-      "hideOrderDetails": "隐藏订单详情"
+      "hideOrderDetails": "隐藏订单详情",
+      "changePassword": "设置新密码；其他所有会话将被退出登录。"
     },
     "selectCountry": "选择国家/地区",
     "orderDetails": "订单详情",
@@ -535,7 +556,17 @@
         "save": "仅为此卡保存该账单地址。",
         "clear": "删除此卡的账单地址。已下的订单保留各自的地址。"
       }
-    }
+    },
+    "myAccess": "我的权益",
+    "myAccessLink": "查看我的数字权益",
+    "myAccessIntro": "您可以使用的数字产品和订阅。",
+    "accessType": "类型",
+    "accessStatus": "状态",
+    "accessGranted": "授予时间",
+    "accessExpires": "到期时间",
+    "noAccess": "您还没有任何数字权益。",
+    "changePassword": "修改密码",
+    "expiryPlaceholder": "月/年"
   },
   "support": {
     "title": "订单支持",
@@ -792,5 +823,12 @@
     "reference": "客服参考编号",
     "retry": "重试",
     "home": "返回首页"
+  },
+  "notFound": {
+    "title": "找不到该页面",
+    "body": "该页面可能已移动，或链接有误。请浏览商店，或返回首页。",
+    "home": "返回首页",
+    "shop": "浏览商店",
+    "code": "错误 404"
   }
 }

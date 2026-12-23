@@ -1,9 +1,25 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 import { searchProducts } from "@/lib/gateway";
 import { resolveStorefront } from "@/lib/storefront-context";
 import { ProductGrid } from "@/components/catalog/ProductGrid";
+import { siteUrl } from "@/lib/seo";
 import { PRODUCT_TYPES, productTypeClasses } from "@/lib/product-type";
+
+// Result pages are infinite, thin and query-driven: keep them out of the index but let crawlers follow the product links.
+export async function generateMetadata({
+  searchParams,
+}: {
+  searchParams: Promise<{ q?: string }>;
+}): Promise<Metadata> {
+  const [{ q }, t] = await Promise.all([searchParams, getTranslations("search")]);
+  return {
+    title: q ? t("metaTitleQuery", { query: q }) : t("metaTitle"),
+    alternates: { canonical: `${siteUrl()}/search` },
+    robots: { index: false, follow: true },
+  };
+}
 
 // URL is the state for search/filters/pagination (components.md §4): shareable + crawlable.
 export default async function SearchPage({

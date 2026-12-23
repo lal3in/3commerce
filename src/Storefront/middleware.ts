@@ -38,6 +38,8 @@ export function middleware(request: NextRequest) {
   const csp = buildCsp({ nonce, dev: !production, https, connectOrigins: publicGatewayOrigins() });
   const requestHeaders = new Headers(request.headers);
   requestHeaders.set("x-nonce", nonce);
+  // The layout reads this to send the browser only the message namespaces this route's client components use.
+  requestHeaders.set("x-pathname", pathname);
   requestHeaders.set("Content-Security-Policy", csp);
 
   const segments = pathname.split("/").filter(Boolean);

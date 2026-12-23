@@ -33,6 +33,8 @@ public record ProductHit(
     long MinPriceMinor,
     string Currency,
     string? ImageUrl,
-    ProductType ProductType);
+    ProductType ProductType,
+    // Last change of the product row; feeds the storefront sitemap's <lastmod>. Additive: absent on older clients.
+    DateTimeOffset? UpdatedAt = null);
 
 public record SearchResult(IReadOnlyList<ProductHit> Hits, int TotalCount);

@@ -12,7 +12,7 @@ function Stars({ value }: { value: number }) {
   return (
     <span aria-hidden className="text-amber-500">
       {"★".repeat(full)}
-      <span className="text-neutral-300">{"★".repeat(5 - full)}</span>
+      <span className="text-neutral-400" aria-hidden="true">{"★".repeat(5 - full)}</span>
     </span>
   );
 }
@@ -136,7 +136,7 @@ function ReviewItem({
       <div className="flex items-center gap-2 text-sm">
         {review.rating != null && <Stars value={review.rating} />}
         <span className="font-medium">{review.authorName}</span>
-        <span className="text-neutral-400">· <LocalTime iso={review.createdAt} dateOnly /></span>
+        <span className="text-neutral-600">· <LocalTime iso={review.createdAt} dateOnly /></span>
       </div>
       {review.comment && <p className="mt-1 whitespace-pre-wrap text-sm text-neutral-700">{review.comment}</p>}
 
@@ -145,7 +145,7 @@ function ReviewItem({
           {review.replies.map((rep) => (
             <li key={rep.id} className="text-sm">
               <span className="font-medium">{rep.authorName}</span>
-              <span className="text-neutral-400"> · <LocalTime iso={rep.createdAt} dateOnly /></span>
+              <span className="text-neutral-600"> · <LocalTime iso={rep.createdAt} dateOnly /></span>
               <p className="mt-0.5 whitespace-pre-wrap text-neutral-700">{rep.message}</p>
             </li>
           ))}

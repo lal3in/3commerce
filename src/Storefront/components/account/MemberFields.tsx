@@ -101,7 +101,7 @@ export function MemberFields({ defaults }: { defaults?: MemberDefaults }) {
       </div>
       <div>
         <label htmlFor="preferredName" className="block text-sm font-medium" title={t("tips.preferredName")}>
-          {t("preferredName")} <span className="text-neutral-400">{tc("optional")}</span>
+          {t("preferredName")} <span className="text-neutral-600">{tc("optional")}</span>
         </label>
         <input
           id="preferredName"

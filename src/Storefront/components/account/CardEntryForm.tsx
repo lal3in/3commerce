@@ -48,7 +48,7 @@ export function CardEntryForm({ email, cardStatus }: CardEntryFormProps) {
             name="expiry"
             value={expiry}
             onChange={(event) => setExpiry(event.target.value)}
-            placeholder="MM/YY"
+            placeholder={t("expiryPlaceholder")}
             autoComplete="cc-exp"
             title={t("tips.expiry")}
             aria-describedby="expiry-tip"

@@ -12,7 +12,8 @@
     "default": "predeterminado",
     "notSet": "Sin definir",
     "yes": "Sí",
-    "pending": "Pendiente"
+    "pending": "Pendiente",
+    "skipToContent": "Saltar al contenido principal"
   },
   "header": {
     "home": "3commerce",
@@ -43,7 +44,8 @@
     "tips": {
       "startShopping": "Abrir el catálogo completo.",
       "category": "Mostrar solo los productos de esta categoría."
-    }
+    },
+    "metaTitle": "Inicio"
   },
   "categories": {
     "audio": "Audio",
@@ -109,7 +111,9 @@
       "type": "Mostrar solo los productos de tipo {type}.",
       "previous": "Ir a la página anterior de resultados.",
       "next": "Ir a la página siguiente de resultados."
-    }
+    },
+    "metaTitle": "Búsqueda",
+    "metaTitleQuery": "Búsqueda: {query}"
   },
   "productTypes": {
     "physical": "Físico",
@@ -378,8 +382,24 @@
       "passwordMin": "Al menos 10 caracteres. Las frases de contraseña largas son más seguras que las cortas y complejas.",
       "mfaCode": "El código de 6 dígitos de su aplicación de autenticación.",
       "logIn": "Inicie sesión en su cuenta.",
-      "createAccount": "Cree su cuenta y empiece a comprar."
-    }
+      "createAccount": "Cree su cuenta y empiece a comprar.",
+      "currentPassword": "La contraseña con la que inició sesión (la temporal, tras un restablecimiento).",
+      "newPassword": "Al menos 10 caracteres. Las frases largas son más seguras que las contraseñas cortas y complejas.",
+      "confirmPassword": "Escriba de nuevo la nueva contraseña.",
+      "changePassword": "Guardar la nueva contraseña."
+    },
+    "changePasswordTitle": "Elija una nueva contraseña",
+    "changePasswordRequired": "La tienda restableció su contraseña. Elija una nueva para terminar de iniciar sesión; las demás sesiones de esta cuenta se han cerrado.",
+    "changePasswordIntro": "Cambie la contraseña con la que inicia sesión. Las demás sesiones de esta cuenta se cerrarán.",
+    "currentPassword": "Contraseña actual",
+    "currentPasswordTemporary": "Contraseña temporal",
+    "newPassword": "Nueva contraseña (mín. 10 caracteres)",
+    "confirmPassword": "Confirme la nueva contraseña",
+    "changePassword": "Cambiar contraseña",
+    "changingPassword": "Guardando…",
+    "passwordMismatch": "Las nuevas contraseñas no coinciden.",
+    "passwordRejected": "No aceptada: compruebe su contraseña actual y elija una nueva de al menos 10 caracteres distinta de ella.",
+    "passwordChangeFailed": "No se pudo cambiar la contraseña; inténtelo de nuevo."
   },
   "member": {
     "title": "Tratamiento",
@@ -478,7 +498,8 @@
       "support": "Abrir un ticket de soporte o solicitar un reembolso de este pedido.",
       "logOut": "Cerrar sesión en este dispositivo.",
       "orderDetails": "Ver los detalles completos del pedido",
-      "hideOrderDetails": "Ocultar los detalles del pedido"
+      "hideOrderDetails": "Ocultar los detalles del pedido",
+      "changePassword": "Elija una nueva contraseña; las demás sesiones se cerrarán."
     },
     "selectCountry": "Selecciona un país",
     "orderDetails": "Detalles del pedido",
@@ -535,7 +556,17 @@
         "save": "Guardar esta dirección de facturación solo en esta tarjeta.",
         "clear": "Quitar la dirección de facturación de esta tarjeta. Los pedidos ya realizados conservan la suya."
       }
-    }
+    },
+    "myAccess": "Mi acceso",
+    "myAccessLink": "Ver mi acceso digital",
+    "myAccessIntro": "Productos digitales y suscripciones a los que puede acceder.",
+    "accessType": "Tipo",
+    "accessStatus": "Estado",
+    "accessGranted": "Concedido",
+    "accessExpires": "Caduca",
+    "noAccess": "Todavía no tiene ningún acceso digital.",
+    "changePassword": "Cambiar contraseña",
+    "expiryPlaceholder": "MM/AA"
   },
   "support": {
     "title": "Soporte de pedidos",
@@ -792,5 +823,12 @@
     "reference": "Referencia de soporte",
     "retry": "Reintentar",
     "home": "Ir a la página de inicio"
+  },
+  "notFound": {
+    "title": "No encontramos esa página",
+    "body": "Puede que la página se haya movido o que el enlace sea incorrecto. Pruebe la tienda o vuelva a la página de inicio.",
+    "home": "Volver al inicio",
+    "shop": "Ver la tienda",
+    "code": "Error 404"
   }
 }

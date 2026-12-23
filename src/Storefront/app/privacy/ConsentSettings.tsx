@@ -30,7 +30,7 @@ export function ConsentSettings() {
       <label className="flex items-start gap-3 rounded-md border border-neutral-200 p-4" title={t("tips.necessary")}>
         <input type="checkbox" checked readOnly disabled className="mt-1" aria-label={t("necessaryTitle")} title={t("tips.necessary")} />
         <span>
-          <span className="block text-sm font-medium text-neutral-400">{t("necessaryTitle")}</span>
+          <span className="block text-sm font-medium text-neutral-600">{t("necessaryTitle")}</span>
           <span className="block text-sm text-neutral-500">{t("necessaryDescription")}</span>
         </span>
       </label>

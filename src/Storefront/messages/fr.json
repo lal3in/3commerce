@@ -12,7 +12,8 @@
     "default": "par défaut",
     "notSet": "Non renseigné",
     "yes": "Oui",
-    "pending": "En attente"
+    "pending": "En attente",
+    "skipToContent": "Aller au contenu principal"
   },
   "header": {
     "home": "3commerce",
@@ -43,7 +44,8 @@
     "tips": {
       "startShopping": "Ouvrir le catalogue complet.",
       "category": "Afficher uniquement les produits de cette catégorie."
-    }
+    },
+    "metaTitle": "Accueil"
   },
   "categories": {
     "audio": "Audio",
@@ -109,7 +111,9 @@
       "type": "Afficher uniquement les produits {type}.",
       "previous": "Aller à la page de résultats précédente.",
       "next": "Aller à la page de résultats suivante."
-    }
+    },
+    "metaTitle": "Recherche",
+    "metaTitleQuery": "Recherche : {query}"
   },
   "productTypes": {
     "physical": "Physique",
@@ -378,8 +382,24 @@
       "passwordMin": "Au moins 10 caractères. Les phrases de passe longues sont plus solides que les mots de passe courts et complexes.",
       "mfaCode": "Le code à 6 chiffres de votre application d'authentification.",
       "logIn": "Connectez-vous à votre compte.",
-      "createAccount": "Créez votre compte et commencez vos achats."
-    }
+      "createAccount": "Créez votre compte et commencez vos achats.",
+      "currentPassword": "Le mot de passe avec lequel vous vous êtes connecté (le temporaire, après une réinitialisation).",
+      "newPassword": "Au moins 10 caractères. Les phrases de passe longues sont plus robustes que les mots de passe courts et complexes.",
+      "confirmPassword": "Saisissez à nouveau le nouveau mot de passe.",
+      "changePassword": "Enregistrer le nouveau mot de passe."
+    },
+    "changePasswordTitle": "Choisissez un nouveau mot de passe",
+    "changePasswordRequired": "Votre mot de passe a été réinitialisé par la boutique. Choisissez-en un nouveau pour terminer la connexion ; toutes les autres sessions de ce compte ont été déconnectées.",
+    "changePasswordIntro": "Modifiez le mot de passe avec lequel vous vous connectez. Toutes les autres sessions de ce compte seront déconnectées.",
+    "currentPassword": "Mot de passe actuel",
+    "currentPasswordTemporary": "Mot de passe temporaire",
+    "newPassword": "Nouveau mot de passe (10 caractères min.)",
+    "confirmPassword": "Confirmez le nouveau mot de passe",
+    "changePassword": "Changer le mot de passe",
+    "changingPassword": "Enregistrement…",
+    "passwordMismatch": "Les nouveaux mots de passe ne correspondent pas.",
+    "passwordRejected": "Refusé : vérifiez votre mot de passe actuel et choisissez-en un nouveau d'au moins 10 caractères, différent de celui-ci.",
+    "passwordChangeFailed": "Impossible de modifier le mot de passe — réessayez."
   },
   "member": {
     "title": "Civilité",
@@ -478,7 +498,8 @@
       "support": "Ouvrir un ticket de support ou demander un remboursement pour cette commande.",
       "logOut": "Se déconnecter de cet appareil.",
       "orderDetails": "Voir les détails complets de la commande",
-      "hideOrderDetails": "Masquer les détails de la commande"
+      "hideOrderDetails": "Masquer les détails de la commande",
+      "changePassword": "Choisissez un nouveau mot de passe ; toutes les autres sessions seront déconnectées."
     },
     "selectCountry": "Sélectionnez un pays",
     "orderDetails": "Détails de la commande",
@@ -535,7 +556,17 @@
         "save": "Enregistrer cette adresse de facturation sur cette carte uniquement.",
         "clear": "Retirer l'adresse de facturation de cette carte. Les commandes déjà passées conservent la leur."
       }
-    }
+    },
+    "myAccess": "Mon accès",
+    "myAccessLink": "Voir mon accès numérique",
+    "myAccessIntro": "Produits numériques et abonnements auxquels vous avez accès.",
+    "accessType": "Type",
+    "accessStatus": "Statut",
+    "accessGranted": "Accordé le",
+    "accessExpires": "Expire le",
+    "noAccess": "Vous n'avez pas encore d'accès numérique.",
+    "changePassword": "Changer le mot de passe",
+    "expiryPlaceholder": "MM/AA"
   },
   "support": {
     "title": "Support de commande",
@@ -792,5 +823,12 @@
     "reference": "Référence support",
     "retry": "Réessayer",
     "home": "Aller à l’accueil"
+  },
+  "notFound": {
+    "title": "Cette page est introuvable",
+    "body": "La page a peut-être été déplacée ou le lien est incorrect. Essayez la boutique ou revenez à l'accueil.",
+    "home": "Retour à l'accueil",
+    "shop": "Parcourir la boutique",
+    "code": "Erreur 404"
   }
 }
