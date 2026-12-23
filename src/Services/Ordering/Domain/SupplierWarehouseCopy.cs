@@ -19,4 +19,7 @@ public sealed class SupplierWarehouseCopy
     public required string Postcode { get; set; }
     public required string CountryCode { get; set; }
     public DateTimeOffset UpdatedAt { get; set; }
+
+    /// <summary>The publisher's AsOf of the message this copy last applied (ADR-0100); null = none carried one yet.</summary>
+    public DateTimeOffset? AsOf { get; set; }
 }

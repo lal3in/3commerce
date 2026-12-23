@@ -60,20 +60,21 @@ public static class CurrencySeeder
                     var count = 0;
                     foreach (var (code, name, symbol, decimals) in Defaults)
                     {
-                        if (!existing.ContainsKey(code))
+                        var current = existing.GetValueOrDefault(code);
+                        if (current is null)
                         {
-                            db.Currencies.Add(Currency.Create(tenantId, code, name, symbol, decimals, now));
+                            current = Currency.Create(tenantId, code, name, symbol, decimals, now);
+                            db.Currencies.Add(current);
                             count++;
                         }
 
                         // Republish every default on each boot (the projection upsert is idempotent), so a
                         // consumer's SupportedCurrency read model is complete even for codes seeded before it
                         // existed (currency_2) — without this, enabled currencies seeded earlier would be
-                        // absent from the projection and wrongly rejected on input.
-                        var current = existing.GetValueOrDefault(code);
+                        // absent from the projection and wrongly rejected on input. The registry row's own UpdatedAt is
+                        // the AsOf (ADR-0100), so a boot republish never overwrites a newer edit still in flight.
                         await publish.Publish(new CurrencyChanged(
-                            tenantId, code, current?.Name ?? name, current?.Symbol ?? symbol,
-                            current?.DecimalPlaces ?? decimals, current?.Enabled ?? true));
+                            tenantId, code, current.Name, current.Symbol, current.DecimalPlaces, current.Enabled, current.UpdatedAt));
                     }
 
                     await db.SaveChangesAsync();

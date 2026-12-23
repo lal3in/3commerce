@@ -18,4 +18,7 @@ public sealed record SupplierWarehouseChanged(
     string City,
     string? Region,
     string Postcode,
-    string CountryCode);
+    string CountryCode,
+    // ADR-0100 (audit E7): when the publisher read this state — the warehouse address's CreatedAt (each change adds a new address row). Consumers keep the newer copy (ties apply);
+    // null = a publisher older than the field: applies only to a copy that holds no AsOf yet, else it counts as oldest.
+    DateTimeOffset? AsOf = null);

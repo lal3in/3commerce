@@ -62,4 +62,7 @@ public record PromotionChanged(
     // this field existed, so an old copy needs no special case. true = the discount rides every renewal.
     // The storefront-wide discount (ADR-0053) never rides a renewal whatever this says: it is a
     // point-of-sale setting, not a term of the subscription.
-    bool AppliesToRenewals = false);
+    bool AppliesToRenewals = false,
+    // ADR-0100 (audit E7): when the publisher read this state — the promotion's UpdatedAt. Consumers keep the newer copy (ties apply);
+    // null = a publisher older than the field: applies only to a copy that holds no AsOf yet, else it counts as oldest.
+    DateTimeOffset? AsOf = null);

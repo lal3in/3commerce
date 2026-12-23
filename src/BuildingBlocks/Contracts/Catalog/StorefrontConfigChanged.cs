@@ -42,6 +42,6 @@ public record StorefrontConfigChanged(
     bool IsPreview = false,
     // ADR-0083: the version a password access token must carry (a hash of the stored password hash; "" = no password).
     string? AccessVersion = null,
-    // When Catalog read this snapshot (the store's UpdatedAt). A consumer keeps the newer copy; null = an older
-    // publisher, applied as before.
+    // When Catalog read this snapshot (the store's UpdatedAt). A consumer keeps the newer copy (ties apply); null = an
+    // older publisher: it applies only to a copy that holds no AsOf yet, else it counts as oldest (ADR-0100).
     DateTimeOffset? AsOf = null);

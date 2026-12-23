@@ -673,6 +673,9 @@ namespace ThreeCommerce.Ordering.Infrastructure.Migrations
                     b.Property<DateTimeOffset?>("ActiveUntil")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<DateTimeOffset?>("AsOf")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<int>("BillingPeriod")
                         .HasColumnType("integer");
 
@@ -1036,6 +1039,9 @@ namespace ThreeCommerce.Ordering.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<DateTimeOffset?>("AsOf")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("Currency")
                         .IsRequired()
                         .HasColumnType("text");
@@ -1126,6 +1132,9 @@ namespace ThreeCommerce.Ordering.Infrastructure.Migrations
                     b.Property<Guid>("TenantId")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("AsOf")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("RequiresShippingTypes")
                         .IsRequired()
@@ -1222,6 +1231,9 @@ namespace ThreeCommerce.Ordering.Infrastructure.Migrations
 
                     b.Property<bool>("AppliesToRenewals")
                         .HasColumnType("boolean");
+
+                    b.Property<DateTimeOffset?>("AsOf")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("Code")
                         .HasMaxLength(40)
@@ -1413,6 +1425,9 @@ namespace ThreeCommerce.Ordering.Infrastructure.Migrations
                     b.Property<bool>("Approved")
                         .HasColumnType("boolean");
 
+                    b.Property<DateTimeOffset?>("AsOf")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uuid");
 
@@ -1429,6 +1444,9 @@ namespace ThreeCommerce.Ordering.Infrastructure.Migrations
                     b.Property<Guid>("SupplierId")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("AsOf")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("City")
                         .IsRequired()

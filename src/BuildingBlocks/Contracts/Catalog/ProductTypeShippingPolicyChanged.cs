@@ -8,4 +8,7 @@ namespace ThreeCommerce.BuildingBlocks.Contracts.Catalog;
 /// </summary>
 public record ProductTypeShippingPolicyChanged(
     Guid TenantId,
-    string RequiresShippingTypes);
+    string RequiresShippingTypes,
+    // ADR-0100 (audit E7): when the publisher read this state — the policy's UpdatedAt. Consumers keep the newer copy (ties apply);
+    // null = a publisher older than the field: applies only to a copy that holds no AsOf yet, else it counts as oldest.
+    DateTimeOffset? AsOf = null);

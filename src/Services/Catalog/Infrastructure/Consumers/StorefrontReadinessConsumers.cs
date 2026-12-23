@@ -20,7 +20,9 @@ namespace ThreeCommerce.Catalog.Infrastructure.Consumers;
 // delivery service sends up to six batches in parallel after a burst (RequestRateAlgorithm), so an earlier
 // "not active" can reach the queue after a later "active" — and a blind upsert then leaves the storefront stuck
 // on the stale value. Each event carries AsOf (when the publisher read the truth); the upsert's WHERE keeps the
-// newer copy (ties apply). A null AsOf (an event from a publisher older than the field) applies as before.
+// newer copy (ties apply). A null AsOf (an event from a publisher older than the field) applies only while the row
+// holds no AsOf either; once it does, the undated event counts as the oldest and is dropped (ADR-0100's shared rule —
+// `r."AsOf" <= NULL` is not true).
 // Raw SQL is schema-qualified (ADR-0022); Catalog has no RLS, so no tenant scope is needed.
 
 /// <summary>Projects <see cref="StorefrontCarrierReadinessChanged"/> onto <c>catalog."StorefrontCarrierReadiness"</c>.</summary>
@@ -37,7 +39,7 @@ public sealed class StorefrontCarrierReadinessConsumer(CatalogDbContext db)
             ON CONFLICT ("StorefrontId") DO UPDATE
             SET "TenantId" = EXCLUDED."TenantId", "HasActiveCarrier" = EXCLUDED."HasActiveCarrier",
                 "AsOf" = COALESCE(EXCLUDED."AsOf", r."AsOf")
-            WHERE EXCLUDED."AsOf" IS NULL OR r."AsOf" IS NULL OR r."AsOf" <= EXCLUDED."AsOf"
+            WHERE r."AsOf" IS NULL OR r."AsOf" <= EXCLUDED."AsOf"
             """,
             context.CancellationToken);
     }
@@ -57,7 +59,7 @@ public sealed class StorefrontPaymentReadinessConsumer(CatalogDbContext db)
             ON CONFLICT ("StorefrontId") DO UPDATE
             SET "TenantId" = EXCLUDED."TenantId", "HasActivePaymentAccount" = EXCLUDED."HasActivePaymentAccount",
                 "AsOf" = COALESCE(EXCLUDED."AsOf", r."AsOf")
-            WHERE EXCLUDED."AsOf" IS NULL OR r."AsOf" IS NULL OR r."AsOf" <= EXCLUDED."AsOf"
+            WHERE r."AsOf" IS NULL OR r."AsOf" <= EXCLUDED."AsOf"
             """,
             context.CancellationToken);
     }

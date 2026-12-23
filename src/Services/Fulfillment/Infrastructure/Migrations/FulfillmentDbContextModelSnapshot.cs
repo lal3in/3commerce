@@ -245,6 +245,25 @@ namespace ThreeCommerce.Fulfillment.Infrastructure.Migrations
                     b.ToTable("ScheduleOverrides", "fulfillment");
                 });
 
+            modelBuilder.Entity("ThreeCommerce.Fulfillment.Domain.AvailabilityVersion", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("VariantKey")
+                        .HasColumnType("uuid");
+
+                    b.Property<long>("Version")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("TenantId", "ProductId", "VariantKey");
+
+                    b.ToTable("AvailabilityVersions", "fulfillment");
+                });
+
             modelBuilder.Entity("ThreeCommerce.Fulfillment.Domain.CarrierIntegration", b =>
                 {
                     b.Property<Guid>("Id")

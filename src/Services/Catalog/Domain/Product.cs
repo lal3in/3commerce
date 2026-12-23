@@ -176,6 +176,12 @@ public class Variant
     /// </summary>
     public int StockQuantity { get; set; }
 
+    /// <summary>
+    /// Fulfillment's availability version of the <see cref="StockQuantity"/> last applied (ADR-0100): a lower version (an
+    /// overtaken message) is dropped. Null = no versioned message applied yet.
+    /// </summary>
+    public long? StockVersion { get; set; }
+
     // Physical product dimensions (the item itself) — required to publish a physical (shippable) product.
     public int? WeightGrams { get; set; }
     public int? LengthMm { get; set; }

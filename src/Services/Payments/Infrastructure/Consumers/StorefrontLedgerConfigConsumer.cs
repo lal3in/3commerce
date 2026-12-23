@@ -1,6 +1,7 @@
 using MassTransit;
 using Microsoft.EntityFrameworkCore;
 using ThreeCommerce.BuildingBlocks.Contracts.Catalog;
+using ThreeCommerce.BuildingBlocks.Infrastructure.Messaging;
 using ThreeCommerce.Payments.Domain.Ledger;
 
 namespace ThreeCommerce.Payments.Infrastructure.Consumers;
@@ -8,7 +9,8 @@ namespace ThreeCommerce.Payments.Infrastructure.Consumers;
 /// <summary>
 /// Keeps Payments' local copy of each storefront's ledger account codes (phase 2, ADR-0008), fed by
 /// Catalog's <see cref="StorefrontConfigChanged"/>, plus its tax rate + inclusiveness (ADR-0063 P4). Upsert per storefront; an event from an older
-/// Catalog that carries no codes is ignored so it never blanks an existing projection.
+/// Catalog that carries no codes is ignored so it never blanks an existing projection. Versioned by <c>AsOf</c>
+/// (ADR-0100): an older snapshot is dropped, so a renewal never charges a superseded tax rate.
 /// </summary>
 public sealed class StorefrontLedgerConfigConsumer(PaymentsDbContext db, TimeProvider time) : IConsumer<StorefrontConfigChanged>
 {
@@ -35,7 +37,12 @@ public sealed class StorefrontLedgerConfigConsumer(PaymentsDbContext db, TimePro
                 TaxInclusive = m.TaxInclusive,
                 TaxJurisdiction = m.TaxJurisdiction?.Trim().ToUpperInvariant() ?? string.Empty,
                 UpdatedAt = time.GetUtcNow(),
+                ConfigAsOf = ProjectionVersion.Normalize(m.AsOf),
             });
+        }
+        else if (!ProjectionVersion.Accepts(row.ConfigAsOf, m.AsOf))
+        {
+            return; // an older (overtaken or retried) snapshot: the row already holds newer config (ADR-0100)
         }
         else
         {
@@ -50,6 +57,7 @@ public sealed class StorefrontLedgerConfigConsumer(PaymentsDbContext db, TimePro
             row.TaxInclusive = m.TaxInclusive;
             row.TaxJurisdiction = m.TaxJurisdiction?.Trim().ToUpperInvariant() ?? string.Empty; // the home state (ADR-0063 § 16)
             row.UpdatedAt = time.GetUtcNow();
+            row.ConfigAsOf = ProjectionVersion.Next(row.ConfigAsOf, m.AsOf);
         }
 
         await db.SaveChangesAsync(context.CancellationToken);

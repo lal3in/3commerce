@@ -507,7 +507,8 @@
 #       unforged, for its store + kind, from the comma-separated header, and fails closed without a key (dev key only in
 #       Development); the access password is Argon2id (absurd parameters refused); an edit without a password keeps it;
 #       Ordering refuses a hidden store as 21 and a locked one as 31, projects visibility from StorefrontConfigChanged,
-#       fails closed (Private) for a message without it and never lets an older AsOf overwrite a newer copy; the gateway
+#       fails closed (Private) for a message without it, never lets an older AsOf overwrite a newer copy and drops an
+#       undated message once a dated one has applied (ADR-0100); the gateway
 #       puts POST /api/catalog/storefronts/{id}/access in the tight auth window (RateLimitPolicyTests/GatewayAuthRateLimitTests)
 #   A3zz11 Unit · portal sessions end for real (ADR-0084, audit B5 F-L/F-O; src/Admin/tests AdminSessionTests +
 #       AdminIpAllowlistTests, src/SupplierPortal/tests SupplierSessionTests, the real portal hosts on a fake gateway):
@@ -585,6 +586,10 @@
 #       AdminMutationAuditGuardTests): scans the service endpoint sources for POST/PUT/PATCH/DELETE routes of an admin group
 #       and requires the handler to reference the audit recorder; the few exceptions (object-store upload, dev bootstrap, a
 #       signed preview link, change requests audited in their service) are listed with a reason, and a stale exception fails
+#   A3zz23 Unit · read models keep the newer version (ADR-0100, audit E7 / messaging F6; ProjectionVersionTests): an
+#       incoming version applies when nothing is held or it is not older (ties apply), an older one never; an unversioned
+#       message applies only to an unversioned copy and never clears a held version; times compare as Postgres stores them
+#       (UTC whole microseconds), so a redelivery with 100 ns ticks ties with its own stored copy
 #   A3zz19 Unit · subscriptions renew, cancel and refund safely (ADR-0096, audit E3 / money F13 F14 F21, D2;
 #       SubscriptionRenewSafetyTests + SubscriptionDunningTests + EntitlementRevocationTests): an operator renew of a period
 #       that has not ended is NotDue without billEarly (nothing attempted) and charged once with it; a cancelled
@@ -896,6 +901,16 @@
 #       policy, a price, supplier-onboarding start and customer links each reach the Audit timeline once under the acting
 #       tenant + actor; a refused change (unknown location, over-allowance usage, bad time, unknown permission, negative
 #       price, duplicate link) records nothing; Entity also holds the entry in its local hash chain
+#   A4ls Integration · old events can't overwrite newer data (ADR-0100, audit E7 / messaging F6; ReadModelVersioningTests,
+#       Phase3 with the real broker, consumer outbox and Postgres, each message awaited on the consumer's inbox row): for
+#       OfferChanged, ProductUpserted (variants + prices), PromotionChanged, SupplierApprovalChanged (Ordering AND Catalog),
+#       SupplierWarehouseChanged, ProductTypeShippingPolicyChanged, StorefrontConfigChanged (Ordering AND Payments' ledger
+#       copy) and CurrencyChanged, v2-then-v1 and v1-then-v2 both end on v2; an undated offer message applies to an empty copy
+#       and is dropped once a dated one has applied; END TO END a deactivated offer whose earlier activation is delivered
+#       again afterwards stays inactive and checkout charges the catalogue price, not the withdrawn offer price; the stock
+#       mirror applies only a version not older than held, undated only while unversioned (InventoryAvailabilityProjectionTests);
+#       nine racing stock changes publish distinct database-clock versions and the highest carries the final quantity
+#       (InventoryServiceTests)
 #   A5  Integration · Identity auth: register no-enumeration, logout revocation,
 #       /me requires claims, wrong password rejected, reset revokes sessions;
 #       master-admin user mgmt (list / reset temp password — revokes sessions, clears lockout, sets must-change /
@@ -1763,6 +1778,10 @@ run_automated() {
   if dotnet test "$ROOT/tests/3commerce.IntegrationTests" --no-build \
       --filter 'Category!=Integration&FullyQualifiedName~AdminMutationAuditGuardTests' 2>&1 \
       | grep -q 'Failed: *0'; then pass "A3zz21 admin mutation audit guard"; else fail "A3zz21 admin mutation audit guard"; fi
+  stage "A3zz23 Read models keep the newer version (ADR-0100) — ties apply, an undated message is oldest once a version is held"
+  if dotnet test "$ROOT/tests/3commerce.IntegrationTests" --no-build \
+      --filter 'Category!=Integration&FullyQualifiedName~ProjectionVersionTests' 2>&1 \
+      | grep -q 'Failed: *0'; then pass "A3zz23 projection version rule"; else fail "A3zz23 projection version rule"; fi
 
   stage "A3zz22 Low-severity security: saved-card ownership, loopback-only compose ports, Helm NetworkPolicies + no guest/guest (ADR-0099)"
   local lowsec=1

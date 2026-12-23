@@ -14,4 +14,7 @@ public sealed class SupplierApprovalCopy
     public Guid TenantId { get; set; }
     public bool Approved { get; set; }
     public DateTimeOffset UpdatedAt { get; set; }
+
+    /// <summary>The publisher's AsOf of the message this row last applied (ADR-0100); null = none carried one yet.</summary>
+    public DateTimeOffset? AsOf { get; set; }
 }

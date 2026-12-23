@@ -40,18 +40,29 @@ public class StorefrontVisibilityProjectionTests
     }
 
     [Fact]
-    public void An_older_snapshot_is_stale_a_newer_or_equal_or_undated_one_is_not()
+    public void An_older_snapshot_is_stale_a_newer_or_equal_one_is_not()
     {
         var copy = new StorefrontTaxCopy { StorefrontId = Guid.CreateVersion7(), Currency = "EUR", ConfigAsOf = T0 };
         Assert.True(StorefrontConfigConsumer.IsStale(copy, Message(4, T0.AddSeconds(-1))));
         Assert.False(StorefrontConfigConsumer.IsStale(copy, Message(4, T0)));
         Assert.False(StorefrontConfigConsumer.IsStale(copy, Message(4, T0.AddSeconds(1))));
-        Assert.False(StorefrontConfigConsumer.IsStale(copy, Message(4, null)));
+    }
+
+    [Fact]
+    public void An_undated_snapshot_applies_only_to_a_copy_that_holds_no_as_of()
+    {
+        // ADR-0100: a publisher older than AsOf (rolling deploy) counts as the oldest once a dated snapshot has applied —
+        // it must not re-open a store an operator just made private.
+        var dated = new StorefrontTaxCopy { StorefrontId = Guid.CreateVersion7(), Currency = "EUR", ConfigAsOf = T0 };
+        Assert.True(StorefrontConfigConsumer.IsStale(dated, Message(4, null)));
+        var undated = new StorefrontTaxCopy { StorefrontId = Guid.CreateVersion7(), Currency = "EUR" };
+        Assert.False(StorefrontConfigConsumer.IsStale(undated, Message(4, null)));
     }
 
     [Fact]
     public void An_undated_message_keeps_the_held_as_of()
     {
+        // Apply is only reached when IsStale is false; even then an undated message never clears a held AsOf.
         var copy = new StorefrontTaxCopy { StorefrontId = Guid.CreateVersion7(), Currency = "EUR", ConfigAsOf = T0 };
         StorefrontConfigConsumer.Apply(copy, Message(4, null));
         Assert.Equal(T0, copy.ConfigAsOf);

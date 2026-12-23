@@ -98,7 +98,7 @@ public sealed class SupplierOnboardingService(EntityDbContext db, TimeProvider t
     }
 
     private Task PublishApprovalAsync(SupplierOnboarding onboarding, bool approved, CancellationToken cancellationToken) =>
-        publish.Publish(new SupplierApprovalChanged(onboarding.TenantId, onboarding.EntityId, approved), cancellationToken);
+        publish.Publish(new SupplierApprovalChanged(onboarding.TenantId, onboarding.EntityId, approved, onboarding.UpdatedAt), cancellationToken);
 
     private async Task<SupplierOnboarding> GetOrCreateDraftAsync(EntityRecord entity, CancellationToken cancellationToken)
     {

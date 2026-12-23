@@ -1,11 +1,15 @@
 using MassTransit;
 using Microsoft.EntityFrameworkCore;
 using ThreeCommerce.BuildingBlocks.Contracts.Catalog;
+using ThreeCommerce.BuildingBlocks.Infrastructure.Messaging;
 using ThreeCommerce.Ordering.Domain;
 
 namespace ThreeCommerce.Ordering.Infrastructure.Projections;
 
-/// <summary>Keeps the local ProductCopy current from Catalog's ProductUpserted events (ADR-0008).</summary>
+/// <summary>
+/// Keeps the local ProductCopy current from Catalog's ProductUpserted events (ADR-0008). Versioned by <c>AsOf</c>
+/// (ADR-0100): an overtaken upsert is dropped whole, so it never restores old prices, variants or ship rules.
+/// </summary>
 public sealed class ProductCopyConsumer(OrderingDbContext db) : IConsumer<ProductUpserted>
 {
     public async Task Consume(ConsumeContext<ProductUpserted> context)
@@ -28,6 +32,10 @@ public sealed class ProductCopyConsumer(OrderingDbContext db) : IConsumer<Produc
             };
             db.ProductCopies.Add(copy);
         }
+        else if (!ProjectionVersion.Accepts(copy.AsOf, m.AsOf))
+        {
+            return; // an older (overtaken or retried) upsert: the copy already holds newer state (ADR-0100)
+        }
         else
         {
             copy.Slug = m.Slug;
@@ -46,6 +54,7 @@ public sealed class ProductCopyConsumer(OrderingDbContext db) : IConsumer<Produc
             }
         }
 
+        copy.AsOf = ProjectionVersion.Next(copy.AsOf, m.AsOf);
         var kept = new HashSet<Guid>();
         foreach (var variant in m.Variants)
         {
