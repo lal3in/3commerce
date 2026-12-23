@@ -56,7 +56,11 @@ public class GuestConversionTests(Phase3Fixture fixture)
         // The account is created and its email verified long after those orders were placed.
         await fixture.PublishAsync(new EmailVerified(userId, email));
 
-        await WaitUntilAsync(async () => await fixture.OrderUserIdAsync(aYearAgo) is not null);
+        // One GuestOrderOwnerVerified per order, each applied on its own order's partition (ADR-0007): the two
+        // attach independently and in either order, so wait for BOTH — waiting for one and asserting the other raced
+        // (audit E15).
+        await WaitUntilAsync(async () =>
+            await fixture.OrderUserIdAsync(aYearAgo) is not null && await fixture.OrderUserIdAsync(aMonthAgo) is not null);
 
         Assert.Equal(userId, await fixture.OrderUserIdAsync(aYearAgo));
         Assert.Equal(userId, await fixture.OrderUserIdAsync(aMonthAgo));

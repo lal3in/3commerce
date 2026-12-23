@@ -5,7 +5,6 @@ using Microsoft.Extensions.DependencyInjection;
 using ThreeCommerce.BuildingBlocks.Contracts.Catalog;
 using ThreeCommerce.BuildingBlocks.Contracts.Entity;
 using ThreeCommerce.BuildingBlocks.Contracts.Supply;
-using ThreeCommerce.BuildingBlocks.Infrastructure.Auth;
 using ThreeCommerce.Catalog.Domain;
 using ThreeCommerce.Catalog.Infrastructure;
 using ThreeCommerce.Identity.Domain;
@@ -53,8 +52,9 @@ public class CheckoutOfferGateParityTests(Phase3Fixture fixture) : IAsyncLifetim
     public async Task InitializeAsync()
     {
         // Touch the lazy Catalog host FIRST so its consumer queues exist before any approval is published.
-        _admin = fixture.Catalog.CreateClient();
-        _admin.DefaultRequestHeaders.Add(InternalClaimsAuth.HeaderName, fixture.MintInternalClaims(Guid.CreateVersion7(), Roles.Admin));
+        // A fresh token per request (as the gateway mints): one minted here expired mid-run under load (audit E15).
+        var adminId = Guid.CreateVersion7();
+        _admin = FreshClaimsClient.Create(fixture.Catalog, () => fixture.MintInternalClaims(adminId, Roles.Admin));
         _public = fixture.Catalog.CreateClient();
 
         using var scope = fixture.Catalog.Services.CreateScope();
