@@ -154,8 +154,6 @@ public static class ReviewEndpoints
     }
 
     // Reviews carry no tenant of their own: a review is its product's (audit D3, ADR-0093).
-    private sealed record AdminReviewRow(ProductReview Review, Product Product);
-
     private static async Task<Results<Ok<List<AdminReviewDto>>, ProblemHttpResult>> ListRecent(
         Guid? tenantId, string? cursor, int? limit, ClaimsPrincipal user, CatalogDbContext db, HttpResponse response, CancellationToken ct)
     {
@@ -166,7 +164,7 @@ public static class ReviewEndpoints
 
         // Keyset-paged (audit E12, ADR-0097): newest first, ?cursor=&limit= (default and max 200), next cursor in X-Next-Cursor.
         var page = await db.ProductReviews.AsNoTracking()
-            .Join(db.Products.AsNoTracking().Where(p => p.TenantId == tenant), r => r.ProductId, p => p.Id, (r, p) => new AdminReviewRow(r, p))
+            .Join(db.Products.AsNoTracking().Where(p => p.TenantId == tenant), r => r.ProductId, p => p.Id, (r, p) => new { Review = r, Product = p })
             .PageAsync(x => x.Review.CreatedAt, x => x.Review.Id, descending: true, cursor, KeysetPaging.ClampLimit(limit, 200, 200), ct);
         KeysetPaging.WriteNextCursor(response, page.NextCursor);
         var reviews = page.Items.Select(x => new AdminReviewDto(

@@ -64,6 +64,76 @@ public class ProductReviewTests(Phase2Fixture fixture) : IAsyncLifetime
         return c;
     }
 
+    // Audit E12 (ADR-0097): the public list and the admin moderation list page by keyset cursor — every review exactly
+    // once, newest first — while the aggregate rating always spans ALL rated reviews, not just the page.
+    [Fact]
+    public async Task Review_lists_page_by_cursor_and_the_aggregate_spans_every_review()
+    {
+        var product = Guid.CreateVersion7();
+        var ids = new List<Guid>();
+        using (var scope = _catalog.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<CatalogDbContext>();
+            db.Products.Add(new Product
+            {
+                Id = product,
+                TenantId = Guid.Parse("00000000-0000-0000-0000-000000000001"),
+                CategoryId = Guid.CreateVersion7(),
+                Slug = $"paged-prod-{product:N}",
+                Title = "Paged Widget",
+                Brand = "Acme",
+            });
+            var at = DateTimeOffset.UtcNow.AddHours(-1);
+            for (var i = 0; i < 7; i++)
+            {
+                var id = Guid.CreateVersion7();
+                ids.Add(id);
+                db.ProductReviews.Add(new ProductReview
+                {
+                    Id = id, ProductId = product, UserId = Guid.CreateVersion7(), AuthorName = $"u{i}",
+                    Rating = i % 2 == 0 ? 5 : 3, Comment = "c", CreatedAt = i < 3 ? at : at.AddMinutes(i),
+                });
+            }
+
+            await db.SaveChangesAsync();
+        }
+
+        var seen = new List<Guid>();
+        string? cursor = null;
+        var pages = 0;
+        do
+        {
+            var response = await _public.GetAsync($"/products/{product}/reviews?limit=3" + (cursor is null ? "" : $"&cursor={Uri.EscapeDataString(cursor)}"));
+            var summary = (await response.Content.ReadFromJsonAsync<SummaryDto>())!;
+            Assert.Equal(7, summary.Count); // 4 fives + 3 threes, whatever the page
+            Assert.Equal(4.14, summary.Average);
+            seen.AddRange(summary.Items.Select(r => r.Id));
+            cursor = response.Headers.TryGetValues("X-Next-Cursor", out var v) ? v.Single() : null;
+            pages++;
+        }
+        while (cursor is not null && pages < 10);
+
+        Assert.Equal(3, pages);
+        Assert.Equal(ids.OrderBy(x => x), seen.OrderBy(x => x));
+
+        // Admin moderation list pages the same way (bound to the admin's tenant).
+        var admin = Client("admin", emailVerified: true);
+        var adminSeen = new List<Guid>();
+        cursor = null;
+        pages = 0;
+        do
+        {
+            var response = await admin.GetAsync("/admin/reviews?limit=3" + (cursor is null ? "" : $"&cursor={Uri.EscapeDataString(cursor)}"));
+            Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync());
+            adminSeen.AddRange((await response.Content.ReadFromJsonAsync<List<AdminReviewDto>>())!.Where(r => r.ProductId == product).Select(r => r.Id));
+            cursor = response.Headers.TryGetValues("X-Next-Cursor", out var v) ? v.Single() : null;
+            pages++;
+        }
+        while (cursor is not null && pages < 50);
+
+        Assert.Equal(ids.OrderBy(x => x), adminSeen.OrderBy(x => x));
+    }
+
     [Fact]
     public async Task Everyone_reads_verified_customer_writes_admin_removes()
     {

@@ -113,10 +113,6 @@ public static class EntityEndpoints
         return group;
     }
 
-    private sealed record EntityRow(
-        Guid Id, Guid TenantId, EntityType Type, string LegalName, string? TradingName, string DisplayName,
-        EntityRecordStatus Status, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt);
-
     private static async Task<Ok<List<EntitySummaryResponse>>> List(
         Guid tenantId,
         string? cursor,
@@ -129,7 +125,6 @@ public static class EntityEndpoints
         // X-Next-Cursor. The tenant filter is re-applied on every page.
         var page = await db.Entities.AsNoTracking()
             .Where(e => e.TenantId == tenantId && e.Status != EntityRecordStatus.Archived)
-            .Select(e => new EntityRow(e.Id, e.TenantId, e.Type, e.LegalName, e.TradingName, e.DisplayName, e.Status, e.CreatedAt, e.UpdatedAt))
             .PageAsync(e => e.DisplayName, e => e.Id, descending: false, cursor, KeysetPaging.ClampLimit(limit, 200, 200), cancellationToken);
         KeysetPaging.WriteNextCursor(response, page.NextCursor);
         var entities = page.Items;
