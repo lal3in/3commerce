@@ -30,12 +30,14 @@ builder.Services.AddSingleton<IEmailSender>(sp => new RecordingEmailSender(
     sp.GetRequiredService<IServiceScopeFactory>(),
     sp.GetRequiredService<TimeProvider>(),
     sp.GetRequiredService<ILogger<RecordingEmailSender>>()));
-builder.Services.AddSingleton<IOrderEmailLookup, InMemoryOrderEmailLookup>();
+builder.Services.AddScoped<IOrderEmailLookup, EfOrderEmailLookup>();
+builder.Services.AddSingleton<DeliveryLog>();
+builder.Services.AddHostedService<OrderEmailRetentionService>();
 
 builder.Services.AddDbContext<NotificationsDbContext>(options =>
     options.UseNpgsql(builder.Configuration.GetConnectionString("Database"), o => o.MigrationsHistoryTable("__EFMigrationsHistory", "public")));
 
-builder.Services.AddServiceBus(builder.Configuration, bus =>
+builder.Services.AddServiceBus<NotificationsDbContext>(builder.Configuration, bus =>
 {
     bus.AddConsumer<PongRespondedConsumer>();
     bus.AddConsumer<UserRegisteredConsumer>();

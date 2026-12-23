@@ -96,7 +96,7 @@ public sealed class InvoicingContractFactsTests
 
         // Notifications still sends the confirmation email from the old message.
         var sender = new CollectingSender();
-        await new OrderConfirmedConsumer(sender, new EmailTemplates("https://shop.example"), new InMemoryOrderEmailLookup())
+        await new OrderConfirmedConsumer(sender, new EmailTemplates("https://shop.example"), new NoopLookup())
             .Consume(SubscriptionRenewalActionEmailTests.StubContext<OrderConfirmed>.For(m));
         Assert.Equal("legacy@example.com", Assert.Single(sender.Sent).To);
     }
@@ -192,6 +192,12 @@ public sealed class InvoicingContractFactsTests
         UnitPriceMinor = line.UnitPriceMinor,
         DiscountMinor = (line.UnitPriceMinor * qty) - line.RefundableMinor(qty, taxInclusive: false),
     };
+
+    private sealed class NoopLookup : IOrderEmailLookup
+    {
+        public Task RememberAsync(Guid orderId, string email, CancellationToken ct = default) => Task.CompletedTask;
+        public Task<string?> EmailForOrderAsync(Guid orderId, CancellationToken ct = default) => Task.FromResult<string?>(null);
+    }
 
     private sealed class CollectingSender : IEmailSender
     {

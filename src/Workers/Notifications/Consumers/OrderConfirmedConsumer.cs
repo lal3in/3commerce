@@ -9,7 +9,7 @@ public sealed class OrderConfirmedConsumer(IEmailSender sender, EmailTemplates t
     public async Task Consume(ConsumeContext<OrderConfirmed> context)
     {
         var m = context.Message;
-        lookup.Remember(m.OrderId, m.Email);
+        await lookup.RememberAsync(m.OrderId, m.Email, context.CancellationToken);
         await sender.SendAsync(templates.OrderConfirmed(m.Email, m.OrderId, m.AmountMinor, m.Currency), context.CancellationToken);
     }
 }
