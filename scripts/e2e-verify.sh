@@ -727,6 +727,10 @@
 #   A4ko Integration · Kafka stream trace (ADR-0034 amendment, StreamKafkaTraceIntegrationTests, bitnamilegacy/kafka:3.9):
 #       a fact staged inside a request, relayed later with no ambient trace through the REAL Kafka producer, is consumed
 #       by KafkaStreamConsumerService and the handler runs in the REQUEST's trace (publish + process spans its children)
+#   A4kq Unit + Integration · Kafka stream lane hardening (audit F8, ADR-0034 amendment, StreamLaneHardeningTests): a
+#       transient handler error retries then succeeds; a persistent one dead-letters after N attempts and is not marked
+#       processed; the outbox claim is a FOR UPDATE SKIP LOCKED lease — 3 concurrent relays publish 20 rows exactly once,
+#       a claimed-but-unpublished row returns after the lease; durable (EF) dedupe survives a restart
 #   A4kp Integration · security logs through the real Identity API (SecurityLogIntegrationTests, Phase2): 4 wrong passwords,
 #       the 5th locks out, a correct password while locked is refused, an unknown account fails — each a "Security:" line
 #       under the AuthService category with the user id, never the email

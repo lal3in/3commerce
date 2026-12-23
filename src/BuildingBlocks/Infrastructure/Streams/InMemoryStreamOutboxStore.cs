@@ -1,3 +1,5 @@
+using Microsoft.EntityFrameworkCore;
+
 namespace ThreeCommerce.BuildingBlocks.Infrastructure.Streams;
 
 public sealed class InMemoryStreamOutboxStore : IStreamOutboxStore
@@ -32,12 +34,15 @@ public sealed class InMemoryStreamOutboxStore : IStreamOutboxStore
         cancellationToken.ThrowIfCancellationRequested();
         lock (gate)
         {
-            return Task.FromResult<IReadOnlyList<StreamOutboxMessage>>(messages
+            var claimed = messages
                 .Where(x => x.PublishedAt is null && x.AvailableAt <= now)
                 .OrderBy(x => x.AvailableAt)
                 .ThenBy(x => x.Id)
                 .Take(batchSize)
-                .ToArray());
+                .ToArray();
+            foreach (var message in claimed)
+                message.Lease(now.Add(EfStreamOutboxStore<DbContext>.DefaultLease)); // same lease semantics as the EF store
+            return Task.FromResult<IReadOnlyList<StreamOutboxMessage>>(claimed);
         }
     }
 

@@ -24,4 +24,16 @@ public static class StreamOutboxModelExtensions
 
         return modelBuilder;
     }
+
+    /// <summary>Durable dedupe table for <see cref="EfStreamProcessedEventStore{TDbContext}"/> (consuming services).</summary>
+    public static ModelBuilder ConfigureStreamProcessedEvents(this ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<StreamProcessedEvent>(entity =>
+        {
+            entity.ToTable("StreamProcessedEvents");
+            entity.HasKey(x => x.EventId);
+        });
+
+        return modelBuilder;
+    }
 }

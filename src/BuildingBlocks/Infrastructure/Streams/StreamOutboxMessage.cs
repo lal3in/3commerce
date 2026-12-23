@@ -55,6 +55,9 @@ public sealed class StreamOutboxMessage
         };
     }
 
+    /// <summary>Hide the row from other relays until <paramref name="until"/> (in-memory mirror of the EF claim lease).</summary>
+    public void Lease(DateTimeOffset until) => AvailableAt = until;
+
     public void MarkPublished(DateTimeOffset publishedAt)
     {
         PublishedAt = publishedAt;
