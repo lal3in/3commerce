@@ -22,13 +22,16 @@ public static class UsageChargeEndpoints
     {
         app.MapGet("/me/usage-charges", Mine).WithTags("Usage charges")
             .WithSummary("The signed-in customer's usage charges that are owed (past due or abandoned)")
-            .RequireAuthorization(InternalClaimsAuth.CustomerPolicy);
+            .RequireAuthorization(InternalClaimsAuth.CustomerPolicy)
+            .RequireVerifiedEmail(); // audit F-C (ADR-0099): email-keyed data needs a verified email
         app.MapGet("/me/usage-charges/{reference}", MineDetail).WithTags("Usage charges")
             .WithSummary("One of the signed-in customer's usage charges with what it owes")
-            .RequireAuthorization(InternalClaimsAuth.CustomerPolicy);
+            .RequireAuthorization(InternalClaimsAuth.CustomerPolicy)
+            .RequireVerifiedEmail(); // audit F-C (ADR-0099): email-keyed data needs a verified email
         app.MapPost("/me/usage-charges/{reference}/pay", Pay).WithTags("Usage charges")
             .WithSummary("Pay an unpaid usage charge now (Idempotency-Key required)")
-            .RequireAuthorization(InternalClaimsAuth.CustomerPolicy);
+            .RequireAuthorization(InternalClaimsAuth.CustomerPolicy)
+            .RequireVerifiedEmail(); // audit F-C (ADR-0099): email-keyed data needs a verified email
 
         // Dev/test only: record + charge a usage charge with a LocalMock scenario (Requires3ds / DeclinedCard …) so the pay
         // page has a past-due charge to show in E2E.

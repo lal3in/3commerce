@@ -165,6 +165,15 @@ public static class CustomerPaymentMethodEndpoints
         var provider = registry.ResolveDefault();
         var customer = await GetOrCreateCustomerAsync(principal, request.Email, db, provider, time, ct);
         var details = await provider.GetPaymentMethodAsync(request.ProviderPaymentMethodId, ct);
+        if (!details.BelongsTo(customer.ProviderCustomerId))
+        {
+            // Audit F-D (ADR-0099): a method id is not a secret; only a method attached to THIS customer may be saved.
+            return TypedResults.ValidationProblem(new Dictionary<string, string[]>
+            {
+                ["providerPaymentMethodId"] = ["This payment method does not belong to your account."],
+            });
+        }
+
         var now = time.GetUtcNow();
         // The card belongs to the customer's tenant; its row is written in that tenant's scope (FORCE RLS WITH CHECK).
         var saved = await PaymentsTenantScope.RunAsync(db, customer.TenantId,

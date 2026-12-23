@@ -147,7 +147,7 @@ public sealed class Phase4Fixture : IAsyncLifetime
 
     /// <summary>Mints the ES256 internal-claims JWT a service expects, optionally with email/tenant (mt7_6 "/me").</summary>
     public string MintInternalClaims(Guid userId, string role, string? email = null, string? tenantId = null, StepUpClaims? stepUp = null,
-        bool platformAdmin = false)
+        bool platformAdmin = false, bool emailVerified = true)
     {
         var claims = new Dictionary<string, object>
         {
@@ -155,6 +155,8 @@ public sealed class Phase4Fixture : IAsyncLifetime
             ["role"] = role,
             ["sid"] = Guid.NewGuid().ToString(),
             ["tenant"] = tenantId ?? "00000000-0000-0000-0000-000000000001",
+            // What the gateway mints from the user's EmailVerified (audit F-C, ADR-0099): email-keyed /me surfaces need "true".
+            ["email_verified"] = emailVerified ? "true" : "false",
         };
         // A freshly stepped-up operator unless the test says otherwise (ADR-0085).
         (stepUp ?? StepUpClaims.Fresh).AddTo(claims);

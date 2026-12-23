@@ -20,7 +20,8 @@ helm upgrade --install 3commerce deploy/helm/3commerce -f deploy/helm/3commerce/
 
 Create the secrets first (`deploy/helm/make-secret.sh --db 3commerce-secrets | kubectl apply -f -`; see `docs/ops/secrets.md`).
 Outside Development the render **fails** without the tag, `postgres.externalHost` and `database.passwordsSecret` (per-service DB
-passwords; the committed `_dev` ones never run in prod).
+passwords; the committed `_dev` ones never run in prod) and `rabbitmq.credentialsSecret` (the broker account, `3commerce-rabbitmq`, emitted by `make-secret.sh`; never guest/guest).
+`values-prod.yaml` also turns on `networkPolicy.enabled` (ingress default-deny + allow-lists, ADR-0099; needs a CNI that enforces NetworkPolicy, and `networkPolicy.observabilityNamespace` names where an external Grafana lives). A broker whose PVC already holds the guest user keeps it: `kubectl exec deploy/rabbitmq -- rabbitmqctl add_user <u> <p>; … set_permissions -p / <u> '.*' '.*' '.*'; … delete_user guest`.
 
 **Rollback: `docs/runbooks/rollback.md`** (Helm, compose, git, forward-only migrations, new required secrets, checklist).
 

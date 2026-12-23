@@ -123,7 +123,7 @@
         <p>Digital/service-line access (mt7_2/7_6), extracted from Fulfillment. Its <code>EntitlementIssuingConsumer</code> subscribes to <code>OrderConfirmed</code> and issues access for digital lines; its <code>EntitlementRevocationConsumer</code> consumes <code>EntitlementsRevoked</code> (a fully refunded or charged-back recurring purchase, ADR-0096) and cancels that order's access — all of it, or only the named product lines.</p>
         <table><thead><tr><th>Method</th><th>Path</th><th>Auth</th><th>Purpose</th></tr></thead><tbody>
               <tr><td><code>GET</code></td><td><code>/admin/entitlements?tenantId=&orderId=&email=</code></td><td>admin</td><td>List entitlements</td></tr>
-              <tr><td><code>GET</code></td><td><code>/me/entitlements</code></td><td>customer</td><td>The signed-in customer’s own access</td></tr>
+              <tr><td><code>GET</code></td><td><code>/me/entitlements</code></td><td>customer</td><td>The signed-in customer’s own access. Needs a verified email: every email-keyed /me route answers 403 <code>email_unverified</code> otherwise (ADR-0099)</td></tr>
         </tbody></table>
         <p><b>Use cases</b></p><ul>
           <li>A confirmed order with a digital download issues an entitlement (no shipment).</li>

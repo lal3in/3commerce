@@ -46,6 +46,7 @@ if [[ "${1:-}" == "--launch-env" ]]; then
   echo "  The old MFA key is kept as MFA_PREVIOUS_SECRET_KEYS. Next:"
   echo "  1. scripts/launch.sh --reuse --env prod     (every session ends; Identity re-seals TOTP secrets — log event 4125)"
   echo "  2. scripts/rotate-secrets.sh --launch-env --drop-previous-mfa && scripts/launch.sh --reuse --env prod"
+  echo "  The RabbitMQ and Grafana admin passwords rotated too: launch.sh --reuse re-syncs the broker account (and deletes guest)."
   echo "  New admin password (only used by a FRESH database's seed): $INTERNAL_AUTH_ADMIN_PASSWORD"
   exit 0
 fi

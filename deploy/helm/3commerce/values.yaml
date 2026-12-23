@@ -90,6 +90,12 @@ autoscaling:
 database:
   passwordsSecret: ""
 
+# NetworkPolicies (audit E6, F-J; templates/networkpolicy.yaml): ingress default-deny + allow-lists. On in values-prod.yaml;
+# needs a CNI that enforces them. observabilityNamespace: where an external Grafana/Alloy lives (may scrape loki/tempo/mimir).
+networkPolicy:
+  enabled: false
+  observabilityNamespace: observability
+
 # DB-owning services. Image name == k8s Service name == container hostname in
 # appsettings.Container.json, so no per-service config is needed here.
 services:
@@ -188,6 +194,7 @@ backup:
 
 rabbitmq:
   image: rabbitmq:4-management
+  credentialsSecret: ""             # Secret with keys username + password (make-secret.sh); required outside Development
   persistence:                      # durable queues/messages survive a pod reschedule (audit C2)
     enabled: false
     existingClaim: ""               # empty = the chart creates `rabbitmq-data`

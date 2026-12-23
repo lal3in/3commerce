@@ -571,6 +571,16 @@
 #       Dr fees / Cr cash once and balances; a refund never touches the fee lines. Integration (A4–A6, DropshipRedeliveryTests +
 #       OrderStatusConcurrencyTests): a dropship redelivery resumes the committed Pending SupplierOrder and submits under one
 #       idempotency key; an RMA refund of a Delivered order sets Refunded / PartiallyRefunded (money F16, F22)
+#   A3zz22 Unit + static · low-severity security (ADR-0099, audit E6 / security F-C F-Q F-D F-I F-J): Stripe saved-card ownership
+#       (SavedCardOwnershipTests, fake HTTP handler: a method attached to another customer or to none is refused); `docker compose
+#       config` publishes kafka/kafka-ui/loki/tempo/mimir/pyroscope/otel/grafana on 127.0.0.1 only, and the prod overlay refuses to
+#       render without RABBITMQ_PASSWORD / GRAFANA_ADMIN_PASSWORD; the Helm prod render has NetworkPolicies (default-deny + allow-lists),
+#       no guest/guest, RABBIT_PASSWORD from the Secret on every service + Notifications, and fails without rabbitmq.credentialsSecret
+#   A4lr Integration · email-keyed /me surfaces + email change (ADR-0099, audit E6 / security F-C F-Q; EmailKeyedMeSurfaceTests on the
+#       Phase 4 fixture, AdminUserManagementTests, SpineTests): each of the nine /me routes (entitlements, usage + autoload, usage-charges
+#       + detail + pay, subscriptions + detail + pay) is 403 email_unverified for an unverified email and passes the gate for a verified
+#       one; UserEmailChanged (published only when the OLD email was verified) re-keys entitlements, usage balances and subscriptions to
+#       the new address, once, leaving nothing under the freed one; the anonymous Catalog ping is mapped only in Development / opt-in
 #   A3zz21 Unit · every admin mutation endpoint records an audit entry (ADR-0098, audit E5 / money F19, security F-P, messaging F4;
 #       AdminMutationAuditGuardTests): scans the service endpoint sources for POST/PUT/PATCH/DELETE routes of an admin group
 #       and requires the handler to reference the audit recorder; the few exceptions (object-store upload, dev bootstrap, a
@@ -1753,6 +1763,24 @@ run_automated() {
   if dotnet test "$ROOT/tests/3commerce.IntegrationTests" --no-build \
       --filter 'Category!=Integration&FullyQualifiedName~AdminMutationAuditGuardTests' 2>&1 \
       | grep -q 'Failed: *0'; then pass "A3zz21 admin mutation audit guard"; else fail "A3zz21 admin mutation audit guard"; fi
+
+  stage "A3zz22 Low-severity security: saved-card ownership, loopback-only compose ports, Helm NetworkPolicies + no guest/guest (ADR-0099)"
+  local lowsec=1
+  dotnet test "$ROOT/3commerce.sln" --no-build --filter 'Category!=Integration&FullyQualifiedName~SavedCardOwnershipTests' 2>&1 \
+    | grep -q 'Failed: *0' || lowsec=0
+  local cfg; cfg="$(RABBITMQ_PASSWORD=x GRAFANA_ADMIN_PASSWORD=x docker compose --profile "*" -f "$ROOT/docker-compose.yml" config 2>/dev/null)"
+  # every published port that is not one of the public four is bound to loopback: count host_ip lines vs published lines
+  [ "$(grep -c 'published:' <<<"$cfg")" -eq "$(( $(grep -c 'host_ip: 127.0.0.1' <<<"$cfg") + 4 ))" ] || lowsec=0
+  if RABBITMQ_PASSWORD= docker compose --profile "*" -f "$ROOT/docker-compose.yml" -f "$ROOT/docker-compose.prod.yml" config >/dev/null 2>&1; then lowsec=0; fi
+  if command -v helm >/dev/null 2>&1; then
+    local p=(-f "$ROOT/deploy/helm/3commerce/values-prod.yaml" --set image.tag=0123456789abcdef --set postgres.externalHost=pg.example.internal)
+    local r; r="$(helm template 3commerce "$ROOT/deploy/helm/3commerce" "${p[@]}" 2>/dev/null)"
+    [ "$(grep -c 'kind: NetworkPolicy' <<<"$r")" -ge 5 ] && grep -q 'name: default-deny-ingress' <<<"$r" || lowsec=0
+    grep -qi 'guest' <<<"$r" && lowsec=0
+    [ "$(grep -c 'name: RABBIT_PASSWORD' <<<"$r")" -ge 14 ] || lowsec=0
+    if helm template 3commerce "$ROOT/deploy/helm/3commerce" "${p[@]}" --set rabbitmq.credentialsSecret= >/dev/null 2>&1; then lowsec=0; fi
+  fi
+  if [ "$lowsec" = 1 ]; then pass "A3zz22 low-severity security"; else fail "A3zz22 low-severity security"; fi
 
   stage "A4–A6  Integration tests (Testcontainers — Docker required)"
   local out; out="$(dotnet test "$ROOT/tests/3commerce.IntegrationTests" --no-build --filter 'Category=Integration' 2>&1)"

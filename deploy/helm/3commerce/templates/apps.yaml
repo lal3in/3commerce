@@ -36,6 +36,7 @@ spec:
             - name: Notifications__Email__AllowLoggingSender
               value: "true"
             {{- end }}
+            {{- include "3commerce.rabbitEnv" . | nindent 12 }}
             {{- include "3commerce.otelResourceEnv" . | nindent 12 }}
             {{- include "3commerce.otlpEnv" . | nindent 12 }}
             {{- include "3commerce.errorTrackingEnv" (dict "root" . "key" "backend") | nindent 12 }}

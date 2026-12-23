@@ -15,7 +15,9 @@
 
 PROD_SECRETS_FILE="${PROD_SECRETS_FILE:-deploy/.secrets.prod}"
 # Required keys (MFA_PREVIOUS_SECRET_KEYS is optional and may be empty).
-PROD_SECRET_KEYS="INTERNAL_AUTH_PRIVATE_KEY_B64 INTERNAL_AUTH_PUBLIC_KEY_B64 INTERNAL_AUTH_ADMIN_PASSWORD CLIENT_IP_SIGNING_KEY STOREFRONT_ACCESS_SIGNING_KEY MFA_SECRET_KEY"
+PROD_SECRET_KEYS="INTERNAL_AUTH_PRIVATE_KEY_B64 INTERNAL_AUTH_PUBLIC_KEY_B64 INTERNAL_AUTH_ADMIN_PASSWORD CLIENT_IP_SIGNING_KEY STOREFRONT_ACCESS_SIGNING_KEY MFA_SECRET_KEY RABBITMQ_PASSWORD GRAFANA_ADMIN_PASSWORD"
+# Keys added after the first release (audit E6): a saved file written before them is healed (minted + rewritten), not refused.
+PROD_SECRET_KEYS_ADDED_LATER="RABBITMQ_PASSWORD GRAFANA_ADMIN_PASSWORD"
 
 _ps_rand() { openssl rand -base64 "$1" | tr '+/' '-_' | tr -d '='; }
 _ps_b64()  { printf '%s' "$1" | openssl base64 -A; }
@@ -34,6 +36,8 @@ prod_secrets_mint() {
   export CLIENT_IP_SIGNING_KEY="$(_ps_rand 32)"          # ADR-0081 (gateway, admin, supplier portal, storefront)
   export STOREFRONT_ACCESS_SIGNING_KEY="$(_ps_rand 32)"  # ADR-0083 (Catalog + Ordering)
   export MFA_SECRET_KEY="$(_ps_rand 32)"                 # ADR-0085 (Identity: TOTP secrets at rest)
+  export RABBITMQ_PASSWORD="$(openssl rand -hex 24)"      # audit E6: the broker account (hex: it sits in an amqp:// URL)
+  export GRAFANA_ADMIN_PASSWORD="$(_ps_rand 24)"         # audit E6: no admin/admin fallback
   export MFA_PREVIOUS_SECRET_KEYS="${MFA_PREVIOUS_SECRET_KEYS:-}"
 }
 
@@ -62,12 +66,22 @@ prod_secrets_load() {
     k="${BASH_REMATCH[1]}"; v="${BASH_REMATCH[2]}"
     case " $PROD_SECRET_KEYS MFA_PREVIOUS_SECRET_KEYS " in *" $k "*) export "$k=$v" ;; esac
   done <"$file"
+  local healed=0
+  for k in $PROD_SECRET_KEYS_ADDED_LATER; do
+    if [[ -z "${!k:-}" ]]; then
+      case "$k" in RABBITMQ_PASSWORD) export RABBITMQ_PASSWORD="$(openssl rand -hex 24)" ;; *) export "$k=$(_ps_rand 24)" ;; esac
+      healed=1
+    fi
+  done
   for k in $PROD_SECRET_KEYS; do [[ -n "${!k:-}" ]] || missing+="$k "; done
   [[ -z "$missing" ]] || { echo "prod-secrets: $file is missing: $missing" >&2; return 1; }
   export INTERNAL_AUTH_PRIVATE_KEY="$(_ps_unb64 "$INTERNAL_AUTH_PRIVATE_KEY_B64")"
   export INTERNAL_AUTH_PUBLIC_KEY="$(_ps_unb64 "$INTERNAL_AUTH_PUBLIC_KEY_B64")"
   [[ "$INTERNAL_AUTH_PRIVATE_KEY" == *"PRIVATE KEY"* && "$INTERNAL_AUTH_PUBLIC_KEY" == *"PUBLIC KEY"* ]] \
     || { echo "prod-secrets: $file holds an unreadable ES256 keypair" >&2; return 1; }
+  if [[ "$healed" = 1 ]]; then
+    prod_secrets_write "$file" && echo "prod-secrets: added the keys introduced after $file was written (RabbitMQ / Grafana passwords) and saved them" >&2
+  fi
 }
 
 # launch.sh --env prod: $1 = fresh|reuse. Mint + save on fresh or when no set is saved yet, else load the saved set.
