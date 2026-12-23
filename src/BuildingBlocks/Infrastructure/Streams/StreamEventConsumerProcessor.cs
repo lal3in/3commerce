@@ -11,13 +11,16 @@ public sealed class StreamEventConsumerProcessor<TPayload>
     private readonly IStreamProcessedEventStore processedEvents;
     private readonly IStreamDeadLetterSink deadLetters;
     private readonly ILogger<StreamEventConsumerProcessor<TPayload>> logger;
+    private readonly StreamRetryPolicy retry;
 
     public StreamEventConsumerProcessor(
         IStreamEventHandler<TPayload> handler,
         IStreamProcessedEventStore processedEvents,
         IStreamDeadLetterSink deadLetters,
-        ILogger<StreamEventConsumerProcessor<TPayload>> logger)
+        ILogger<StreamEventConsumerProcessor<TPayload>> logger,
+        StreamRetryPolicy? retry = null)
     {
+        this.retry = retry ?? new StreamRetryPolicy();
         this.handler = handler;
         this.processedEvents = processedEvents;
         this.deadLetters = deadLetters;
@@ -63,21 +66,34 @@ public sealed class StreamEventConsumerProcessor<TPayload>
             return StreamConsumerProcessResult.Duplicate;
         }
 
-        try
+        // Bounded retry with backoff (handlers are idempotent by contract) before the event is dead-lettered.
+        for (var attempt = 1; ; attempt++)
         {
-            await handler.HandleAsync(new StreamConsumedEvent<TPayload>(topic, key, offset, envelope, headers), cancellationToken);
-            await processedEvents.MarkProcessedAsync(envelope.EventId, cancellationToken);
-            activity?.SetTag("stream.result", StreamConsumerProcessResult.Processed.ToString());
-            StreamMetrics.RecordConsumed(topic, StreamConsumerProcessResult.Processed.ToString());
-            return StreamConsumerProcessResult.Processed;
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            StreamTracing.RecordFailure(activity, ex);
-            activity?.SetTag("stream.result", StreamConsumerProcessResult.DeadLettered.ToString());
-            await SendToDeadLetterAsync(topic, key, offset, json, headers, deadLetterTopic, ex, cancellationToken);
-            StreamMetrics.RecordConsumed(topic, StreamConsumerProcessResult.DeadLettered.ToString());
-            return StreamConsumerProcessResult.DeadLettered;
+            try
+            {
+                await handler.HandleAsync(new StreamConsumedEvent<TPayload>(topic, key, offset, envelope, headers), cancellationToken);
+                await processedEvents.MarkProcessedAsync(envelope.EventId, cancellationToken);
+                activity?.SetTag("stream.result", StreamConsumerProcessResult.Processed.ToString());
+                StreamMetrics.RecordConsumed(topic, StreamConsumerProcessResult.Processed.ToString());
+                return StreamConsumerProcessResult.Processed;
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                if (attempt < retry.MaxAttempts)
+                {
+                    logger.LogWarning(ex, "Stream handler failed for {Topic} offset {Offset} (attempt {Attempt}/{Max}); retrying", topic, offset, attempt, retry.MaxAttempts);
+                    var delay = retry.DelayBefore(attempt + 1);
+                    if (delay > TimeSpan.Zero)
+                        await Task.Delay(delay, cancellationToken);
+                    continue;
+                }
+
+                StreamTracing.RecordFailure(activity, ex);
+                activity?.SetTag("stream.result", StreamConsumerProcessResult.DeadLettered.ToString());
+                await SendToDeadLetterAsync(topic, key, offset, json, headers, deadLetterTopic, ex, cancellationToken);
+                StreamMetrics.RecordConsumed(topic, StreamConsumerProcessResult.DeadLettered.ToString());
+                return StreamConsumerProcessResult.DeadLettered;
+            }
         }
     }
 

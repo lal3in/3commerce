@@ -26,7 +26,8 @@ Last updated: 2026-11-27 (`develop` = `test` = `main` = `6c290572`, #354 — eve
   real auth, analytics + content publishing, Mission Control live bus stats, and the extracted
   Marketing / Pricing / Audit / Workflow / Entitlement / Usage services (ADR-0030) — 13 DB-owning
   services in total (`scripts/lib/services.sh`).
-- **Platform plumbing**: two-lane messaging — RabbitMQ bus + Kafka durable stream lane (ADR-0034);
+- **Platform plumbing**: two-lane messaging — RabbitMQ bus + Kafka durable stream lane (ADR-0034; the stream lane is
+  library-only — hardened per the 2026-12-23 amendment but NOT wired by any service yet, wiring is future work);
   self-hosted Valkey for sessions, rate limiting and idempotency (ADR-0044); currency registry with
   variable-decimal money (ADR-0046); per-currency, per-storefront ledger attribution (ADR-0040/0045);
   per-store order costs, chargebacks and estimated margin (ADR-0041); scheduled job manager.

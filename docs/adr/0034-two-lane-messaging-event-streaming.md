@@ -177,3 +177,27 @@ Both are trailing record parameters defaulting to `null`, so an envelope written
 Pinned by `StreamTracePropagationTests` (unit lane, e2e-verify A3zo) and `StreamKafkaTraceIntegrationTests` (a real
 broker, A4ko). Part of the .NET instrumentation slice of the observability audit (P2-4); the platform side (collector,
 backends, alerting) is [ADR-0065](./0065-self-hosted-lgtm-telemetry-alerting-and-browser-rum.md).
+
+## Amendment 2026-12-23 — lane status and hardening (audit 2026-12 F8, WP E11)
+
+**Status note: the stream lane is library-ready but NOT wired by any service yet; wiring is future work.** No service
+calls `AddStreamOutbox` / `AddStreamProducer` / `AddStreamConsumer`, and nothing invokes `StreamOutboxRelay.RelayOnceAsync`
+in a loop. Kafka stays in the dev infra set and the CI full set so the library and its trace test stay exercised, but no
+production traffic flows over it, so (consistently with ADR-0089) there is deliberately no Kafka alert.
+
+Three latent defects found by the audit are fixed in the library, so the first service to wire it does not inherit them:
+
+- **Two relays published the same rows.** `EfStreamOutboxStore.ClaimBatchAsync` is now one schema-qualified (ADR-0022)
+  `UPDATE … WHERE "Id" IN (SELECT … FOR UPDATE SKIP LOCKED) RETURNING "Id"` that pushes `AvailableAt` past a lease
+  (`DefaultLease`, 2 min). `MarkPublished` / `MarkFailed` overwrite it; a relay that dies simply lets the lease expire.
+  No new column, so no migration. The in-memory store applies the same lease.
+- **First handler exception dead-lettered.** `StreamEventConsumerProcessor` retries a failing handler with doubling
+  backoff (`StreamRetryPolicy`, attempts = `StreamConsumerOptions.MaxPoisonAttempts`, default 3, base 200 ms) and
+  dead-letters only when the attempts are exhausted. Handlers must be idempotent (already the contract). Unparseable
+  envelopes still dead-letter immediately.
+- **Dedupe lost on restart/rebalance.** New `EfStreamProcessedEventStore<TDbContext>` (table `StreamProcessedEvents`,
+  `ConfigureStreamProcessedEvents()`), used by `AddStreamConsumer<TPayload, THandler, TDbContext>` — the default for a
+  real service. The two-argument `AddStreamConsumer` keeps the in-memory store, for tests only.
+
+Pinned by `StreamLaneHardeningTests` (unit lane for retry/dead-letter/in-memory lease; Postgres integration for the
+concurrent relays, lease expiry and restart-surviving dedupe).
