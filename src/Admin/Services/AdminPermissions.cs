@@ -45,7 +45,7 @@ public sealed class AdminPermissions(GatewayClient gateway)
             {
                 me = await gateway.GetAsync<MyPermissions>("/api/identity/me/permissions");
             }
-            catch (HttpRequestException)
+            catch (Exception e) when (e is HttpRequestException or System.Text.Json.JsonException or NotSupportedException)
             {
                 me = null;
             }

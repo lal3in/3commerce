@@ -45,6 +45,14 @@ public class AdminPermissionsTests
     }
 
     [Fact]
+    public async Task A_malformed_answer_denies_instead_of_breaking_the_page()
+    {
+        var permissions = Permissions(Ok("[]"));
+
+        Assert.False(await permissions.HasAsync(AdminPermissions.PaymentRefund));
+    }
+
+    [Fact]
     public async Task Permissions_are_read_once_per_circuit()
     {
         var handler = new Handler(Ok("""{"isPlatformAdmin":false,"permissions":["rbac.role.view"]}"""));
