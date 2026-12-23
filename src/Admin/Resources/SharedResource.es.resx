@@ -246,7 +246,7 @@
   <data name="Catalog.Variant.Price.Tip" xml:space="preserve"><value>Precio base en unidades menores (céntimos): 1999 = 19,99 €. Alternativa cuando no se establece un precio por moneda. Introduzca el precio FINAL de venta: los precios de las tiendas con GST de AU / IVA de la UE INCLUYEN impuestos; los precios de las tiendas de EE. UU. los EXCLUYEN (el impuesto se añade en el pago) — ADR-0038.</value></data>
   <data name="Catalog.Variant.Currency" xml:space="preserve"><value>Moneda</value></data>
   <data name="Catalog.Variant.Stock" xml:space="preserve"><value>Existencias</value></data>
-  <data name="Catalog.Variant.Stock.Tip" xml:space="preserve"><value>Unidades disponibles para vender de esta variante.</value></data>
+  <data name="Catalog.Variant.Stock.Tip" xml:space="preserve"><value>Solo lectura: unidades vendibles reflejadas desde Fulfillment. Cambie las existencias en el inventario de Fulfillment, no aquí.</value></data>
   <data name="Catalog.Variant.Remove.Tip" xml:space="preserve"><value>Quite esta variante.</value></data>
   <data name="Catalog.Variant.Add" xml:space="preserve"><value>+ Añadir variante</value></data>
   <data name="Catalog.Variant.Add.Tip" xml:space="preserve"><value>Añada otra variante vendible (SKU, precio, existencias) a este producto.</value></data>

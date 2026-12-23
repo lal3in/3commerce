@@ -911,6 +911,10 @@
 #       mirror applies only a version not older than held, undated only while unversioned (InventoryAvailabilityProjectionTests);
 #       nine racing stock changes publish distinct database-clock versions and the highest carries the final quantity
 #       (InventoryServiceTests)
+#   A4lt Integration · Catalog's stock mirror cannot drift (ADR-0101, audit E8 / messaging F7; StockMirrorIntegrityTests on
+#       Phase4 + CatalogAdminTests): a stock change and its availability event commit in one transaction (a failing publish
+#       leaves no stock row or version), the product editor ignores a stale stockQuantity, the republish-availability sweep
+#       restores a corrupted mirror, is refused without fulfillment.manage and is audited
 #   A5  Integration · Identity auth: register no-enumeration, logout revocation,
 #       /me requires claims, wrong password rejected, reset revokes sessions;
 #       master-admin user mgmt (list / reset temp password — revokes sessions, clears lockout, sets must-change /

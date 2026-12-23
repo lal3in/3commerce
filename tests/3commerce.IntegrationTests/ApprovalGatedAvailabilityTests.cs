@@ -1,4 +1,5 @@
 using System.Net.Http.Json;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using ThreeCommerce.BuildingBlocks.Contracts.Supply;
 using ThreeCommerce.BuildingBlocks.Infrastructure.Auth;
@@ -107,7 +108,14 @@ public class ApprovalGatedAvailabilityTests(Phase2Fixture fixture) : IAsyncLifet
         };
         var resp = await _admin.PostAsJsonAsync("/admin/products", body);
         resp.EnsureSuccessStatusCode();
-        return (slug, (await resp.Content.ReadFromJsonAsync<EditorDto>())!.Id);
+        var productId = (await resp.Content.ReadFromJsonAsync<EditorDto>())!.Id;
+
+        // The editor no longer writes stock (ADR-0101); Fulfillment's availability event does. Stand in for it.
+        using var scope = _catalog.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<CatalogDbContext>();
+        var variantId = await db.Variants.Where(v => v.ProductId == productId).Select(v => v.Id).SingleAsync();
+        await ThreeCommerce.Catalog.Infrastructure.Consumers.InventoryAvailabilityConsumer.ApplyAsync(db, variantId, 5, null, default);
+        return (slug, productId);
     }
 
     // Seeds a product-level, all-storefront offer directly into Catalog's own store (Offer is Catalog-owned).

@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using OpenTelemetry.Metrics;
 using ThreeCommerce.BuildingBlocks.Infrastructure.Audit;
 using ThreeCommerce.BuildingBlocks.Infrastructure.Auth;
+using ThreeCommerce.BuildingBlocks.Infrastructure.Authz;
 using ThreeCommerce.BuildingBlocks.Infrastructure.Configuration;
 using ThreeCommerce.BuildingBlocks.Infrastructure.Messaging;
 using ThreeCommerce.BuildingBlocks.Infrastructure.Observability;
@@ -43,6 +44,7 @@ builder.Services.AddServiceBus<FulfillmentDbContext>(builder.Configuration, bus 
 });
 builder.Services.AddServiceHealth<FulfillmentDbContext>();
 builder.Services.AddAuditRecorder("fulfillment"); // admin mutations audit through the bus outbox (audit E5, ADR-0098)
+builder.Services.AddPermissionGate(builder.Configuration); // the availability resync is a PEP (audit E8)
 builder.Services.AddInternalClaimsAuth(builder.Configuration, builder.Environment);
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<AvailabilityNotifier>();

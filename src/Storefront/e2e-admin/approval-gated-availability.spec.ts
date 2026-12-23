@@ -45,11 +45,22 @@ test("Storefront hides a product whose only offer is from an unapproved supplier
       status: 1,
       attributes: {},
       imageUrls: ["https://placehold.co/600x400"],
-      variants: [{ id: null, sku: `AGV-${crypto.randomUUID()}`.slice(0, 20), priceMinor: 4000, currency: "EUR", stockQuantity: 5 }],
+      variants: [{ id: null, sku: `AGV-${crypto.randomUUID()}`.slice(0, 20), priceMinor: 4000, currency: "EUR" }],
     },
   });
   test.skip(!create.ok(), "admin products API not reachable");
-  const productId = ((await create.json()) as { id: string }).id;
+  const created = (await create.json()) as { id: string; variants: { id: string }[] };
+  const productId = created.id;
+
+  // Stock is Fulfillment's (ADR-0028/0101): the product editor no longer writes it, so put 5 units on hand through
+  // Fulfillment's stock API and let the availability event mirror it into Catalog.
+  const locations = await request.get(`${GATEWAY}/api/fulfillment/admin/inventory/locations?tenantId=${TENANT}`);
+  const locationId = locations.ok() ? ((await locations.json()) as { id: string }[])[0]?.id : undefined;
+  test.skip(!locationId, "no Fulfillment inventory location seeded");
+  const stock = await request.post(`${GATEWAY}/api/fulfillment/admin/inventory/stock`, {
+    data: { tenantId: TENANT, locationId, productId, variantId: created.variants[0].id, onHand: 5 },
+  });
+  test.skip(!stock.ok(), "Fulfillment stock API not reachable");
 
   // An approved supplier backs the product's only offer (priced below catalog so we can see it applied).
   const supplierId = await provisionApprovedSupplier(request, GATEWAY);

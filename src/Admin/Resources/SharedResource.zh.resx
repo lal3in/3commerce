@@ -246,7 +246,7 @@
   <data name="Catalog.Variant.Price.Tip" xml:space="preserve"><value>以最小单位（分）表示的基础价：1999 = €19.99。未设置分币种价格时作为回退值。请输入最终标价：AU GST / EU VAT 店面价格含税；US 店面价格不含税（结账时加税）——ADR-0038。</value></data>
   <data name="Catalog.Variant.Currency" xml:space="preserve"><value>货币</value></data>
   <data name="Catalog.Variant.Stock" xml:space="preserve"><value>库存</value></data>
-  <data name="Catalog.Variant.Stock.Tip" xml:space="preserve"><value>此变体可供销售的数量。</value></data>
+  <data name="Catalog.Variant.Stock.Tip" xml:space="preserve"><value>只读：来自 Fulfillment 的可售数量镜像。请在 Fulfillment 库存中修改，不要在此修改。</value></data>
   <data name="Catalog.Variant.Remove.Tip" xml:space="preserve"><value>移除此变体。</value></data>
   <data name="Catalog.Variant.Add" xml:space="preserve"><value>+ 添加变体</value></data>
   <data name="Catalog.Variant.Add.Tip" xml:space="preserve"><value>为此商品添加另一个可售变体（SKU、价格、库存）。</value></data>

@@ -38,6 +38,7 @@ public sealed class InventoryService(FulfillmentDbContext db, TimeProvider clock
         Guid tenantId, Guid locationId, Guid productId, Guid? variantId, int onHand, CancellationToken ct,
         Func<InventoryItem, int, CancellationToken, Task>? staged = null)
     {
+        await using var scope = await availability.BeginAtomicAsync(ct);
         var locationExists = await db.InventoryLocations
             .AnyAsync(l => l.Id == locationId && l.TenantId == tenantId, ct);
         if (!locationExists)
@@ -67,7 +68,48 @@ public sealed class InventoryService(FulfillmentDbContext db, TimeProvider clock
 
         await db.SaveChangesAsync(ct);
         await availability.PublishAsync(tenantId, [(productId, variantId)], ct);
+        await scope.CommitAsync(ct);
         return item;
+    }
+
+    /// <summary>
+    /// Republish <c>InventoryAvailabilityChanged</c> for every (product, variant) the tenant holds stock rows for, at the
+    /// current version (audit E8, ADR-0101). Catalog's stock figure is a mirror; if it was corrupted or an event was
+    /// lost, this restores it from Fulfillment's rows. Idempotent and safe to run any time: each key gets a fresh
+    /// version, so Catalog applies it over whatever it holds. Done in batches (one transaction each); <paramref name="staged"/>
+    /// (the admin audit) commits in the last batch with the total. Returns the number of keys republished.
+    /// </summary>
+    public async Task<int> RepublishAvailabilityAsync(
+        Guid tenantId, CancellationToken ct, Func<int, CancellationToken, Task>? staged = null, int batchSize = 200)
+    {
+        var keys = (await db.InventoryItems.AsNoTracking()
+                .Where(i => i.TenantId == tenantId)
+                .Select(i => new { i.ProductId, i.VariantId })
+                .Distinct()
+                .ToListAsync(ct))
+            .Select(k => (k.ProductId, k.VariantId))
+            .OrderBy(k => k.ProductId).ThenBy(k => k.VariantId ?? Guid.Empty)
+            .ToList();
+
+        var batches = keys.Chunk(batchSize).ToList();
+        if (batches.Count == 0)
+        {
+            batches.Add([]);
+        }
+
+        for (var b = 0; b < batches.Count; b++)
+        {
+            await using var scope = await availability.BeginAtomicAsync(ct);
+            if (b == batches.Count - 1 && staged is not null)
+            {
+                await staged(keys.Count, ct);
+            }
+
+            await availability.PublishAsync(tenantId, batches[b], ct);
+            await scope.CommitAsync(ct);
+        }
+
+        return keys.Count;
     }
 
     public Task<List<InventoryItem>> ListStockAsync(Guid tenantId, Guid? productId, CancellationToken ct)

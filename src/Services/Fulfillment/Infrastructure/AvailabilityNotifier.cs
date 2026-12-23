@@ -20,6 +20,25 @@ namespace ThreeCommerce.Fulfillment.Infrastructure;
 /// </summary>
 public sealed class AvailabilityNotifier(FulfillmentDbContext db, IPublishEndpoint publisher)
 {
+    /// <summary>
+    /// Audit E8 (ADR-0101): open the unit of work a stock change and its availability event share. A stock mutator calls
+    /// this BEFORE touching stock, saves, calls <see cref="PublishAsync"/> and then <see cref="AtomicScope.CommitAsync"/>:
+    /// the stock rows, the movement, the version counter and the outboxed event commit together or not at all, so a
+    /// crash can never leave Catalog's mirror stale. Inside a caller's transaction (a consumer's outbox transaction, the
+    /// expiry sweep) it is a no-op — that transaction is the unit.
+    /// </summary>
+    public async Task<AtomicScope> BeginAtomicAsync(CancellationToken ct) =>
+        new(db.Database.CurrentTransaction is null
+            ? await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct)
+            : null);
+
+    public sealed class AtomicScope(Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction? tx) : IAsyncDisposable
+    {
+        public Task CommitAsync(CancellationToken ct) => tx?.CommitAsync(ct) ?? Task.CompletedTask;
+
+        public ValueTask DisposeAsync() => tx?.DisposeAsync() ?? ValueTask.CompletedTask;
+    }
+
     public async Task PublishAsync(
         Guid tenantId, IEnumerable<(Guid ProductId, Guid? VariantId)> keys, CancellationToken ct)
     {

@@ -246,7 +246,7 @@
   <data name="Catalog.Variant.Price.Tip" xml:space="preserve"><value>Prix de base en unités mineures (centimes) : 1999 = 19,99 €. Valeur par défaut en l'absence de prix par devise. Saisissez le prix de vente FINAL : les prix des vitrines AU GST / EU VAT INCLUENT la taxe ; les prix des vitrines US l'EXCLUENT (taxe ajoutée au paiement) — ADR-0038.</value></data>
   <data name="Catalog.Variant.Currency" xml:space="preserve"><value>Devise</value></data>
   <data name="Catalog.Variant.Stock" xml:space="preserve"><value>Stock</value></data>
-  <data name="Catalog.Variant.Stock.Tip" xml:space="preserve"><value>Unités disponibles à la vente pour cette variante.</value></data>
+  <data name="Catalog.Variant.Stock.Tip" xml:space="preserve"><value>Lecture seule : unités vendables reflétées depuis Fulfillment. Modifiez le stock dans l’inventaire Fulfillment, pas ici.</value></data>
   <data name="Catalog.Variant.Remove.Tip" xml:space="preserve"><value>Supprimez cette variante.</value></data>
   <data name="Catalog.Variant.Add" xml:space="preserve"><value>+ Ajouter une variante</value></data>
   <data name="Catalog.Variant.Add.Tip" xml:space="preserve"><value>Ajoutez une autre variante vendable (SKU, prix, stock) à ce produit.</value></data>

@@ -71,7 +71,7 @@ public class CatalogAdminTests(Phase2Fixture fixture) : IAsyncLifetime
     };
 
     [Fact]
-    public async Task Create_then_edit_reconciles_variants_and_stock()
+    public async Task Create_then_edit_reconciles_variants_and_never_writes_the_stock_mirror()
     {
         var slug = $"editor-widget-{Guid.NewGuid():N}";
         var create = await _admin.PostAsJsonAsync("/admin/products", WriteBody(slug, "Editor Widget",
@@ -85,8 +85,20 @@ public class CatalogAdminTests(Phase2Fixture fixture) : IAsyncLifetime
         var hits = await _public.GetFromJsonAsync<List<HitDto>>("/products?q=Editor%20Widget");
         Assert.Contains(hits!, h => h.Id == created.Id);
 
-        // Edit: rename, drop the second variant, restock the first.
+        // ADR-0101 (audit E8): the editor never writes the stock mirror — a create ignores the figure it was sent.
+        Assert.All(created.Variants, v => Assert.Equal(0, v.StockQuantity));
+
+        // Fulfillment's availability event lands (the mirror's only writer) ...
         var keep = created.Variants.Single(v => v.Sku == "EW-1");
+        using (var scope = _catalog.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<CatalogDbContext>();
+            await ThreeCommerce.Catalog.Infrastructure.Consumers.InventoryAvailabilityConsumer
+                .ApplyAsync(db, keep.Id!.Value, 7, 5_000, default);
+        }
+
+        // ... then an edit with a STALE form (still carrying the old 25) renames, drops the second variant and
+        // leaves the mirror exactly as Fulfillment set it.
         var update = await _admin.PutAsJsonAsync($"/admin/products/{created.Id}", WriteBody(slug, "Editor Widget v2",
             new VariantDto(keep.Id, "EW-1", 4499, "EUR", 25)));
         Assert.Equal(HttpStatusCode.OK, update.StatusCode);
@@ -94,7 +106,7 @@ public class CatalogAdminTests(Phase2Fixture fixture) : IAsyncLifetime
         var after = await _admin.GetFromJsonAsync<EditorDto>($"/admin/products/{created.Id}");
         Assert.Equal("Editor Widget v2", after!.Title);
         Assert.Single(after.Variants);
-        Assert.Equal(25, after.Variants[0].StockQuantity);
+        Assert.Equal(7, after.Variants[0].StockQuantity);
         Assert.Equal(4499, after.Variants[0].PriceMinor);
     }
 

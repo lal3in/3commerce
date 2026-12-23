@@ -394,7 +394,7 @@ variant_payload = []
 for i in range(variants):
     suffix = chr(ord('A') + i)
     _phys = product_type in ("Physical", "Bundle")
-    variant_payload.append({"id": None, "sku": f"E2E-{code.upper()}-{suffix}", "priceMinor": price + (i * 500), "currency": "EUR", "stockQuantity": stock,
+    variant_payload.append({"id": None, "sku": f"E2E-{code.upper()}-{suffix}", "priceMinor": price + (i * 500), "currency": "EUR",
         # Item + package (boxed) dims on EVERY scenario: the payload sets no top-level productType, so Catalog types them
         # all Physical, and physical publish readiness needs both — the seed publishes every scenario it buys on the EU
         # store (ADR-0079: Ordering sells only what is published there).

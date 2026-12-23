@@ -246,7 +246,7 @@
   <data name="Catalog.Variant.Price.Tip" xml:space="preserve"><value>Basispreis in Minor-Einheiten (Cent): 1999 = 19,99 €. Fallback, wenn kein währungsspezifischer Preis gesetzt ist. Geben Sie den ENDGÜLTIGEN Verkaufspreis ein: Storefront-Preise mit AU GST / EU VAT enthalten die Steuer; US-Storefront-Preise schließen sie aus (Steuer wird beim Checkout hinzugefügt) — ADR-0038.</value></data>
   <data name="Catalog.Variant.Currency" xml:space="preserve"><value>Währung</value></data>
   <data name="Catalog.Variant.Stock" xml:space="preserve"><value>Bestand</value></data>
-  <data name="Catalog.Variant.Stock.Tip" xml:space="preserve"><value>Für diese Variante verkaufbare Einheiten.</value></data>
+  <data name="Catalog.Variant.Stock.Tip" xml:space="preserve"><value>Nur Lesen: verkaufbare Einheiten, gespiegelt aus Fulfillment. Bestand im Fulfillment-Lager ändern, nicht hier.</value></data>
   <data name="Catalog.Variant.Remove.Tip" xml:space="preserve"><value>Diese Variante entfernen.</value></data>
   <data name="Catalog.Variant.Add" xml:space="preserve"><value>+ Variante hinzufügen</value></data>
   <data name="Catalog.Variant.Add.Tip" xml:space="preserve"><value>Fügen Sie diesem Produkt eine weitere verkaufbare Variante (SKU, Preis, Bestand) hinzu.</value></data>
