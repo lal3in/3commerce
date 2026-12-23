@@ -1,8 +1,21 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 import { listCategories, searchProducts } from "@/lib/gateway";
 import { resolveStorefront } from "@/lib/storefront-context";
 import { ProductGrid } from "@/components/catalog/ProductGrid";
+import { siteUrl } from "@/lib/seo";
+
+export async function generateMetadata(): Promise<Metadata> {
+  const [t, storefront] = await Promise.all([getTranslations("home"), resolveStorefront().catch(() => null)]);
+  const name = storefront?.name ?? "3commerce";
+  return {
+    title: { absolute: name },
+    description: t("heroSubtitle"),
+    alternates: { canonical: `${siteUrl()}/` },
+    openGraph: { type: "website", title: name, description: t("heroSubtitle"), url: `${siteUrl()}/` },
+  };
+}
 
 // Server Component, SSR: featured products + categories fetched on the server (components.md §1).
 // UI text comes from the request locale's catalog (i18n_1); product CONTENT (titles/descriptions)

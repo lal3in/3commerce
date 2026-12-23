@@ -16,6 +16,8 @@ export type ProductHit = {
   currency: string;
   imageUrl: string | null;
   productType: number;
+  /** Last change of the product (ISO 8601); absent on an older Catalog. Feeds the sitemap lastmod. */
+  updatedAt?: string | null;
 };
 
 export type Variant = {

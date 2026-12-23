@@ -80,12 +80,12 @@ function TicketThread({ orderId, ticket }: { orderId: string; ticket: OrderTicke
         title={expanded ? t("collapse") : t("expand")}
         className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs text-neutral-500"
       >
-        <span aria-hidden className="text-neutral-400">{expanded ? "▾" : "▸"}</span>
+        <span aria-hidden className="text-neutral-600">{expanded ? "▾" : "▸"}</span>
         <span className="text-neutral-700">{t(reasonKey)}</span>
         <span className={`rounded-full px-2 py-0.5 font-medium ${open ? "bg-green-50 text-green-700" : "bg-neutral-100 text-neutral-500"}`}>
           {open ? t("statusOpen") : t("statusClosed")}
         </span>
-        <span className="ml-auto text-neutral-400">
+        <span className="ml-auto text-neutral-600">
           {t("messageCount", { count: ticket.messages.length })} · <LocalTime iso={lastActivity} dateOnly />
         </span>
       </button>

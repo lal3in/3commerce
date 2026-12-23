@@ -11,7 +11,7 @@ namespace ThreeCommerce.Catalog.Infrastructure.Search;
 /// </summary>
 public sealed class PostgresSearchProvider(CatalogDbContext db) : ISearchProvider
 {
-    private sealed record HitRow(Guid Id, string Slug, string Title, string Brand, long MinPriceMinor, string Currency, string? ImageUrl, int ProductType);
+    private sealed record HitRow(Guid Id, string Slug, string Title, string Brand, long MinPriceMinor, string Currency, string? ImageUrl, int ProductType, DateTimeOffset UpdatedAt);
 
     public async Task<SearchResult> SearchAsync(SearchQuery query, CancellationToken ct)
     {
@@ -43,7 +43,7 @@ public sealed class PostgresSearchProvider(CatalogDbContext db) : ISearchProvide
 
         return await RunAsync(
             $"TRUE{whereSql}",
-            "p.\"CreatedAt\" DESC",
+            "p.\"CreatedAt\" DESC, p.\"Id\"",
             parameters.ToArray(),
             page, pageSize, query.Currency, ct);
     }
@@ -127,7 +127,8 @@ public sealed class PostgresSearchProvider(CatalogDbContext db) : ISearchProvide
                    {priceExpr} AS "MinPriceMinor",
                    {currencyExpr} AS "Currency",
                    (p."ImageUrls" ->> 0) AS "ImageUrl",
-                   p."ProductType" AS "ProductType"
+                   p."ProductType" AS "ProductType",
+                   p."UpdatedAt" AS "UpdatedAt"
             {fromSql}
             WHERE {whereSql}{hideFilter}
             ORDER BY {orderSql}
@@ -142,7 +143,8 @@ public sealed class PostgresSearchProvider(CatalogDbContext db) : ISearchProvide
             .Select(r => new ProductHit(
                 r.Id, r.Slug, r.Title, r.Brand, r.MinPriceMinor, r.Currency ?? cur ?? "EUR", r.ImageUrl,
                 // Legacy rows persisted 0 (pre-typing) render as Physical.
-                r.ProductType == 0 ? ProductType.Physical : (ProductType)r.ProductType))
+                r.ProductType == 0 ? ProductType.Physical : (ProductType)r.ProductType,
+                r.UpdatedAt))
             .ToList();
 
         return new SearchResult(hits, total);

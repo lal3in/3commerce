@@ -2934,6 +2934,13 @@
           },
           "productType": {
             "$ref": "#/components/schemas/ProductType"
+          },
+          "updatedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
           }
         }
       },

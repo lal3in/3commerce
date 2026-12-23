@@ -70,12 +70,12 @@ export function RefundRequests({ orderId, refunds: initial }: { orderId: string;
                 title={open ? t("collapse") : t("expand")}
                 className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm"
               >
-                <span aria-hidden className="text-neutral-400">{open ? "▾" : "▸"}</span>
+                <span aria-hidden className="text-neutral-600">{open ? "▾" : "▸"}</span>
                 <span className="font-medium">{formatMoney(r.amountMinor, r.currency)}</span>
                 <span className={`inline-block rounded-full border px-2 py-0.5 text-xs font-medium ${s.cls}`}>
                   {t(s.key)}
                 </span>
-                <span className="ml-auto text-xs text-neutral-400">
+                <span className="ml-auto text-xs text-neutral-600">
                   <LocalTime iso={r.createdAt} dateOnly />
                 </span>
               </button>

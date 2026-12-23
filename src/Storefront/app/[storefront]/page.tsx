@@ -1,8 +1,10 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { ProductGrid } from "@/components/catalog/ProductGrid";
 import { listCategories, searchProducts, getStorefrontGate, type StorefrontTaxRegime } from "@/lib/gateway";
+import { siteUrl } from "@/lib/seo";
 import { StorefrontPasswordGate } from "@/components/storefront/StorefrontPasswordGate";
 
 const RESERVED_ROUTES = new Set(["account", "api", "cart", "checkout", "login", "orders", "products", "register", "search"]);
@@ -15,6 +17,20 @@ const TAX_KEY: Record<StorefrontTaxRegime, string> = {
   UsSalesTax: "usSalesTax",
   Other: "other",
 };
+
+export async function generateMetadata({ params }: { params: Promise<{ storefront: string }> }): Promise<Metadata> {
+  const slug = (await params).storefront.toLowerCase();
+  if (RESERVED_ROUTES.has(slug) || slug.includes(".")) return { robots: { index: false } };
+  const gate = await getStorefrontGate({ slug }).catch(() => null);
+  // A store that is not open to everyone is never indexed (ADR-0083); the page itself is a 404 or a password page.
+  if (gate?.status !== "open" || !gate.config.indexable) return { robots: { index: false, follow: false } };
+  const url = `${siteUrl()}/${slug}`;
+  return {
+    title: gate.config.name,
+    alternates: { canonical: url },
+    openGraph: { type: "website", title: gate.config.name, url },
+  };
+}
 
 export default async function LocalStorefrontPage({ params }: { params: Promise<{ storefront: string }> }) {
   const { storefront } = await params;

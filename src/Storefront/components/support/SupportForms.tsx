@@ -119,7 +119,7 @@ export function SupportForms({ orderId, refundable, email }: { orderId: string; 
           <label className="block text-sm text-neutral-600" title={t("attachHint")}>
             {t("attach")}
             <input name="attachment" type="file" accept="image/*,application/pdf" title={t("attachHint")} className="mt-1 block w-full text-sm" />
-            <span className="text-xs text-neutral-400">{t("attachHint")}</span>
+            <span className="text-xs text-neutral-600">{t("attachHint")}</span>
           </label>
           <button
             type="submit"
@@ -165,7 +165,7 @@ export function SupportForms({ orderId, refundable, email }: { orderId: string; 
                           actually comes back rather than letting the shopper do the wrong arithmetic
                           (rma_disc). Shown only when the two differ. */}
                       {line.refundableAmountMinor !== line.unitPriceMinor * line.quantity && (
-                        <span className="ml-1 text-neutral-400">
+                        <span className="ml-1 text-neutral-600">
                           ({t("lineRefundValue", { amount: formatMoney(line.refundableAmountMinor, refundable.currency) })})
                         </span>
                       )}
@@ -186,7 +186,7 @@ export function SupportForms({ orderId, refundable, email }: { orderId: string; 
               <label className="block text-sm text-neutral-600" title={t("attachHint")}>
                 {t("attach")}
                 <input name="attachment" type="file" accept="image/*,application/pdf" title={t("attachHint")} className="mt-1 block w-full text-sm" />
-                <span className="text-xs text-neutral-400">{t("attachHint")}</span>
+                <span className="text-xs text-neutral-600">{t("attachHint")}</span>
               </label>
               <button
                 type="submit"

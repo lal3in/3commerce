@@ -38,7 +38,7 @@ export default function ConsentBanner() {
           <p className="font-medium">{t("title")}</p>
           <p className="text-neutral-500">{t("intro")}</p>
           <div className="mt-2 flex flex-wrap gap-4">
-            <label className="flex items-center gap-1 text-neutral-400" title={t("tips.necessary")}>
+            <label className="flex items-center gap-1 text-neutral-600" title={t("tips.necessary")}>
               <input type="checkbox" checked readOnly disabled aria-label={t("necessaryAlwaysOn")} title={t("tips.necessary")} /> {t("necessary")}
             </label>
             <label className="flex items-center gap-1" title={t("tips.analytics")}>

@@ -12,7 +12,8 @@
     "default": "預設",
     "notSet": "未設定",
     "yes": "係",
-    "pending": "處理緊"
+    "pending": "處理緊",
+    "skipToContent": "跳到主要內容"
   },
   "header": {
     "home": "3commerce",
@@ -43,7 +44,8 @@
     "tips": {
       "startShopping": "打開完整目錄。",
       "category": "淨係顯示呢個分類嘅產品。"
-    }
+    },
+    "metaTitle": "首頁"
   },
   "categories": {
     "audio": "音響",
@@ -109,7 +111,9 @@
       "type": "淨係顯示 {type} 產品。",
       "previous": "去上一頁搜尋結果。",
       "next": "去下一頁搜尋結果。"
-    }
+    },
+    "metaTitle": "搜尋",
+    "metaTitleQuery": "搜尋：{query}"
   },
   "productTypes": {
     "physical": "實體貨品",
@@ -378,8 +382,24 @@
       "passwordMin": "最少 10 個字元。長嘅密碼句子比短而複雜嘅更加穩陣。",
       "mfaCode": "你驗證器 App 嘅 6 位數代碼。",
       "logIn": "登入你嘅帳戶。",
-      "createAccount": "建立帳戶，開始購物。"
-    }
+      "createAccount": "建立帳戶，開始購物。",
+      "currentPassword": "你登入時用嘅密碼（重設後係臨時密碼）。",
+      "newPassword": "最少 10 個字元。較長嘅密碼短語比短而複雜嘅密碼更安全。",
+      "confirmPassword": "再輸入一次新密碼。",
+      "changePassword": "儲存新密碼。"
+    },
+    "changePasswordTitle": "設定新密碼",
+    "changePasswordRequired": "商店已重設你嘅密碼。請設定新密碼完成登入——呢個帳戶嘅其他所有登入階段都已登出。",
+    "changePasswordIntro": "更改你登入用嘅密碼。呢個帳戶嘅其他所有登入階段都會登出。",
+    "currentPassword": "目前密碼",
+    "currentPasswordTemporary": "臨時密碼",
+    "newPassword": "新密碼（最少 10 個字元）",
+    "confirmPassword": "確認新密碼",
+    "changePassword": "更改密碼",
+    "changingPassword": "儲存緊…",
+    "passwordMismatch": "兩次輸入嘅新密碼唔一致。",
+    "passwordRejected": "唔接受：請檢查目前密碼，並設定一個最少 10 個字元而且同舊密碼唔同嘅新密碼。",
+    "passwordChangeFailed": "無法更改密碼，請再試一次。"
   },
   "member": {
     "title": "稱謂",
@@ -478,7 +498,8 @@
       "support": "開客戶服務個案或者為呢張訂單申請退款。",
       "logOut": "喺呢部裝置登出。",
       "orderDetails": "查看完整訂單詳情",
-      "hideOrderDetails": "隱藏訂單詳情"
+      "hideOrderDetails": "隱藏訂單詳情",
+      "changePassword": "設定新密碼；其他所有登入階段都會登出。"
     },
     "selectCountry": "揀選國家/地區",
     "orderDetails": "訂單詳情",
@@ -535,7 +556,17 @@
         "save": "只係為呢張卡儲存呢個帳單地址。",
         "clear": "刪除呢張卡嘅帳單地址。已經落咗嘅訂單會保留佢哋自己嘅地址。"
       }
-    }
+    },
+    "myAccess": "我嘅權益",
+    "myAccessLink": "睇我嘅數碼權益",
+    "myAccessIntro": "你可以使用嘅數碼產品同訂閱。",
+    "accessType": "類型",
+    "accessStatus": "狀態",
+    "accessGranted": "授予時間",
+    "accessExpires": "到期時間",
+    "noAccess": "你暫時仲未有任何數碼權益。",
+    "changePassword": "更改密碼",
+    "expiryPlaceholder": "月/年"
   },
   "support": {
     "title": "訂單支援",
@@ -792,5 +823,12 @@
     "reference": "客服參考編號",
     "retry": "再試一次",
     "home": "返回主頁"
+  },
+  "notFound": {
+    "title": "搵唔到呢個頁面",
+    "body": "個頁面可能已搬咗，或者連結有錯。請去商店睇睇，或者返回首頁。",
+    "home": "返回首頁",
+    "shop": "瀏覽商店",
+    "code": "錯誤 404"
   }
 }
