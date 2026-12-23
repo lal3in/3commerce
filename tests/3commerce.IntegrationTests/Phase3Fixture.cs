@@ -422,6 +422,31 @@ public sealed class Phase3Fixture : IAsyncLifetime
     public Task PublishAsync<T>(T message) where T : class => _publishBus!.Publish(message);
 
     /// <summary>
+    /// Publishes like <see cref="PublishAsync{T}"/> with a fresh message id, and waits until each host's consumer has
+    /// FINISHED with it: its inbox row (keyed by the message id, written in the consumer's own outbox transaction) is
+    /// marked Consumed. That tells a message that was applied OR deliberately dropped (ADR-0100) from one still in flight —
+    /// which no read-model poll can. Pass every service that consumes <typeparamref name="T"/> the test asserts on.
+    /// </summary>
+    public async Task PublishAndAwaitConsumedAsync<T>(T message, params (IServiceProvider Services, Type DbContext)[] consumers)
+        where T : class
+    {
+        var messageId = NewId.NextGuid();
+        await _publishBus!.Publish(message, context => context.MessageId = messageId);
+        foreach (var (services, dbContextType) in consumers)
+        {
+            await Eventually.UntilAsync(
+                async () =>
+                {
+                    using var scope = services.CreateScope();
+                    var db = (DbContext)scope.ServiceProvider.GetRequiredService(dbContextType);
+                    return await db.Set<MassTransit.EntityFrameworkCoreIntegration.InboxState>().AsNoTracking().AnyAsync(i => i.MessageId == messageId && i.Consumed != null);
+                },
+                () => new TimeoutException($"{typeof(T).Name} {messageId} was not consumed by {dbContextType.Name}'s service (faulted or never delivered)."),
+                TimeSpan.FromSeconds(30));
+        }
+    }
+
+    /// <summary>
     /// Subscribes the test to every <typeparamref name="T"/> published from now on (a temporary, auto-deleted queue bound
     /// to the message's exchange), so a test can assert an event a service published. Stop it (<c>StopAsync</c>) when done.
     /// </summary>
