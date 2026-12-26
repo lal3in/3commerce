@@ -617,6 +617,23 @@
 #       re-asked; read once per circuit); every admin string key exists in all 6 locales except the shrink-only
 #       ResxKnownUntranslated.txt list; live: e2e-admin/destructive-confirm.spec.ts (Catalog Delete, Xero mapping Delete,
 #       Subscriptions Cancel arm to a "Confirm?" and disarm on focus loss) runs with the L20 admin specs
+#   A3zz26 Static · test hygiene (audit E15; scripts/check-test-hygiene.sh, also run by the unit lane as TestHygieneTests):
+#       the GENERATED TEST INVENTORY at the end of this checklist names every *Tests.cs class (by project + the stage that
+#       runs it) and every Playwright spec, and is current (`--write` regenerates it; a stale one fails); no Playwright
+#       spec has a fixed `waitForTimeout` unless the line says `// e2e-sleep-ok: <reason>` (an observation window or a
+#       known TTL) — waits are conditions (e2e-support/settle.ts, e2e-admin adminLoaded(), expect.poll)
+#   A3zz27 Unit · untested parts get tests (audit E15): every consumer and saga has a test — named in one, or listed in
+#       ConsumerTestCoverageGuardTests' CoveredThrough (a test driving it end to end, evidence checked) / Exempt with a
+#       reason; the CLI (src/Cli/tests CliTests: the built tool against a fake gateway — login stores the session token
+#       owner-only, MFA challenge with one cookie, refused login saves nothing, whoami/commands present 3c_session,
+#       logout revokes + deletes, missing input exits 2 before any request, option parsing); the Notifications worker
+#       (src/Workers/Notifications/tests AccountAndSupportEmailConsumerTests: verification / reset / ticket / RMA emails
+#       to the event's address with the storefront link, pong sends nothing); consumer tests ReturnedGoodsValuedConsumerTests
+#       (restock reverses / storage writes off the NET accrual pro rata, capped, per store, once, revision swap),
+#       RefundPostingConsumerTests (one balanced Xero journal per refund, once; a Xero failure is a Failed run),
+#       EuDistanceRenewalConsumerTests (a cross-border renewal counts once + is announced), FulfillmentConsumerTests
+#       (OrderDelivered closes the order's shipments; a duplicated store gets the source's carriers once) and
+#       WorkflowProjectionConsumerTests (run upsert, one registry row per service job)
 #   A4  Integration · spine: outbox atomicity, durable redelivery, inbox idempotency
 #       (every fixture's teardown also fails the run if a test left a service host running —
 #       TestHostTracker; the check below treats an xUnit 'Cleanup Failure' as a failure)
@@ -1387,6 +1404,153 @@
 #       rules.yml, none is in evaluation error, every rule's query runs against Mimir/Loki, and the SOURCE rules (service
 #       readiness, Postgres up + connections, RabbitMQ up + alarms, disk, outbox backlog, checkout sweep gauges, ledger
 #       trial balance) return a series — no rule is silently inert. Skipped without Grafana (core infra set)
+#   BEGIN GENERATED TEST INVENTORY (scripts/check-test-hygiene.sh --write — never edit by hand)
+#   src/Admin/tests — A3 unit lane:
+#       AdminIpAllowlistTests AdminPermissionsTests AdminSessionTests ResxCompletenessTests StepUpGatewayClientTests
+#   src/Cli/tests — A3 unit lane:
+#       CliTests
+#   src/Gateway/tests — A3 unit lane:
+#       ClientIpSignatureTests GatewayAuthRateLimitTests RateLimitPolicyTests SecurityHeadersTests StepUpClaimsTests
+#       TrustedForwardedHeadersTests
+#   src/Services/Audit/tests — A3 unit lane:
+#       AuditProjectionTests
+#   src/Services/Catalog/tests — A3 unit lane:
+#       OfferTests ProductModelTests ProductShipRuleTests ProductTypeShippingPolicyTests PromotionTests
+#       PublicationTests SampleDataImporterTests StorefrontCostAssumptionsTests StorefrontDiscountTests
+#       StorefrontDuplicateTests StorefrontLifecycleTests StorefrontReadinessModelTests StorefrontTaxIdentityTests
+#       StorefrontThemeTests StorefrontVisibilityTests
+#   src/Services/Entitlement/tests — A3 unit lane:
+#       EntitlementRevocationTests EntitlementTests
+#   src/Services/Entity/tests — A3 unit lane:
+#       ApprovalWorkflowTests AuditEmitterTests AuditStoredPrecisionTests AuditTests CurrencyTests
+#       CustomerEntityLinkTests DuplicateDetectionTests EntityDetailsTests EntityRecordTests ExportTests
+#       LegalEntityChangedTests MoneyFormatTests NotificationsTests ProviderWebhookTests RegionTests
+#       SellerEstablishmentTests StorageTests SupplierChangeRequestTests SupplierOnboardingTests
+#       SupplierSelfServiceTests TaxIdentifierFormatTests WebhookDeliveryTests
+#   src/Services/Fulfillment/tests — A3 unit lane:
+#       CarrierAdapterTests CarrierIntegrationTests DropshipTests FulfillmentConsumerTests InventoryReservationTests
+#       InventoryTests PackageTests ParcelPackingTests ParcelResolverTests ShipmentGroupingTests
+#   src/Services/Identity/tests — A3 unit lane:
+#       Argon2idPasswordHasherTests BusinessIdentityTests CustomerProfileTests DevSecretGuardTests MfaPolicyTests
+#       OpaqueTokenTests PolicyDecisionServiceTests PolicyEngineTests RbacAndTenancyTests RbacManagementServiceTests
+#       SupplierClaimAuthTests TotpSecretProtectorTests TotpTests ValkeyBrownoutTests
+#   src/Services/Marketing/tests — A3 unit lane:
+#       AnalyticsCollectorTests AttributionTests CampaignTests ProductFeedTests ShortLinkTests StorefrontPublishTests
+#   src/Services/Ordering/tests — A3 unit lane:
+#       BuyerIdentityTests CheckoutGateTests CheckoutIdempotencyTests CheckoutStateMachineTests CheckoutTests
+#       CouponTests EuDistanceRenewalConsumerTests EuOssTaxStrategyTests EuVatSpecialTerritoriesTests
+#       ManualServicePlaceOfSupplyTests OfferResolutionTests OrderAuditTests OrderConfirmedInvoicingFactsTests
+#       OrderLineDiscountsTests OrderRaceGuardTests OrderStoredTimeTests OrderingProblemsTests
+#       OssSubscriptionTermsTests OssTaxSharesTests PerLineTaxDestinationTests PricingTests ProductCopyPriceTests
+#       ProductSellabilityTests PromotionEvaluatorTests PromotionPreviewTests RenewalDistanceSaleTests
+#       ShipmentPlanTests ShippingChargeTests StorefrontVisibilityProjectionTests SubscriptionRenewalQuantityTests
+#       TaxBreakdownTests VariantCartTests
+#   src/Services/Payments/tests — A3 unit lane:
+#       CardBillingAddressTests ChargebackLedgerTests CheckoutReattachAuthorizeTests CheckoutSettlementTenantTests
+#       DirectDebitMandateTests EarlyWebhookTests IdempotencyGuardTests JobExecutorTests LedgerAttributionTests
+#       MockEmailPaymentProviderTests NoSharedAccountPostingTests OrderCostLedgerTests OrphanPaymentRefundTests
+#       OssRenewalTaxTests OssRenewalThresholdTests OssTaxAccountTests PayloadRedactorTests PaymentAccountTests
+#       PaymentCustomerEmailRecordTests PaymentModeGuardTests PaymentModeResolverTests PaymentProblemMappingTests
+#       PaymentProviderRegistryTests PaymentSecretResolverTests ProcessingFeeTests ProviderAdapterTests
+#       ProviderCancelTests ProviderRegistrationTests RecurringChargeAmountTests RecurringChargePaymentTests
+#       RecurringChargeTaxTests RefundPostingConsumerTests RefundProviderResolverTests RefundRefusalTests
+#       RefundReversalSplitTests ReturnedGoodsValuedConsumerTests SandboxCaptureProviderTests SavedCardOwnershipTests
+#       SavedCardTests SettledChargeEventTests StorefrontAccountCodeTests StorefrontBillingScheduleTests
+#       StorefrontLedgerRoutingTests StripeDisputeWebhookTests StripeWebhookSecretTests SubscriptionDunningTests
+#       SubscriptionRenewSafetyTests SubscriptionRenewalOutcomeTests SubscriptionStoredTimeTests SubscriptionTests
+#       SupplierPayableTests UsageAutoLoadSavedCardTests UsageChargeDunningTests UsageChargePayTests
+#       WebhookSignatureBindingTests XeroJournalBuilderTests XeroMappingTests
+#   src/Services/Pricing/tests — A3 unit lane:
+#       PriceTests
+#   src/Services/Support/tests — A3 unit lane:
+#       RmaRefundAttributionTests RmaRefundTaxTests
+#   src/Services/Usage/tests — A3 unit lane:
+#       UsageAutoLoadSavedCardTests UsageChargeFeedbackTests UsageTests
+#   src/Services/Workflow/tests — A3 unit lane:
+#       WorkflowProjectionConsumerTests WorkflowRunTests
+#   src/SupplierPortal/tests — A3 unit lane:
+#       SupplierSessionTests
+#   src/Workers/Notifications/tests — A3 unit lane:
+#       AccountAndSupportEmailConsumerTests
+#   tests/3commerce.IntegrationTests — A3 unit lane + A4–A6 integration (Category=Integration):
+#       AdminAuditCoverageTests AdminAuditPricingEntityTests AdminMutationAuditGuardTests
+#       AdminPasswordResetSessionTests AdminTenantScopingTests AdminTicketTests AdminUserManagementTests
+#       AdminUserTenantGateTests ApprovalGatedAvailabilityTests AuditChainPostgresTests AuditTimelineProjectionTests
+#       BlazorTelemetryTests BusStartupTests BuyerIdentityCheckoutTests BuyerTaxIdFormatParityTests
+#       CarrierServiceTests CartCurrencyTests CatalogAdminTests CatalogOfferDuplicateGuardTests
+#       CatalogOfferPublishTests CatalogSearchTests CatalogStorefrontAdminTests CatalogVisibilityTests
+#       CheckoutExpirySweepTests CheckoutIdempotencyTests CheckoutOfferGateParityTests CheckoutProblemDetailsTests
+#       CheckoutSettlementTenantRlsTests ConfirmOnOrderTests ConnectionPoolBudgetTests ConsumerEndpointNameTests
+#       ConsumerTestCoverageGuardTests ContractTests CouponAllowanceTests CouponRedemptionTests
+#       CouponRefundPolicyTests CurrencyCatalogTests DigitalFulfilmentTests DigitalMeTests DropshipRedeliveryTests
+#       DropshipServiceTests EarlyWebhookRaceTests EmailKeyedMeSurfaceTests EntityRlsTests ErrorTrackingTests
+#       EuOssCheckoutTests EuStandardVatRateParityTests EventuallyTests FulfillmentFlowTests
+#       FulfillmentShipmentConcurrencyTests GatewayConfigTests GuestConversionTests IdentityAddressesRlsTests
+#       IdentityAuthTests IdentityBusinessIdentityRlsTests IdentityMfaTests IdentityUsersRlsTests
+#       InventoryAvailabilityProjectionTests InventoryServiceTests InvoicingContractFactsTests JobControlServiceTests
+#       JobRunLockTests KeysetPagingTests LedgerEntryFilterTests LedgerInvariantTests MandateFlowTests
+#       MarketingAnalyticsTests MarketingPublishingTests MfaStepUpTests MockEmailCaptureTests MoneyFlowTests
+#       NotificationEmailSafetyTests NotificationsDurabilityTests OpsAlertMetricsTests OrderConfirmedBackfillTests
+#       OrderConfirmedOwnerContractTests OrderEditConcurrencyTests OrderHoldTests OrderListPagingTests
+#       OrderNumberAllocationTests OrderStatusConcurrencyTests OrderingAdminTenantScopingTests OutboxDeliveryTests
+#       PaymentAccountAdminTests PaymentCustomerEmailBackfillRlsTests PaymentCustomersRlsTests
+#       PaymentTenantBackfillTests PaymentsConcurrencyTests PaymentsTenantBindingTests PermissionGateTests
+#       ProductReviewTests ProductSellabilityCheckoutTests ProductShipRuleTests ProductTypePolicyTests
+#       ProfileBusinessIdentityEndpointTests ProfilingTests ProjectionVersionTests PromotionAdminGuardTests
+#       PromotionMatrixTests PromotionProjectionTests PromotionScopeAndCapTests ReadModelVersioningTests
+#       ReadinessOutboxOrderingTests RecurringChargeRefundTests RecurringCheckoutGateTests RedisConnectionTests
+#       RedisDedupeStoreTests RedisRateLimitStoreTests RedisSessionCacheTests RefundAttributionTests
+#       RefundIdempotencyTests RefundPermissionTests ReleaseIdentityTests RenewalUsageTaxTests ReservationServiceTests
+#       RestockTests RlsIsolationTests RmaCustomerViewTests RmaRefundBasisTests RmaSagaTests RoleDeletionTests
+#       SavedCardBillingAddressTests SavedPaymentMethodsRlsTests SecurityLogIntegrationTests SecurityLogTests
+#       SellerEstablishmentRlsTests SellerIdentityEndpointTests ServiceTelemetryInstrumentationTests
+#       SessionCacheAuthFlowTests SettledChargeContractTests ShipmentPackageTests ShippingQuoteCheckoutTests
+#       ShippingQuoteEndpointTests ShippingQuoteServiceTests ShippingRevalidationTests SpineTests
+#       StepUpEnforcementTests StepUpGateTests StockMirrorIntegrityTests StockReservationTests
+#       StorefrontConfigBackCompatTests StorefrontDuplicatedBackfillTests StorefrontDuplicatedFromTests
+#       StorefrontGoLiveReadinessTests StorefrontProductListingTests StorefrontReadinessConcurrencyTests
+#       StorefrontReadinessCrossServiceTests StorefrontTaxIdentityAdminTests StorefrontTaxProjectionTests
+#       StorefrontTaxScopingTests StorefrontTrustTests StorefrontVisibilityCatalogTests
+#       StorefrontVisibilityCheckoutTests StreamKafkaTraceIntegrationTests StreamLaneHardeningTests
+#       StreamTracePropagationTests SubscriptionAutoRenewTests SubscriptionFlowTests SubscriptionRenewEndpointTests
+#       SubscriptionRenewalActionEmailTests SubscriptionRenewalDunningTests SubscriptionRenewalPriceTests
+#       SupplierLoginProvisioningTests SupplierPayoutAdminTests SupplyOfferSellGateTests SupportAttachmentTests
+#       SupportOrderOwnershipTests SupportOrderSnapshotConcurrencyTests TaxBreakdownPersistenceTests TestHygieneTests
+#       UsageAutoLoadSavedCardIntegrationTests UsageAutoLoadSkippedContractTests UsageAutoLoadTests
+#       UsageChargeFeedbackIntegrationTests UsageChargePayPageIntegrationTests UsageChargeRevenueTests
+#       UsageMeteringConcurrencyTests UsageMeteringTests UsagePeriodCloseTests WarehouseCollectAndDeliverTests
+#       WebhookRegistrationSyncTests WebhookSecretAccountBindingMigrationTests WebhookSecretAdminTests
+#       XeroMappingAdminTests
+#   tools/order-confirmed-backfill/tests — A3 unit lane:
+#       BackfillOptionsAndQueuesTests BackfillPlannerTests BackfillRunnerTests EmailEvidenceMatcherTests
+#       OrderConfirmedMappingTests PaymentCustomerEmailBackfillTests StorefrontBackfillOptionsAndQueuesTests
+#       StorefrontBackfillPlannerTests SubscriptionQuantityBackfillTests SupportOrderOwnerBackfillTests
+#   src/Storefront/e2e — L20 Playwright (project storefront):
+#       account-business-identity.spec.ts approval-scope-guard.spec.ts auth.spec.ts broken-images.spec.ts
+#       browse.spec.ts cart-checkout.spec.ts catalog-product-types.spec.ts checkout-business-purchase.spec.ts
+#       checkout-collect-warehouse.spec.ts client-ip-forwarding.spec.ts currency-tax.spec.ts hermetic-images.spec.ts
+#       home-render.spec.ts i18n-switcher.spec.ts infra-portals.spec.ts jsonld-xss.spec.ts
+#       observability-portals.spec.ts observability-storefront.spec.ts promotion-shipping-parity.spec.ts
+#       renewal-plus-tax.spec.ts saved-card-billing-address.spec.ts screenshots.spec.ts security-headers.spec.ts
+#       ship-rules.spec.ts ship-to.spec.ts storefront-coupons.spec.ts storefront-discount.spec.ts
+#       storefront-promotions.spec.ts storefront-ux-seo-a11y.spec.ts storefront-visibility.spec.ts
+#       subscription-pay-page.spec.ts telemetry-scrub.spec.ts usage-charge-pay-page.spec.ts
+#   src/Storefront/e2e-admin — L20 Playwright (project admin):
+#       admin-actions.spec.ts admin.spec.ts approval-gated-availability.spec.ts broken-images.spec.ts
+#       catalog-variant-spacing.spec.ts commerce-ops-discount.spec.ts commerce-ops-duplicated-from.spec.ts
+#       commerce-ops-publication.spec.ts currencies.spec.ts currency-coverage.spec.ts
+#       currency-variable-decimals.spec.ts dashboard-cash-breakdown.spec.ts destructive-confirm.spec.ts
+#       financials-chart.spec.ts financials.spec.ts ledger-filters.spec.ts ledger-storefront-column.spec.ts
+#       mission-control-run-now.spec.ts mission-control.spec.ts offer-form-dropdowns.spec.ts
+#       offer-storefront-pricing.spec.ts offers-product-search.spec.ts offers-storefront-window.spec.ts
+#       offers-title-modal.spec.ts operations.spec.ts orders-storefront-filters.spec.ts promotions-admin.spec.ts
+#       screenshots.spec.ts security-headers.spec.ts seller-identity.spec.ts step-up.spec.ts
+#       storefront-lifecycle.spec.ts subscription-charge-refund.spec.ts subscriptions.spec.ts supplier-console.spec.ts
+#       suppliers.spec.ts webhook-secrets.spec.ts xero-target.spec.ts
+#   src/Storefront/e2e-supplier — L20 Playwright (project supplier):
+#       supplier-details.spec.ts supplier-identifiers.spec.ts supplier-orders-deliver.spec.ts
+#       supplier-warehouse.spec.ts supplier.spec.ts
+#   END GENERATED TEST INVENTORY
 # ─────────────────────────────────────────────────────────────────────────────
 
 set -uo pipefail
@@ -1847,6 +2011,21 @@ run_automated() {
     if helm template 3commerce "$ROOT/deploy/helm/3commerce" "${p[@]}" --set rabbitmq.credentialsSecret= >/dev/null 2>&1; then lowsec=0; fi
   fi
   if [ "$lowsec" = 1 ]; then pass "A3zz22 low-severity security"; else fail "A3zz22 low-severity security"; fi
+
+  stage "A3zz26 Test hygiene — generated test inventory current, no unannotated fixed sleeps in Playwright specs"
+  if "$ROOT/scripts/check-test-hygiene.sh" --check >/dev/null 2>&1; then pass "A3zz26 test hygiene"; else fail "A3zz26 test hygiene (run scripts/check-test-hygiene.sh)"; fi
+
+  stage "A3zz27 Untested parts get tests — consumer coverage guard, CLI, Notifications worker, new consumer tests"
+  local e15=1
+  dotnet test "$ROOT/tests/3commerce.IntegrationTests" --no-build \
+    --filter 'Category!=Integration&(FullyQualifiedName~ConsumerTestCoverageGuardTests|FullyQualifiedName~TestHygieneTests)' 2>&1 \
+    | grep -q 'Failed: *0' || e15=0
+  dotnet test "$ROOT/src/Cli/tests" --no-build 2>&1 | grep -q 'Failed: *0' || e15=0
+  dotnet test "$ROOT/src/Workers/Notifications/tests" --no-build 2>&1 | grep -q 'Failed: *0' || e15=0
+  dotnet test "$ROOT/3commerce.sln" --no-build \
+    --filter 'Category!=Integration&(FullyQualifiedName~ReturnedGoodsValuedConsumerTests|FullyQualifiedName~RefundPostingConsumerTests|FullyQualifiedName~EuDistanceRenewalConsumerTests|FullyQualifiedName~FulfillmentConsumerTests|FullyQualifiedName~WorkflowProjectionConsumerTests)' 2>&1 \
+    | grep -q 'Failed: *0' || e15=0
+  if [ "$e15" = 1 ]; then pass "A3zz27 untested parts get tests"; else fail "A3zz27 untested parts get tests"; fi
 
   stage "A4–A6  Integration tests (Testcontainers — Docker required)"
   local out; out="$(dotnet test "$ROOT/tests/3commerce.IntegrationTests" --no-build --filter 'Category=Integration' 2>&1)"
