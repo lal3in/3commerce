@@ -449,6 +449,11 @@
 #       intent; past the retry window (default 24 h, configurable) it is accepted unmatched + error-logged; parked events
 #       unseen for the window are purged; a known renewal/usage attempt's event is recorded, never parked; the consumer
 #       writes the Pending Payment BEFORE the provider call and a row left without its intent is completed by the retry
+#   A3zz2s Unit · Stripe request shapes (audit E17, ADR-0107; StripeRequestShapeTests, fake Stripe HTTP): a guest card intent
+#       sends amount/currency/automatic methods + order metadata and NO customer, payment_method or setup_future_usage (an
+#       absent value is omitted, never sent empty); a saved-card charge sends customer + method + confirm + off_session and
+#       no automatic methods; saving the card sends off_session future usage; a BECS/SEPA mandate setup is restricted to
+#       the scheme's one bank-debit type
 #   A3zz3 Unit · payments for cancelled orders are refunded (ADR-0076, audit A6 / money F7, D1; OrphanPaymentRefundTests +
 #       ProviderCancelTests): OrderCancelled records the cancellation, cancels the open intent at its provider (cancel key
 #       cancel-{orderId}) and voids the payment — also a Failed one, and one that never got an intent, without asking the
@@ -1459,10 +1464,11 @@
 #       RecurringChargeTaxTests RefundPostingConsumerTests RefundProviderResolverTests RefundRefusalTests
 #       RefundReversalSplitTests ReturnedGoodsValuedConsumerTests SandboxCaptureProviderTests SavedCardOwnershipTests
 #       SavedCardTests SettledChargeEventTests StorefrontAccountCodeTests StorefrontBillingScheduleTests
-#       StorefrontLedgerRoutingTests StripeDisputeWebhookTests StripeWebhookSecretTests SubscriptionDunningTests
-#       SubscriptionRenewSafetyTests SubscriptionRenewalOutcomeTests SubscriptionStoredTimeTests SubscriptionTests
-#       SupplierPayableTests UsageAutoLoadSavedCardTests UsageChargeDunningTests UsageChargePayTests
-#       WebhookSignatureBindingTests XeroJournalBuilderTests XeroMappingTests
+#       StorefrontLedgerRoutingTests StripeDisputeWebhookTests StripeRequestShapeTests StripeWebhookSecretTests
+#       SubscriptionDunningTests SubscriptionRenewSafetyTests SubscriptionRenewalOutcomeTests
+#       SubscriptionStoredTimeTests SubscriptionTests SupplierPayableTests UsageAutoLoadSavedCardTests
+#       UsageChargeDunningTests UsageChargePayTests WebhookSignatureBindingTests XeroJournalBuilderTests
+#       XeroMappingTests
 #   src/Services/Pricing/tests — A3 unit lane:
 #       PriceTests
 #   src/Services/Support/tests — A3 unit lane:

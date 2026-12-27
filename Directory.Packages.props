@@ -63,8 +63,10 @@
     <PackageVersion Include="Microsoft.AspNetCore.OpenApi" Version="10.0.16" />
     <!-- Pin transitive Microsoft.OpenApi off the vulnerable 2.0.0 (GHSA-v5pm-xwqc-g5wc / NU1903); 2.9.0 is same-major, API-compatible. -->
     <PackageVersion Include="Microsoft.OpenApi" Version="2.13.1" />
-    <!-- Payments (ADR-0014) -->
-    <PackageVersion Include="Stripe.net" Version="48.5.0" />
+    <!-- Payments (ADR-0014). Stripe.net 53 (audit E17, ADR-0107) pins API version 2026-12-16.endive (48.x was 2025-08-27.basil):
+         SetupIntent payment_method_types became allowed_payment_method_types; null options are still omitted from the wire
+         (StripeRequestShapeTests); the fields the adapter reads (intent, latest charge fee, dispute, refund, card) are unchanged. -->
+    <PackageVersion Include="Stripe.net" Version="53.3.0" />
     <!-- Auth (ADR-0012: vetted crypto only) -->
     <PackageVersion Include="Konscious.Security.Cryptography.Argon2" Version="1.3.1" />
     <PackageVersion Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.16" />
