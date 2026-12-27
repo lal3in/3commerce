@@ -246,7 +246,7 @@ public class SubscriptionRenewSafetyTests
             Assert.Equal(SubscriptionStatus.Active, (await db.Subscriptions.SingleAsync()).Status);
         }
 
-        Assert.Empty(flow.Harness.Published.Select<EntitlementsRevoked>());
+        Assert.Empty((await flow.Harness.Published.SelectAsync<EntitlementsRevoked>().ToListAsync()));
 
         // A redelivery (another event id) and the same refund again book and refund nothing more.
         Assert.Empty((await flow.WebhookAsync(Succeeded("evt_closed_1_bis", "pi_closed_1", 1_000))).OfType<RefundRequested>());
@@ -290,7 +290,7 @@ public class SubscriptionRenewSafetyTests
         Assert.Equal(SubscriptionStatus.Cancelled, (await db.Subscriptions.SingleAsync(s => s.Id == yearly.Id)).Status);
         Assert.Equal(SubscriptionStatus.Active, (await db.Subscriptions.SingleAsync(s => s.Id == unrelated.Id)).Status);
         Assert.Equal("pi_open_3ds", Assert.Single(flow.Rail.Cancels).Intent); // no longer payable
-        var revoked = Assert.Single(flow.Harness.Published.Select<EntitlementsRevoked>()).Context.Message;
+        var revoked = Assert.Single((await flow.Harness.Published.SelectAsync<EntitlementsRevoked>().ToListAsync())).Context.Message;
         Assert.Equal((Tenant, payment.OrderId, PaymentsSubscriptionReversalConsumer.Refunded), (revoked.TenantId, revoked.OrderId, revoked.Reason));
         Assert.Null(revoked.Lines);                                           // the whole order's access
         Assert.Equal(2, flow.Audit.Drafts.Count(d => d.Action == PaymentsSubscriptionReversalConsumer.AuditAction));
@@ -307,7 +307,7 @@ public class SubscriptionRenewSafetyTests
         await flow.WaitForReversalsAsync();
 
         Assert.Equal(SubscriptionStatus.Active, (await flow.Db().Subscriptions.SingleAsync(s => s.Id == subscription.Id)).Status);
-        Assert.Empty(flow.Harness.Published.Select<EntitlementsRevoked>());
+        Assert.Empty((await flow.Harness.Published.SelectAsync<EntitlementsRevoked>().ToListAsync()));
         Assert.DoesNotContain(flow.Audit.Drafts, d => d.Action == PaymentsSubscriptionReversalConsumer.AuditAction);
     }
 
@@ -326,7 +326,7 @@ public class SubscriptionRenewSafetyTests
         await using var db = flow.Db();
         Assert.Equal(SubscriptionStatus.Cancelled, (await db.Subscriptions.SingleAsync(s => s.Id == subscription.Id)).Status);
         Assert.Equal(SubscriptionStatus.Active, (await db.Subscriptions.SingleAsync(s => s.Id == sibling.Id)).Status);
-        var revoked = flow.Harness.Published.Select<EntitlementsRevoked>().Select(m => m.Context.Message).First();
+        var revoked = (await flow.Harness.Published.SelectAsync<EntitlementsRevoked>().ToListAsync()).Select(m => m.Context.Message).First();
         Assert.Equal(PaymentsSubscriptionReversalConsumer.ChargedBack, revoked.Reason);
         Assert.Equal(new RevokedEntitlementLine(subscription.ProductId, subscription.VariantId), Assert.Single(revoked.Lines!));
         Assert.Single(flow.Audit.Drafts, d => d.Action == PaymentsSubscriptionReversalConsumer.AuditAction); // audited once
@@ -533,30 +533,33 @@ public class SubscriptionRenewSafetyTests
         public async Task ExecuteAsync(RefundRequested request)
         {
             await Harness.Bus.Publish(request);
-            await WaitUntilAsync(() => Harness.Consumed.Select<RefundRequested>(m => m.Context.Message.RefundId == request.RefundId).Any());
-            Assert.All(Harness.Consumed.Select<RefundRequested>(), m => Assert.Null(m.Exception));
+            await WaitUntilAsync(async () => (await Harness.Consumed.Any<RefundRequested>(m => m.Context.Message.RefundId == request.RefundId)));
+            Assert.All((await Harness.Consumed.SelectAsync<RefundRequested>().ToListAsync()), m => Assert.Null(m.Exception));
         }
 
         public async Task PublishAsync(PaymentChargedBack message, int expectedConsumed = 1)
         {
             await Harness.Bus.Publish(message);
-            await WaitUntilAsync(() => Harness.Consumed.Select<PaymentChargedBack>().Count() >= expectedConsumed);
-            Assert.All(Harness.Consumed.Select<PaymentChargedBack>(), m => Assert.Null(m.Exception));
+            await WaitUntilAsync(async () => (await Harness.Consumed.SelectAsync<PaymentChargedBack>().Count()) >= expectedConsumed);
+            Assert.All((await Harness.Consumed.SelectAsync<PaymentChargedBack>().ToListAsync()), m => Assert.Null(m.Exception));
         }
 
         /// <summary>Waits until every RefundCompleted published so far has been consumed by the reversal consumer.</summary>
         public async Task WaitForReversalsAsync()
         {
-            await WaitUntilAsync(() => Harness.Published.Select<RefundCompleted>().Any());
-            var completed = Harness.Published.Select<RefundCompleted>().Count();
-            await WaitUntilAsync(() => Harness.Consumed.Select<RefundCompleted>().Count() >= completed);
-            Assert.All(Harness.Consumed.Select<RefundCompleted>(), m => Assert.Null(m.Exception));
+            await WaitUntilAsync(async () => (await Harness.Published.Any<RefundCompleted>()));
+            var completed = (await Harness.Published.SelectAsync<RefundCompleted>().Count());
+            await WaitUntilAsync(async () => (await Harness.Consumed.SelectAsync<RefundCompleted>().Count()) >= completed);
+            Assert.All((await Harness.Consumed.SelectAsync<RefundCompleted>().ToListAsync()), m => Assert.Null(m.Exception));
         }
 
-        private static async Task WaitUntilAsync(Func<bool> condition)
+        // The condition reads the harness through its ASYNC lists (audit E18): the synchronous Consumed/Published.Select<T>()
+        // deadlocked when the harness's inactivity cancel fired while it was enumerating (it holds the list's lock while
+        // waiting for that cancel callback, which itself waits for the lock) — a unit-lane run hung for 20 minutes.
+        private static async Task WaitUntilAsync(Func<Task<bool>> condition)
         {
             var deadline = DateTime.UtcNow.AddSeconds(10);
-            while (!condition())
+            while (!await condition())
             {
                 Assert.True(DateTime.UtcNow < deadline, "timed out waiting for the harness");
                 await Task.Delay(20);

@@ -82,7 +82,7 @@ public class EntitlementRevocationTests
         {
             await harness.Bus.Publish(message);
             Assert.True(await harness.Consumed.Any<EntitlementsRevoked>());
-            var consumed = Assert.Single(harness.Consumed.Select<EntitlementsRevoked>());
+            var consumed = Assert.Single((await harness.Consumed.SelectAsync<EntitlementsRevoked>().ToListAsync()));
             Assert.Null(consumed.Exception);
         }
         finally

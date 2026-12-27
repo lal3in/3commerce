@@ -198,6 +198,14 @@ you are touching before you push.
 
 ## Messaging / consumers
 
+- **Never read a MassTransit test harness list synchronously (audit E18).** `harness.Consumed.Select<T>()` (and
+  `Published`/`Sent`) is a blocking enumerator: it holds the list's lock while it waits for more messages, until the
+  harness goes inactive. When the inactivity cancel fires just as the enumerator finishes, the enumerator (still holding
+  the lock) waits for the cancel callback, and the callback waits for the lock. A Workflow unit test hung the unit lane
+  for 20 minutes (proved with `dotnet-stack report`). Use the async API: `await harness.Consumed.SelectAsync<T>(f).Count()`
+  / `.First()` / `.ToListAsync()`, or `await harness.Consumed.Any<T>(f)`. `scripts/check-test-hygiene.sh` fails a
+  synchronous `.Select<T>(` on a harness list.
+
 - **A service starts serving only once its bus is up — and a broker that stays unreachable crashes it.**
   `AddServiceBus` sets `MassTransitHostOptions.WaitUntilStarted` (both overloads), so `Host.StartAsync`
   waits until every receive endpoint's queue is declared, bound and consuming. Kestrel starts after every

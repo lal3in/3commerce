@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# check-test-hygiene.sh — two generated, drift-proof checks on the test suites (audit E15).
+# check-test-hygiene.sh — generated, drift-proof checks on the test suites (audit E15, E18).
 #
 #   1. TEST INVENTORY. scripts/e2e-verify.sh's COVERAGE CHECKLIST ends with a GENERATED block naming every C# test class
 #      (every *Tests.cs, grouped by test project and the e2e-verify stage that runs it) and every Playwright spec. It is
@@ -11,6 +11,10 @@
 #   2. NO FIXED SLEEPS in the Playwright specs: a `waitForTimeout(` must carry `// e2e-sleep-ok: <reason>` on its line
 #      (an observation window for something that must NOT happen, or a known server-side TTL). Wait for a condition
 #      instead — e2e-support/settle.ts, adminLoaded() in e2e-admin/helpers.ts, expect.poll / toPass.
+#   3. NO SYNCHRONOUS MassTransit harness lists (audit E18): `<harness>.Consumed|Published|Sent.Select<T>(…)` enumerates
+#      while holding the list's lock and, when the harness's inactivity cancel fires mid-enumeration, waits for that
+#      cancel callback, which itself waits for the lock — a deadlock that hung a unit-lane run for 20 minutes. Use the
+#      async API: `await ….SelectAsync<T>(…).Count()/.First()/.ToListAsync()`, or `await ….Any<T>(…)`.
 #
 # Run by the unit lane (tests/3commerce.IntegrationTests TestHygieneTests, so CI's build-test enforces it) and by
 # e2e-verify stage A3zz26.
@@ -86,6 +90,13 @@ sleeps="$(cd "$ROOT/src/Storefront" && grep -rn 'waitForTimeout(' e2e e2e-admin 
 if [ -n "$sleeps" ]; then
   echo "Fixed sleeps in Playwright specs — wait for a condition, or annotate a real observation window with // e2e-sleep-ok: <reason>:" >&2
   echo "$sleeps" >&2
+  status=1
+fi
+
+syncharness="$(cd "$ROOT" && grep -rnE '\.(Consumed|Published|Sent)\.Select<' src tests --include='*.cs' | grep -v '/bin/\|/obj/' | grep -v '^\S*:[0-9]*:\s*//' || true)"
+if [ -n "$syncharness" ]; then
+  echo "Synchronous MassTransit harness reads (they can deadlock) — use SelectAsync<T>(…) / Any<T>(…):" >&2
+  echo "$syncharness" >&2
   status=1
 fi
 

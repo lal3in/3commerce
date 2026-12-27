@@ -627,7 +627,9 @@
 #       the GENERATED TEST INVENTORY at the end of this checklist names every *Tests.cs class (by project + the stage that
 #       runs it) and every Playwright spec, and is current (`--write` regenerates it; a stale one fails); no Playwright
 #       spec has a fixed `waitForTimeout` unless the line says `// e2e-sleep-ok: <reason>` (an observation window or a
-#       known TTL) — waits are conditions (e2e-support/settle.ts, e2e-admin adminLoaded(), expect.poll)
+#       known TTL) — waits are conditions (e2e-support/settle.ts, e2e-admin adminLoaded(), expect.poll); no C# test reads a
+#       MassTransit harness list synchronously (`.Consumed|Published|Sent.Select<T>(…)` can deadlock against the harness's
+#       inactivity cancel — audit E18): the async SelectAsync<T>/Any<T> API only
 #   A3zz27 Unit · untested parts get tests (audit E15): every consumer and saga has a test — named in one, or listed in
 #       ConsumerTestCoverageGuardTests' CoveredThrough (a test driving it end to end, evidence checked) / Exempt with a
 #       reason; the CLI (src/Cli/tests CliTests: the built tool against a fake gateway — login stores the session token
@@ -2027,7 +2029,7 @@ run_automated() {
   fi
   if [ "$lowsec" = 1 ]; then pass "A3zz22 low-severity security"; else fail "A3zz22 low-severity security"; fi
 
-  stage "A3zz26 Test hygiene — generated test inventory current, no unannotated fixed sleeps in Playwright specs"
+  stage "A3zz26 Test hygiene — generated test inventory current, no unannotated fixed sleeps, no sync harness reads"
   if "$ROOT/scripts/check-test-hygiene.sh" --check >/dev/null 2>&1; then pass "A3zz26 test hygiene"; else fail "A3zz26 test hygiene (run scripts/check-test-hygiene.sh)"; fi
 
   stage "A3zz27 Untested parts get tests — consumer coverage guard, CLI, Notifications worker, new consumer tests"

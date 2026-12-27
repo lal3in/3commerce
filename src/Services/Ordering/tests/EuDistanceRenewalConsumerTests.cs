@@ -35,7 +35,7 @@ public sealed class EuDistanceRenewalConsumerTests
         await using var db = flow.Db();
         var sale = Assert.Single(await db.EuDistanceSales.ToListAsync());
         Assert.Equal((order, "DE", "FR", "renew-s-2", 1_000L), (sale.OrderId, sale.HomeCountry, sale.DestinationCountry, sale.SourceReference, sale.NetMinor));
-        var recorded = Assert.Single(flow.Harness.Published.Select<EuDistanceSaleRecorded>()).Context.Message;
+        var recorded = Assert.Single((await flow.Harness.Published.SelectAsync<EuDistanceSaleRecorded>().ToListAsync())).Context.Message;
         Assert.Equal((order, "renew-s-2", "FR", 1_000L), (recorded.OrderId, recorded.SourceReference, recorded.DestinationCountry, recorded.NetMinor));
 
         // The next period is a new supply: it counts.
@@ -53,7 +53,7 @@ public sealed class EuDistanceRenewalConsumerTests
         await flow.RenewAsync(Renewal(Guid.CreateVersion7(), Guid.CreateVersion7(), "renew-u-2"), expectedConsumed: 2);
 
         Assert.Empty(await flow.Db().EuDistanceSales.ToListAsync());
-        Assert.Empty(flow.Harness.Published.Select<EuDistanceSaleRecorded>());
+        Assert.Empty((await flow.Harness.Published.SelectAsync<EuDistanceSaleRecorded>().ToListAsync()));
     }
 
     private static SubscriptionRenewalSettled Renewal(Guid order, Guid product, string reference) => new(
@@ -113,12 +113,12 @@ public sealed class EuDistanceRenewalConsumerTests
         public async Task RenewAsync(SubscriptionRenewalSettled message, int expectedConsumed = 1)
         {
             await Harness.Bus.Publish(message);
-            for (var i = 0; i < 200 && Harness.Consumed.Select<SubscriptionRenewalSettled>().Count() < expectedConsumed; i++)
+            for (var i = 0; i < 200 && (await Harness.Consumed.SelectAsync<SubscriptionRenewalSettled>().Count()) < expectedConsumed; i++)
             {
                 await Task.Delay(25);
             }
 
-            Assert.Equal(expectedConsumed, Harness.Consumed.Select<SubscriptionRenewalSettled>().Count());
+            Assert.Equal(expectedConsumed, (await Harness.Consumed.SelectAsync<SubscriptionRenewalSettled>().Count()));
             Assert.False(await Harness.Published.Any<Fault<SubscriptionRenewalSettled>>(), "the consumer faulted");
         }
 

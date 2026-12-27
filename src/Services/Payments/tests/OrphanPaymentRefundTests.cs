@@ -91,7 +91,7 @@ public class OrphanPaymentRefundTests
         Assert.Equal(PaymentStatus.Voided, (await flow.PaymentAsync(payment.Id)).Status);
         Assert.Empty(await flow.Db().JournalEntries.ToListAsync());
         Assert.Empty(flow.Rail.Refunds);
-        Assert.Empty(flow.Harness.Published.Select<RefundRequested>());
+        Assert.Empty((await flow.Harness.Published.SelectAsync<RefundRequested>().ToListAsync()));
 
         // The provider's own "canceled" event for it changes nothing and tells no saga anything.
         Assert.Empty(await flow.WebhookAsync(new PaymentWebhookEvent("evt_void_1", PaymentWebhookKind.PaymentVoided, "pi_open_1", 5_000, 0, "voided")));
@@ -156,7 +156,7 @@ public class OrphanPaymentRefundTests
         await flow.CancelAsync(payment.OrderId, "checkout timed out", expectedConsumed: 2);
 
         Assert.Empty(flow.Rail.Cancels); // nothing left to cancel: it is captured
-        var request = Assert.Single(flow.Harness.Published.Select<RefundRequested>()).Context.Message;
+        var request = Assert.Single((await flow.Harness.Published.SelectAsync<RefundRequested>().ToListAsync())).Context.Message;
         Assert.Equal((CancelledOrderPayments.RefundIdFor(payment.Id), 5_000L), (request.RefundId, request.AmountMinor));
         Assert.Single(flow.Rail.Refunds);
         Assert.Equal(PaymentStatus.Refunded, (await flow.PaymentAsync(payment.Id)).Status);
@@ -354,8 +354,8 @@ public class OrphanPaymentRefundTests
         public async Task CancelAsync(Guid orderId, string reason, int expectedConsumed = 1)
         {
             await Harness.Bus.Publish(new OrderCancelled(orderId, reason));
-            await WaitUntilAsync(() => Harness.Consumed.Select<OrderCancelled>(m => m.Context.Message.OrderId == orderId).Count() >= expectedConsumed);
-            Assert.All(Harness.Consumed.Select<OrderCancelled>(m => m.Context.Message.OrderId == orderId), m => Assert.Null(m.Exception));
+            await WaitUntilAsync(async () => (await Harness.Consumed.SelectAsync<OrderCancelled>(m => m.Context.Message.OrderId == orderId).Count()) >= expectedConsumed);
+            Assert.All((await Harness.Consumed.SelectAsync<OrderCancelled>(m => m.Context.Message.OrderId == orderId).ToListAsync()), m => Assert.Null(m.Exception));
             await WaitForRefundsAsync();
         }
 
@@ -380,7 +380,7 @@ public class OrphanPaymentRefundTests
         public async Task ExecuteAsync(RefundRequested request)
         {
             await Harness.Bus.Publish(request);
-            await WaitUntilAsync(() => Harness.Consumed.Select<RefundRequested>(m => m.Context.Message.RefundId == request.RefundId).Any());
+            await WaitUntilAsync(async () => (await Harness.Consumed.Any<RefundRequested>(m => m.Context.Message.RefundId == request.RefundId)));
             await WaitForRefundsAsync();
         }
 
@@ -395,16 +395,30 @@ public class OrphanPaymentRefundTests
         /// <summary>Waits until every refund request published so far has been executed or refused.</summary>
         private async Task WaitForRefundsAsync()
         {
-            var requested = Harness.Published.Select<RefundRequested>().Select(m => m.Context.Message.RefundId).ToList();
-            await WaitUntilAsync(() => requested.All(id => Harness.Consumed.Select<RefundRequested>(m => m.Context.Message.RefundId == id).Count()
-                >= Harness.Published.Select<RefundRequested>(m => m.Context.Message.RefundId == id).Count()));
-            Assert.All(Harness.Consumed.Select<RefundRequested>(), m => Assert.Null(m.Exception));
+            var requested = (await Harness.Published.SelectAsync<RefundRequested>().ToListAsync()).Select(m => m.Context.Message.RefundId).ToList();
+            await WaitUntilAsync(async () =>
+            {
+                foreach (var id in requested)
+                {
+                    if (await Harness.Consumed.SelectAsync<RefundRequested>(m => m.Context.Message.RefundId == id).Count()
+                        < await Harness.Published.SelectAsync<RefundRequested>(m => m.Context.Message.RefundId == id).Count())
+                    {
+                        return false;
+                    }
+                }
+
+                return true;
+            });
+            Assert.All((await Harness.Consumed.SelectAsync<RefundRequested>().ToListAsync()), m => Assert.Null(m.Exception));
         }
 
-        private static async Task WaitUntilAsync(Func<bool> condition)
+        // The condition reads the harness through its ASYNC lists (audit E18): the synchronous Consumed/Published.Select<T>()
+        // deadlocked when the harness's inactivity cancel fired while it was enumerating (it holds the list's lock while
+        // waiting for that cancel callback, which itself waits for the lock) — a unit-lane run hung for 20 minutes.
+        private static async Task WaitUntilAsync(Func<Task<bool>> condition)
         {
             var deadline = DateTime.UtcNow.AddSeconds(10);
-            while (!condition())
+            while (!await condition())
             {
                 Assert.True(DateTime.UtcNow < deadline, "timed out waiting for the harness");
                 await Task.Delay(20);

@@ -71,7 +71,7 @@ public sealed class FulfillmentConsumerTests
              (CarrierCode.Dhl, "secret-ref/dhl", CarrierIntegrationStatus.Draft, false)],
             cloned.Select(c => (c.Carrier, c.CredentialRef, c.Status, c.IsDefault)).ToArray());
         Assert.DoesNotContain(cloned, c => c.Id == auspost.Id || c.Id == dhl.Id); // new rows, not moved ones
-        var readiness = Assert.Single(flow.Harness.Published.Select<StorefrontCarrierReadinessChanged>()).Context.Message;
+        var readiness = Assert.Single((await flow.Harness.Published.SelectAsync<StorefrontCarrierReadinessChanged>().ToListAsync())).Context.Message;
         Assert.Equal((Tenant, copy, true), (readiness.TenantId, readiness.StorefrontId, readiness.HasActiveCarrier));
 
         await flow.PublishAsync(new StorefrontDuplicated(Tenant, source, copy, "Copy"), expectedConsumed: 2); // redelivered
@@ -146,12 +146,12 @@ public sealed class FulfillmentConsumerTests
         public async Task PublishAsync<T>(T message, int expectedConsumed = 1) where T : class
         {
             await Harness.Bus.Publish(message);
-            for (var i = 0; i < 200 && Harness.Consumed.Select<T>().Count() < expectedConsumed; i++)
+            for (var i = 0; i < 200 && (await Harness.Consumed.SelectAsync<T>().Count()) < expectedConsumed; i++)
             {
                 await Task.Delay(25);
             }
 
-            Assert.Equal(expectedConsumed, Harness.Consumed.Select<T>().Count());
+            Assert.Equal(expectedConsumed, (await Harness.Consumed.SelectAsync<T>().Count()));
             Assert.False(await Harness.Published.Any<Fault<T>>(), $"{typeof(T).Name} faulted");
         }
 

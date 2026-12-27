@@ -5,7 +5,8 @@ namespace ThreeCommerce.IntegrationTests;
 /// <summary>
 /// Unit-lane guard (audit E15) running <c>scripts/check-test-hygiene.sh --check</c>, so CI's build-test enforces it:
 /// e2e-verify's generated test inventory names every test class and Playwright spec (regenerate with <c>--write</c>
-/// after adding, removing or renaming one), and no Playwright spec sleeps a fixed time without saying why.
+/// after adding, removing or renaming one), no Playwright spec sleeps a fixed time without saying why, and no C# test reads a
+/// MassTransit harness list synchronously (audit E18: <c>Consumed.Select&lt;T&gt;()</c> can deadlock; use the async API).
 /// </summary>
 public sealed class TestHygieneTests
 {
