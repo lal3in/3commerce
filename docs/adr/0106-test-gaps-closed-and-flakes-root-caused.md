@@ -42,3 +42,9 @@ that every test passes with no gaps.
 - Adding, renaming or removing a test means running `scripts/check-test-hygiene.sh --write`, or the unit lane fails. A new consumer needs a test or a reasoned entry.
 - The CLI tests found a real bug: `auth login` replayed the login's `Set-Cookie` from the `HttpClient` cookie container, so the MFA challenge carried `3c_session` twice. The login client now sends only the explicit cookie.
 - Recorded, not changed: a per-refund Xero posting that fails is stored as a Failed sync run, and a redelivery does not retry it. Xero is a logging client until launch (ADR-0017), so retrying failed runs is a launch-gate item.
+
+## Amendment (audit E18, 2026-12-27): the remaining flakes
+- **MassTransit harness lists are read asynchronously only.** The synchronous `Consumed`/`Published`/`Sent.Select<T>()` deadlocks against the harness's inactivity cancel (a `dotnet-stack` dump showed the unit lane hung 20 minutes in `WorkflowProjectionConsumerTests`). Every call site (16 files) now uses `SelectAsync<T>(…)` or `Any<T>(…)`, and `check-test-hygiene.sh` gains a third rule that fails a synchronous read.
+- **A test client of a long synchronous endpoint takes that endpoint's budget.** `CatalogSearchTests` imports with the 5-minute budget the gateway gives `catalog-import`, not HttpClient's 100 s. Under load the import takes 2 minutes.
+- **A Playwright check that reads a large table reads it in one `page.evaluate`**, not through one locator round trip per row (`currency-coverage`).
+- The `e2e-admin` step-up flake and the ~15-minute local stall after a failure did not reproduce, in 10 repeats, two full runs and five targeted probes. The trace config is unchanged.
