@@ -18,13 +18,13 @@ FROM mcr.microsoft.com/dotnet/sdk:10.0 AS profiler
 ARG TARGETARCH
 RUN set -eu; \
     case "${TARGETARCH:-amd64}" in \
-      arm64) arch=aarch64; sum=de0f1fc384f2af754bfb331ce4c0028ba92ec6a25ce98efba4aa9e2f81a012c4 ;; \
-      *)     arch=x86_64;  sum=9efda5cf621511ff937a0f765fe8af0ea59ab8c47a227c8afcf25637779dd36f ;; \
+      arm64) arch=aarch64; sum=af9c1b901c85cdbdce0f4f722f80f712198356bf6ce2a4103a6cff5656f3cd89 ;; \
+      *)     arch=x86_64;  sum=9a270fb9479e41f14718f6c73ad5f68234f024f5de710f29928f4e25d1435a2e ;; \
     esac; \
     for i in 1 2 3 4 5; do apt-get -o Acquire::Retries=5 update && break; rm -rf /var/lib/apt/lists/*; sleep 10; done; \
     apt-get -o Acquire::Retries=5 install -y --no-install-recommends binutils && rm -rf /var/lib/apt/lists/*; \
     curl -fsSL --retry 6 --retry-all-errors --retry-delay 5 --http1.1 -o /tmp/pyroscope.tgz \
-      "https://github.com/grafana/pyroscope-dotnet/releases/download/pyroscope-1.6.1/pyroscope.1.6.1-glibc-${arch}.tar.gz"; \
+      "https://github.com/grafana/pyroscope-dotnet/releases/download/pyroscope-1.6.3/pyroscope.1.6.3-glibc-${arch}.tar.gz"; \
     echo "${sum}  /tmp/pyroscope.tgz" | sha256sum -c -; \
     mkdir -p /pyroscope && tar xzf /tmp/pyroscope.tgz -C /pyroscope && rm /tmp/pyroscope.tgz; \
     strip --strip-debug /pyroscope/Pyroscope.Profiler.Native.so
