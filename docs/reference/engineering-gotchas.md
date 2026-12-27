@@ -456,6 +456,12 @@ you are touching before you push.
   Catalog also knows must carry an `AsOf` ahead of Catalog's, because `republish-facts` now re-sends every storefront
   config and would close it again.
 
+- **Fill a React-controlled form only after hydration (audit E17).** After a native form POST redirects back to the
+  same page, Playwright can fill the inputs before React hydrates; hydration then resets them to state (and re-ticks a
+  default checkbox), the `required` submit never leaves, and a status line from the PREVIOUS submit still satisfies
+  the assertion. Wait until the input carries React's `__reactProps$…` key (saved-card-billing-address `addCard`) and
+  for the POST itself. Next 16's Turbopack dev server hydrates later than webpack's, which is what exposed it.
+
 ## Money
 
 On any change to pricing, promotions, discounts, tax or subscriptions, ask: **what does this do to
