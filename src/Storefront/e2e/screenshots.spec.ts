@@ -1,6 +1,7 @@
 import { test } from "./fixtures";
 import { pinStorefront } from "./fixtures";
 import { capture } from "../e2e-support/screenshots";
+import { visuallySettled } from "../e2e-support/settle";
 
 // Captures storefront screenshots for the Operations Wiki into the run archive (never straight into the
 // wiki). Run against a live stack, then promote the run once the images look right:
@@ -13,7 +14,7 @@ const NETWORK_IDLE_MS = 10_000;
 
 async function shot(page: import("@playwright/test").Page, name: string) {
   await page.waitForLoadState("networkidle", { timeout: NETWORK_IDLE_MS }).catch(() => {});
-  await page.waitForTimeout(400);
+  await visuallySettled(page); // fonts + images loaded and holding still — not a fixed sleep (audit E15)
   await capture(page, name, { docName: `storefront-${name}.png` });
 }
 
@@ -36,8 +37,10 @@ test.describe("storefront screenshots", () => {
     await page.waitForURL(/\/products\//);
     await shot(page, "product");
 
-    await page.getByRole("button", { name: /add to cart/i }).click().catch(() => {});
-    await page.waitForTimeout(600);
+    // Adding navigates to /cart once the line is stored; a product that can't be added (out of stock) never does, and
+    // the cart shot is then simply empty — so wait for that navigation, not a fixed sleep (audit E15).
+    const added = await page.getByRole("button", { name: /add to cart/i }).click({ timeout: 10_000 }).then(() => true, () => false);
+    if (added) await page.waitForURL(/\/cart/, { timeout: 15_000 }).catch(() => {});
     await page.goto("/cart");
     await shot(page, "cart");
 

@@ -8,7 +8,6 @@ test("Scheduled jobs: Run now triggers a job that reports Succeeded", async ({ p
   await loginAsAdmin(page);
   await page.goto("/mission-control");
   await expect(page.getByRole("heading", { name: /scheduled jobs/i })).toBeVisible({ timeout: 10_000 });
-  await page.waitForTimeout(2000); // let the per-service schedules + run history load
 
   // The scheduled-publish job (marketing) is trivial and fast — a good on-demand target.
   const jobsTable = page.locator("table").filter({ has: page.getByRole("columnheader", { name: /last run/i }) });
@@ -20,8 +19,7 @@ test("Scheduled jobs: Run now triggers a job that reports Succeeded", async ({ p
   // Poll: reload and re-read the row until its Last run cell reports Succeeded (async record + projection).
   await expect(async () => {
     await page.reload();
-    await page.waitForTimeout(1500);
     const r = jobsTable.locator("tr", { hasText: "scheduled-publish" });
-    await expect(r.locator("td").nth(4)).toContainText("Succeeded");
+    await expect(r.locator("td").nth(4)).toContainText("Succeeded", { timeout: 8_000 }); // retries while the page loads
   }).toPass({ timeout: 30_000, intervals: [2000, 3000, 5000] });
 });

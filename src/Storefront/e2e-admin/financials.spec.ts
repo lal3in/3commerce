@@ -1,5 +1,5 @@
 import { test, expect } from "../e2e-support/fixtures";
-import { loginAsAdmin } from "./helpers";
+import { adminLoaded, loginAsAdmin } from "./helpers";
 
 // Financials (fin_tax): the per-storefront table exposes Gross / Net revenue / Tax, and each row must
 // reconcile — Gross = Net revenue + Tax. Tax is now a real ledger figure (the sale books net revenue +
@@ -8,8 +8,7 @@ import { loginAsAdmin } from "./helpers";
 test("Financials by-storefront table reconciles: gross = net revenue + tax", async ({ page }) => {
   await loginAsAdmin(page);
   await page.goto("/financials");
-  await expect(page.getByRole("heading", { name: /financials/i })).toBeVisible();
-  await page.waitForTimeout(2000); // let the Blazor circuit load balances/storefronts
+  await adminLoaded(page, /financials/i); // balances/storefronts loaded (no fixed sleep)
 
   // With no ledger activity (import-only CI) the page shows an empty-state and renders NO sections at
   // all — so the "By storefront" section is absent; skip rather than time out waiting for it.

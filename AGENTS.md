@@ -218,6 +218,7 @@ compose-smoke failure was a NuGet **cache-mount race**, not a code bug. Match th
 │   ├── lib/glitchtip.sh           # the dev GlitchTip error inbox (ADR-0067): glitchtip_dsn backend|storefront (SENTRY_DSN for bare-run), glitchtip_api
 │   ├── lib/hosts.sh · procs.sh · preflight.sh · volumes.sh  # host-check targets · process hygiene (run-all/dev-up/dev-down) · Docker-VM memory preflight · dev/containerized volume keep-set + cleanup
 │   ├── lib/net.sh · prod-secrets.sh  # bounded + retried git/gh calls for promote/pr-merge (audit C5) · launch.sh --env prod's saved key set (deploy/.secrets.prod, git-ignored)
+│   ├── check-test-hygiene.sh      # generated test inventory in e2e-verify's checklist (`--write`) + no unannotated Playwright sleeps (ADR-0106; unit lane TestHygieneTests, e2e A3zz26)
 │   ├── tests/release-tooling.sh   # hermetic release-script checks (fake gh + bare origin + slow ssh): promote gate semantics, hang guards, prod key set — e2e-verify A9b + CI build-test
 │   ├── lib/client-ip.sh           # the storefront's client-IP signing key (ADR-0081): the committed dev key for dev-up / e2e-verify / launch.sh dev
 │   └── screenshots/               # screenshot-history CLI + index builder (shots.cjs, lib.cjs)
@@ -235,13 +236,13 @@ compose-smoke failure was a NuGet **cache-mount race**, not a code bug. Match th
 │   │   ├── Identity/  ├── Catalog/  ├── Ordering/  ├── Payments/  ├── Fulfillment/  ├── Support/  ├── Entity/
 │   │   ├── Marketing/  ├── Pricing/  ├── Audit/  ├── Workflow/  ├── Entitlement/  └── Usage/
 │   │   #  each: Api/ Domain/ Infrastructure/ + tests/; ports 5101-5113 (scripts/lib/services.sh)
-│   ├── Workers/Notifications/     # email worker (event consumer, not a service)
+│   ├── Workers/Notifications/     # email worker (event consumer, not a service) (+ tests/ = 3commerce.Workers.Notifications.Tests: consumers on the harness bus)
 │   ├── Storefront/                # Next.js storefront, pnpm (pnpm-lock.yaml + pnpm-workspace.yaml, ADR-0070) (+ e2e/ e2e-admin/ e2e-supplier/ Playwright suites;
 │   │                              #   e2e-support/ = capture() + the screenshot-history reporter + fixtures.ts,
 │   │                              #   the shared hermetic base `test` every spec imports)
 │   ├── Admin/                     # Blazor Server operator console (:5200) (+ tests/ = 3commerce.Admin.Tests: the real host on a fake gateway — sessions, antiforgery, IP allowlist, ADR-0084)
 │   ├── SupplierPortal/            # Blazor Server supplier portal (:5300) (+ tests/ = 3commerce.SupplierPortal.Tests, sharing Admin/tests/PortalTestSupport.cs)
-│   └── Cli/                       # .NET global-tool CLI (3commerce.Cli): `auth login/logout/whoami` + rbac/entity/… admin commands, gateway-only (ADR-0026)
+│   └── Cli/                       # .NET global-tool CLI (3commerce.Cli): `auth login/logout/whoami` + rbac/entity/… admin commands, gateway-only (ADR-0026) (+ tests/ = 3commerce.Cli.Tests: the built tool against a fake gateway)
 ├── tools/script-console/          # Python/Tkinter local GUI for scripts + host/service status
 ├── tools/order-confirmed-backfill/ # .NET operator tool (ADR-0060): re-Send OrderConfirmed / StorefrontDuplicated (`storefront-duplicated` command) to the consumer that missed it; `subscription-quantity` re-prices legacy multi-unit subscriptions (ADR-0057); `payment-customer-email` gives pre-#332 payment vaults their member's email
 └── tests/3commerce.IntegrationTests/  # Testcontainers spine tests (outbox, redelivery, idempotency)
@@ -307,7 +308,7 @@ The following repository rules must always be followed:
 
 - Screenshots are records, never overwritten or deleted: every E2E screenshot goes through `capture()` (`src/Storefront/e2e-support/screenshots.ts`) — never `page.screenshot({ path })` — so each run lands in its own `test-artifacts/screenshots/runs/<runId>/` folder, paired with its test's outcome, and `INDEX.md` records the history (compare by decoded pixels: `same` / `minor` noise / `changed`). The wiki images (`docs/help/assets/screenshots/`) change ONLY via `node scripts/screenshots/shots.cjs promote <runId>`, which refuses shots from failing tests and records the promotion. Prefer promoting from a `dev-up.sh --fresh` run: long-lived dev databases accumulate E2E leftovers that end up in the images.
 
-- Regression test list: whenever a test is added, removed, or renamed — a unit/integration test (`*Tests.cs`), or a live end-to-end user-journey — update `scripts/e2e-verify.sh` so it stays the complete regression command: add/adjust the matching check **and** its line in the COVERAGE CHECKLIST header comment. Automated tests belong in the `A*` group, live full-stack flows in the `L*` group. The script must continue to pass (`scripts/e2e-verify.sh` and `--live`) after the change.
+- Regression test list: whenever a test is added, removed, or renamed — a unit/integration test (`*Tests.cs`), or a live end-to-end user-journey — update `scripts/e2e-verify.sh` so it stays the complete regression command: add/adjust the matching check **and** its line in the COVERAGE CHECKLIST header comment. Automated tests belong in the `A*` group, live full-stack flows in the `L*` group. Then run `scripts/check-test-hygiene.sh --write`: the checklist ends with a GENERATED inventory of every `*Tests.cs` class and Playwright spec, and the unit lane (`TestHygieneTests`) fails while it is stale (ADR-0106). A new MassTransit consumer needs a test too — `ConsumerTestCoverageGuardTests` fails the build otherwise. The script must continue to pass (`scripts/e2e-verify.sh` and `--live`) after the change.
 
 ---
 

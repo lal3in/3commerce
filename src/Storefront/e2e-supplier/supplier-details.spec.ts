@@ -1,4 +1,5 @@
 import { test, expect, type Locator, type Page } from "../e2e-support/fixtures";
+import type { APIResponse } from "@playwright/test";
 import { capture } from "../e2e-support/screenshots";
 
 // Drives the SupplierPortal "My details" approval lock end-to-end against the running stack
@@ -67,18 +68,25 @@ test.describe("Supplier portal — My details approval lock", () => {
 
   test("once approved, details are read-only, a change request is raised, and an admin approves it", async ({ page, playwright }) => {
     // Approve the supplier via the admin API: make it verification-ready, then activate it.
+    // Every step must succeed: an unchecked refusal here left the supplier unapproved and surfaced three steps later as a
+    // missing "Request a change" heading (audit E15).
     const api = await playwright.request.newContext();
-    await api.post(`${GATEWAY}/api/identity/login`, { data: { email: ADMIN_EMAIL, password: ADMIN_PASSWORD } });
+    const ok = async (what: string, response: Promise<APIResponse>) => {
+      const r = await response;
+      expect(r.ok(), `${what}: ${r.status()} ${await r.text()}`).toBeTruthy();
+      return r;
+    };
+    await ok("admin login", api.post(`${GATEWAY}/api/identity/login`, { data: { email: ADMIN_EMAIL, password: ADMIN_PASSWORD } }));
     const base = `${GATEWAY}/api/entity/entities/${supplier.entityId}`;
-    await api.post(`${base}/identifiers`, { data: { type: 1, value: "53004085616" } });
-    const detail = await (await api.get(base)).json();
+    await ok("add ABN", api.post(`${base}/identifiers`, { data: { type: 1, value: "53004085616" } }));
+    const detail = await (await ok("read entity", api.get(base))).json();
     const abn = detail.identifiers.find((i: { type: number; id: string }) => i.type === 1);
-    await api.post(`${base}/identifiers/${abn.id}/verify`);
-    await api.post(`${base}/contacts`, { data: { purpose: 1, kind: 1, value: `ops.${run}@example.test` } });
-    await api.post(`${base}/addresses`, { data: { purpose: 1, line1: "1 Supplier St", city: "Sydney", region: "NSW", postcode: "2000", countryCode: "AU" } });
-    await api.post(`${base}/suppliers/submit-verification`);
-    await api.post(`${base}/suppliers/verification-complete`);
-    await api.post(`${base}/suppliers/activate`);
+    await ok("verify ABN", api.post(`${base}/identifiers/${abn.id}/verify`));
+    await ok("add contact", api.post(`${base}/contacts`, { data: { purpose: 1, kind: 1, value: `ops.${run}@example.test` } }));
+    await ok("add address", api.post(`${base}/addresses`, { data: { purpose: 1, line1: "1 Supplier St", city: "Sydney", region: "NSW", postcode: "2000", countryCode: "AU" } }));
+    await ok("submit verification", api.post(`${base}/suppliers/submit-verification`));
+    await ok("complete verification", api.post(`${base}/suppliers/verification-complete`));
+    await ok("activate", api.post(`${base}/suppliers/activate`));
     await api.dispose();
 
     const summary = `Rebrand request ${run}`;
@@ -116,15 +124,20 @@ test.describe("Supplier portal — My details approval lock", () => {
     const card = page.locator("div").filter({ hasText: summary }).filter({ has: page.getByRole("button", { name: /^approve$/i }) }).last();
     await page.getByRole("textbox", { name: /decision reason/i }).fill("Verified rebrand");
     await card.getByRole("button", { name: /^approve$/i }).click();
-    await expect(page.getByText(/approved/i).first()).toBeVisible({ timeout: 10_000 });
+    // The page's own confirmation. NOT /approved/i: the request card already shows the proposed "Approved Trading …"
+    // name, so that matched before the click and the API read below raced the approval (audit E15).
+    await expect(page.getByText("Request approved.", { exact: true })).toBeVisible({ timeout: 15_000 });
     await capture(page, "admin-approve-change-request");
 
     // The approved change is applied: the supplier's trading name now reflects the request.
     const verify = await playwright.request.newContext();
-    await verify.post(`${GATEWAY}/api/identity/login`, { data: { email: supplier.email, password: supplier.password } });
-    const after = await (await verify.get(`${GATEWAY}/api/entity/entities/suppliers/me/detail`)).json();
-    expect(after.tradingName).toBe(newTrading);
-    expect(after.canEditDirectly).toBe(false);
+    expect((await verify.post(`${GATEWAY}/api/identity/login`, { data: { email: supplier.email, password: supplier.password } })).ok()).toBeTruthy();
+    await expect
+      .poll(async () => {
+        const after = await (await verify.get(`${GATEWAY}/api/entity/entities/suppliers/me/detail`)).json();
+        return { tradingName: after.tradingName, canEditDirectly: after.canEditDirectly };
+      }, { timeout: 15_000 })
+      .toEqual({ tradingName: newTrading, canEditDirectly: false });
     await verify.dispose();
   });
 });

@@ -1,5 +1,6 @@
 import { test, expect, pinStorefront } from "./fixtures";
 import { abortExternalImages } from "../e2e-support/fixtures";
+import { imagesSettled } from "../e2e-support/settle";
 import type { Page } from "@playwright/test";
 
 /**
@@ -25,7 +26,7 @@ test.describe("Storefront has no broken images", () => {
       test.skip(!(await storefrontUp(page)), "storefront app not reachable on :3000");
 
       await page.goto(route, { waitUntil: "networkidle" });
-      await page.waitForTimeout(400);
+      await imagesSettled(page);
 
       const broken = await brokenImages(page);
       expect(broken, `broken images on ${route}:\n${broken.join("\n")}`).toEqual([]);
@@ -41,7 +42,7 @@ test.describe("Storefront has no broken images", () => {
 
     test.skip(!(await pinStorefront(page)), "no demo storefront with a published catalog (needs --data full)");
     await page.goto("/", { waitUntil: "networkidle" });
-    await imagesSettled(page);
+    await imagesSettled(page, { scroll: true });
     test.skip(aborted.length === 0, "no seed-host product imagery on this storefront");
 
     // Each aborted image fired onError → SafeImage swapped in its inline placeholder, which decoded.
@@ -52,17 +53,6 @@ test.describe("Storefront has no broken images", () => {
     expect(broken, `broken images on / with the image host unreachable:\n${broken.join("\n")}`).toEqual([]);
   });
 });
-
-/** Scroll the whole page (so lazy images are requested), then wait until every image loaded or failed. */
-async function imagesSettled(page: Page): Promise<void> {
-  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
-  await page.waitForTimeout(300);
-  await page.evaluate(() => window.scrollTo(0, 0));
-  await page
-    .waitForFunction(() => Array.from(document.images).every((i) => i.complete), undefined, { timeout: 15_000 })
-    .catch(() => undefined);
-  await page.waitForTimeout(400);
-}
 
 async function brokenImages(page: Page): Promise<string[]> {
   return page.evaluate(() =>

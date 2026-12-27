@@ -12,64 +12,66 @@ test("Offers: product filter searches by title or id without 400ing", async ({ p
   await loginAsAdmin(page);
   await page.goto("/offers");
   await expect(page.getByRole("heading", { name: /offers/i }).first()).toBeVisible();
-  await page.waitForTimeout(1500); // let the Blazor circuit load the offers list
-
   const table = page.locator("table").first();
+  await expect(table).toBeVisible({ timeout: 30_000 }); // the offers list loaded (rendered only then)
   const errorBanner = page.getByText(/does not indicate success|Bad Request|400/i);
   const productFilter = page.locator('input[title*="product" i]').first();
+  const rows = table.locator("tbody tr");
+  // Load re-queries over the Blazor circuit (no browser request to wait on), so each step waits for the table to show
+  // the filter's result instead of sleeping (audit E15).
+  const load = async (filter: string) => {
+    await productFilter.fill(filter);
+    await page.getByRole("button", { name: /^load$/i }).click();
+  };
+  const cells = (column: number) => rows.locator(`td:nth-child(${column})`).allInnerTexts();
 
   // The field is relabelled to make clear it accepts an id OR a title.
   await expect(page.getByText("Product (ID or title)")).toBeVisible();
 
-  const totalRows = await table.locator("tbody tr").count();
+  const totalRows = await rows.count();
   expect(totalRows).toBeGreaterThan(0);
 
   // 1) Title substring: the seed's products are titled "E2E Scenario ...". Typing "e2e" must return
-  //    matching offer rows with NO 400 banner (the bug: this used to fail model binding).
-  await productFilter.fill("e2e");
-  await page.getByRole("button", { name: /^load$/i }).click();
-  await page.waitForTimeout(1500);
+  //    matching offer rows with NO 400 banner (the bug: this used to fail model binding). Every returned offer's
+  //    product title (2nd column) contains the term.
+  await load("e2e");
+  await expect
+    .poll(async () => {
+      const titles = await cells(2);
+      return titles.length > 0 && titles.every((t) => t.toLowerCase().includes("e2e"));
+    }, { timeout: 15_000 })
+    .toBe(true);
   await expect(errorBanner).toHaveCount(0);
-  const titleRows = await table.locator("tbody tr").count();
-  expect(titleRows).toBeGreaterThan(0);
-  // Every returned offer's product title contains the term (2nd column is the product Title).
-  const titles = await table.locator("tbody tr td:nth-child(2)").allInnerTexts();
-  for (const t of titles) expect(t.toLowerCase()).toContain("e2e");
 
   // A nonsense term returns zero rows (proves the filter constrains, and still no 400).
-  await productFilter.fill("zzz-no-such-product-xyz");
-  await page.getByRole("button", { name: /^load$/i }).click();
-  await page.waitForTimeout(1500);
+  await load("zzz-no-such-product-xyz");
+  await expect(rows).toHaveCount(0);
   await expect(errorBanner).toHaveCount(0);
-  await expect(table.locator("tbody tr")).toHaveCount(0);
 
   // 2) A full product GUID still filters to that one product. Derive a real product id that has offers:
   //    take the first "e2e" offer row's product short-id (8 chars) and resolve the full GUID from the API.
-  await productFilter.fill("e2e");
-  await page.getByRole("button", { name: /^load$/i }).click();
-  await page.waitForTimeout(1500);
-  const shortId = (await table.locator("tbody tr").first().locator("td").first().innerText()).trim();
+  await load("e2e");
+  await expect.poll(async () => (await cells(2)).length, { timeout: 15_000 }).toBeGreaterThan(0);
+  const shortId = (await rows.first().locator("td").first().innerText()).trim();
   const products = (await (await page.request.get(
     `${GATEWAY}/api/catalog/products?pageSize=200`)).json()) as Array<{ id: string }>;
   const fullId = products.find((p) => p.id.startsWith(shortId))?.id;
   expect(fullId, "resolve a full product GUID for the first offer row").toBeTruthy();
 
-  await productFilter.fill(fullId!);
-  await page.getByRole("button", { name: /^load$/i }).click();
-  await page.waitForTimeout(1500);
-  await expect(errorBanner).toHaveCount(0);
-  const guidRows = await table.locator("tbody tr").count();
-  expect(guidRows).toBeGreaterThan(0);
   // Every row belongs to that product (first column shows the product's 8-char short id).
-  const shortIds = await table.locator("tbody tr td:nth-child(1)").allInnerTexts();
-  for (const s of shortIds) expect(s.trim()).toBe(shortId);
+  await load(fullId!);
+  await expect
+    .poll(async () => {
+      const shortIds = (await cells(1)).map((c) => c.trim());
+      return shortIds.length > 0 && shortIds.every((c) => c === shortId);
+    }, { timeout: 15_000 })
+    .toBe(true);
+  await expect(errorBanner).toHaveCount(0);
 
   await capture(page, "after-offers-guid-filter");
 
   // 3) Clearing the filter shows every offer again (back to the full list).
-  await productFilter.fill("");
-  await page.getByRole("button", { name: /^load$/i }).click();
-  await page.waitForTimeout(1500);
+  await load("");
+  await expect(rows).toHaveCount(totalRows, { timeout: 15_000 });
   await expect(errorBanner).toHaveCount(0);
-  expect(await table.locator("tbody tr").count()).toBe(totalRows);
 });

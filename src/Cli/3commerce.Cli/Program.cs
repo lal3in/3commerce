@@ -44,7 +44,10 @@ static async Task<int> HandleAuth(string[] args, CliOptions options)
                 }
 
                 var gateway = ResolveGateway(options);
-                using var client = new HttpClient { BaseAddress = new Uri(gateway) };
+                // UseCookies=false: the session cookie is sent explicitly below. With the default cookie container the
+                // login's Set-Cookie was replayed too, so the MFA challenge carried 3c_session twice (audit E15).
+                using var handler = new HttpClientHandler { UseCookies = false };
+                using var client = new HttpClient(handler) { BaseAddress = new Uri(gateway) };
                 var login = await client.PostAsync("/api/identity/login", JsonBody(new { email = options.Email, password = options.Password }));
                 var token = ExtractSessionToken(login);
                 if (!login.IsSuccessStatusCode || token is null)

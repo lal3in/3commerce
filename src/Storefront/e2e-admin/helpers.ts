@@ -6,13 +6,30 @@ const GATEWAY = process.env.GATEWAY_URL ?? "http://localhost:8080";
 const ADMIN_EMAIL = "admin@3commerce.local";
 const ADMIN_PASSWORD = "dev-admin-password-1";
 
-/** Logs into the Blazor admin via its real form (handles the antiforgery token). */
+/** The dashboard is interactive-only (no prerender): its heading appears once the circuit has connected and rendered,
+ *  which on a loaded runner can take longer than the default expect budget. */
+const DASHBOARD_READY_MS = 45_000;
+
+/** Logs into the Blazor admin via its real form (handles the antiforgery token). Two waits, two meanings (audit E15:
+ *  one login timed out under load): the sign-in itself is done when the form posts and redirects away from /login; the
+ *  dashboard is ready when its interactive circuit has rendered the heading. */
 export async function loginAsAdmin(page: Page): Promise<void> {
   await page.goto("/login");
   await page.getByLabel("Email").fill(ADMIN_EMAIL);
   await page.getByLabel("Password").fill(ADMIN_PASSWORD);
   await page.getByRole("button", { name: /sign in/i }).click();
-  await expect(page.getByRole("heading", { name: /dashboard/i })).toBeVisible();
+  await expect(page, "sign-in did not leave /login (wrong credentials or the gateway refused it)").not.toHaveURL(/\/login(\?|$)/, {
+    timeout: 30_000,
+  });
+  await expect(page.getByRole("heading", { name: /dashboard/i })).toBeVisible({ timeout: DASHBOARD_READY_MS });
+}
+
+/** The page's data has loaded: its interactive circuit rendered, and no "Loading…" placeholder (Common.Loading,
+ *  Home.Loading "Loading metrics…", Offers.Loading …) is left in the main content. Replaces the fixed "let the Blazor
+ *  circuit load" sleeps (audit E15). Pass the page's heading so a not-yet-rendered page can't pass vacuously. */
+export async function adminLoaded(page: Page, heading: RegExp | string): Promise<void> {
+  await expect(page.getByRole("heading", { name: heading }).first()).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole("main").getByText(/^Loading/)).toHaveCount(0, { timeout: 30_000 });
 }
 
 /** Resolve a live demo storefront (au/eu/us) — its id AND currency — so seeded orders belong to a real

@@ -6,4 +6,8 @@
     <PackageId>3commerce.Cli</PackageId>
     <Description>Administrative and automation CLI for 3commerce.</Description>
   </PropertyGroup>
+  <ItemGroup>
+    <!-- src/Cli/tests drives CliOptions.Parse directly (audit E15). -->
+    <InternalsVisibleTo Include="3commerce.Cli.Tests" />
+  </ItemGroup>
 </Project>

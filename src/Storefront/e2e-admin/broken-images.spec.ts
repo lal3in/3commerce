@@ -1,6 +1,7 @@
 import { test, expect, type Page, type Locator } from "../e2e-support/fixtures";
 import { loginAsAdmin } from "./helpers";
 import { capture } from "../e2e-support/screenshots";
+import { imagesSettled } from "../e2e-support/settle";
 
 /**
  * Admin broken-image guard (fe_audit_4, admin half — mirrors e2e/broken-images.spec.ts). The admin's two
@@ -89,10 +90,7 @@ async function expectPlaceholder(img: Locator): Promise<void> {
 async function catalogSettled(page: Page): Promise<void> {
   await expect(page.getByRole("heading", { name: /catalog/i })).toBeVisible();
   await expect(page.getByText(/^Loading/)).toHaveCount(0);
-  await page
-    .waitForFunction(() => Array.from(document.images).every((i) => i.complete), undefined, { timeout: 15_000 })
-    .catch(() => undefined);
-  await page.waitForTimeout(400);
+  await imagesSettled(page);
 }
 
 async function brokenImages(page: Page): Promise<string[]> {

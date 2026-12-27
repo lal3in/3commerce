@@ -1,5 +1,5 @@
 import { test, expect, type APIRequestContext } from "../e2e-support/fixtures";
-import { loginAsAdmin } from "./helpers";
+import { adminLoaded, loginAsAdmin } from "./helpers";
 
 // The New-offer modal picks Product / Variant / Supplier from dynamically-populated dropdowns of live
 // data instead of free-text GUID inputs. Variant is a dependent dropdown (the selected product's SKUs,
@@ -54,7 +54,7 @@ test.describe("Offers: New-offer form dropdowns", () => {
     // Drive the UI.
     await loginAsAdmin(page);
     await page.goto("/offers");
-    await page.waitForTimeout(2000); // let the Blazor circuit load the offers list + dropdown data
+    await adminLoaded(page, /offers/i); // the offers list + dropdown data loaded (the dropdowns show "Loading…" until then)
 
     await page.getByRole("button", { name: /new offer/i }).click();
     const modal = page.locator("section").filter({ has: page.getByRole("heading", { name: "New offer" }) });
@@ -98,7 +98,7 @@ test.describe("Offers: New-offer form dropdowns", () => {
   }) => {
     await loginAsAdmin(page);
     await page.goto("/offers");
-    await page.waitForTimeout(2000);
+    await adminLoaded(page, /offers/i);
 
     const rows = page.locator("table tbody tr");
     test.skip((await rows.count()) === 0, "no offers to edit");

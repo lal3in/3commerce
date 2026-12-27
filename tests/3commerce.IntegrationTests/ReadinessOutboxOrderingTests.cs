@@ -5,7 +5,6 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using ThreeCommerce.BuildingBlocks.Contracts.Payments;
-using ThreeCommerce.BuildingBlocks.Infrastructure.Auth;
 using ThreeCommerce.Catalog.Infrastructure;
 using ThreeCommerce.Payments.Infrastructure;
 using Xunit.Abstractions;
@@ -44,10 +43,11 @@ public sealed class ReadinessOutboxOrderingTests(Phase4Fixture fixture, ITestOut
         _handle = fixture.Catalog.Services.GetRequiredService<IBus>().ConnectConsumeObserver(_arrivals);
         fixture.Payments.Services.GetRequiredService<ILoggerFactory>().AddProvider(_paymentsErrors);
         var tenant = Guid.CreateVersion7();
-        using var admin = fixture.Payments.CreateClient();
-        // An admin of the test's tenant (ADR-0091: the payment-account endpoints act only for the caller's own tenant).
-        admin.DefaultRequestHeaders.Add(
-            InternalClaimsAuth.HeaderName, fixture.MintInternalClaims(Guid.CreateVersion7(), "admin", tenantId: tenant.ToString()));
+        // An admin of the test's tenant (ADR-0091: the payment-account endpoints act only for the caller's own tenant),
+        // with a token minted per request as the gateway does: 20 rounds outlived one 5-minute token under load (401).
+        var adminId = Guid.CreateVersion7();
+        using var admin = FreshClaimsClient.Create(
+            fixture.Payments, () => fixture.MintInternalClaims(adminId, "admin", tenantId: tenant.ToString()));
         var storefronts = new List<Guid>();
         for (var round = 0; round < Rounds; round++)
         {
@@ -62,12 +62,18 @@ public sealed class ReadinessOutboxOrderingTests(Phase4Fixture fixture, ITestOut
             (await admin.PostAsync($"/admin/payment-accounts/{account.Id}/activate", null)).EnsureSuccessStatusCode();
         }
 
+        // The test queues Rounds × (Burst + 2) = 640 readiness events; Catalog drains them at whatever rate the machine
+        // allows (15 s alone, well over 30 s in the full lane). So wait while deliveries keep arriving and fail only on a
+        // real stall — a fixed 30 s budget timed out with the last storefronts' events still queued ("no row; deliveries:
+        // none"), which is the flake audit E15 root-caused.
         var stuck = new List<Guid>();
-        await Eventually.PollAsync(async () =>
-        {
-            stuck = await NotActiveAsync(storefronts);
-            return stuck.Count == 0;
-        });
+        await Eventually.WhileProgressingAsync(
+            async () =>
+            {
+                stuck = await NotActiveAsync(storefronts);
+                return stuck.Count == 0;
+            },
+            () => _arrivals.Consumed);
 
         var inverted = storefronts.Count(_arrivals.ArrivedOutOfOrder);
         output.WriteLine($"{inverted}/{Rounds} storefronts received 'active' before 'not active' (outbox delivered out of order).");
@@ -125,6 +131,10 @@ public sealed class ReadinessOutboxOrderingTests(Phase4Fixture fixture, ITestOut
     private sealed class ArrivalObserver : IConsumeObserver
     {
         private readonly ConcurrentDictionary<Guid, ConcurrentQueue<(bool Active, string Event)>> _arrivals = new();
+        private long _consumed;
+
+        /// <summary>Readiness events Catalog has finished consuming so far (the drain's progress).</summary>
+        public long Consumed => Interlocked.Read(ref _consumed);
 
         public bool ArrivedOutOfOrder(Guid storefront) =>
             _arrivals.TryGetValue(storefront, out var events)
@@ -141,6 +151,11 @@ public sealed class ReadinessOutboxOrderingTests(Phase4Fixture fixture, ITestOut
 
         public Task PostConsume<T>(ConsumeContext<T> context) where T : class
         {
+            if (context.Message is StorefrontPaymentReadinessChanged)
+            {
+                Interlocked.Increment(ref _consumed);
+            }
+
             Record(context, "ok");
             return Task.CompletedTask;
         }

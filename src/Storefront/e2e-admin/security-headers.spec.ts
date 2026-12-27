@@ -50,7 +50,7 @@ test.describe("Admin security headers", () => {
     await page.goto("/");
     await expect(page.getByRole("heading", { name: /dashboard/i })).toBeVisible();
 
-    await page.waitForTimeout(1_500);
+    await page.waitForTimeout(1_500); // e2e-sleep-ok: an observation window — asserting NO CSP violation arrives late
     if (watch.consoleErrors.length) test.info().annotations.push({ type: "console-errors", description: watch.consoleErrors.join("\n") });
     expect(watch.violations, JSON.stringify(watch.violations, null, 2)).toEqual([]);
   });

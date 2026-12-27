@@ -46,6 +46,18 @@ you are touching before you push.
 
 ## Integration tests (Testcontainers)
 
+- **A test client keeps a minted internal-claims token at its peril: it expires in 5 minutes (audit E15).** The gateway
+  mints one per request; a test that sets `DefaultRequestHeaders` once and then runs 20 rounds or long waits gets `401`
+  in the loaded full lane and never alone (`ReadinessOutboxOrderingTests`, `CheckoutOfferGateParityTests`). Use
+  `FreshClaimsClient.Create(host, () => fixture.MintInternalClaims(...))` — it mints per request.
+- **A test that queues a backlog must wait in proportion to it (audit E15).** `Eventually.PollAsync`'s 30 s fits ONE
+  projection; `ReadinessOutboxOrderingTests` queues 640 events, which drain in 15 s alone and well over 30 s in the full
+  lane — the last storefronts showed "no row; deliveries: none", still queued, not lost. Use
+  `Eventually.WhileProgressingAsync(condition, progress)`: it waits while progress (messages consumed) keeps moving and
+  fails only on a stall.
+- **Events applied on separate partitions land in either order: wait for every one you assert (audit E15).** The FR-7
+  sweep publishes one `GuestOrderOwnerVerified` per order; waiting for the first order and asserting the second raced.
+
 - **Cap every `WebApplicationFactory`'s Npgsql pool and raise the container's ceiling.** Fixtures
   start many factories (Phase4Fixture: 7 per test), each with a default 100-connection pool, against
   one Postgres. Under CI load a random test 500s with `53300: sorry, too many clients already` — it
@@ -338,6 +350,20 @@ you are touching before you push.
 
 ## Browser E2E (Playwright)
 
+- **No fixed sleeps: wait for the condition (audit E15, `scripts/check-test-hygiene.sh`).** A `waitForTimeout` is too
+  short on a loaded runner and wasted time on a fast one. Blazor Server re-queries over the circuit, so there is no
+  browser request to wait on: wait for the page's own signal — `adminLoaded(page, heading)` (no "Loading…" left in
+  `<main>`), a button re-enabled, or `expect.poll` until the table shows the filter's result. Images: `imagesSettled()`
+  (`e2e-support/settle.ts`). Only an observation window for something that must NOT happen, or a known server TTL, may
+  sleep, with `// e2e-sleep-ok: <reason>` on the line — the check fails any other.
+- **Assert on the page's own confirmation text, not a word that may already be on the page (audit E15).**
+  `getByText(/approved/i)` matched the proposed "Approved Trading …" name before the click, so the next API read raced
+  the approval. Match the exact message (`"Request approved."`) and poll the API for the effect.
+- **A prerendered Blazor page is re-rendered when its circuit connects, dropping DOM state set before (audit E15).** An
+  opened `<details>` closed again. Wait for an interactive marker (`data-interactive="@RendererInfo.IsInteractive"`,
+  SupplierPortal Home) before such an interaction, and leave a live Blazor page (`goto("about:blank")`) before a long wait
+  so its own reconnect/reload can't abort your next `goto` (`net::ERR_ABORTED`).
+
 - **An MFA E2E can't get a stale step-up by waiting, and a TOTP code works once (ADR-0085).** Signing in with MFA counts as
   a fresh step-up for 10 minutes, so `e2e-admin/step-up.spec.ts` makes a throwaway admin (`POST /api/identity/dev/admins`,
   Development only), signs it in with its password, and only THEN enrols it from a second API session — the browser's
@@ -610,6 +636,11 @@ Ledger postings (Payments):
   transactions of a scheduled job: `JobExecutor` tracks its `JobRun` in the SAME scoped DbContext, and clearing it leaves
   the run "Running" forever (its final status is never saved). A unique index that backs an idempotency check must be
   unique for real (partial `WHERE … IS NOT NULL`), and blank keys normalised to NULL first or they collide.
+- **Simulate a process restart with a fresh `ServiceProvider`, never a second start of the same harness (audit E9).**
+  Restarting the Notifications worker's harness inside one provider failed on a disposed `LoggerFactory` (MassTransit
+  binds its static log context to the provider's logger factory). `NotificationsDurabilityTests` builds one provider
+  per "process" and seeds the first one's state through the database; copy that. A plain harness without the worker's
+  wiring does restart, so don't take a passing toy repro as proof.
 - **The MassTransit test harness does not observe what a consumer publishes through its EF consumer outbox.**
   `Harness.Published` stays empty for messages the outbox delivers after the commit (they are sent from the outbox, not
   the consume context). Register a sink consumer for the outcome messages and wait on `Harness.Consumed` instead

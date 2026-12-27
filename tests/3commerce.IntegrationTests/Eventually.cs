@@ -58,4 +58,39 @@ public static class Eventually
             throw timedOut();
         }
     }
+
+    /// <summary>
+    /// Waits for <paramref name="condition"/> while a backlog drains: the budget is <paramref name="stall"/> of awake time
+    /// WITHOUT progress (<paramref name="progress"/> — e.g. messages consumed so far — not increasing), capped at
+    /// <paramref name="cap"/> overall. A test that deliberately queues hundreds of messages needs time proportional to its
+    /// backlog, which a fixed budget sized for one projection cannot give on a loaded machine; a real stall still fails
+    /// after <paramref name="stall"/>.
+    /// </summary>
+    public static async Task<bool> WhileProgressingAsync(
+        Func<Task<bool>> condition, Func<long> progress, TimeSpan? stall = null, TimeSpan? cap = null, TimeSpan? interval = null)
+    {
+        var stallBudget = stall ?? DefaultTimeout;
+        var total = cap ?? TimeSpan.FromMinutes(5);
+        var step = interval ?? DefaultInterval;
+        var awake = Stopwatch.StartNew();
+        var sinceProgress = Stopwatch.StartNew();
+        var last = progress();
+        while (sinceProgress.Elapsed < stallBudget && awake.Elapsed < total)
+        {
+            if (await condition())
+            {
+                return true;
+            }
+
+            await Task.Delay(step);
+            var now = progress();
+            if (now != last)
+            {
+                last = now;
+                sinceProgress.Restart();
+            }
+        }
+
+        return await condition();
+    }
 }

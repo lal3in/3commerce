@@ -193,7 +193,7 @@ test.describe("Storefront observability (Faro RUM + error pages)", () => {
     await expect(selfFrame.locator("body")).toBeVisible();
     await expect.poll(() => sent.some((s) => s.body.includes("e2e-stripe-check-done")), { timeout: 30_000 }).toBe(true);
     // Give the frames time to have sent anything they were going to.
-    await page.waitForTimeout(2_000);
+    await page.waitForTimeout(2_000); // e2e-sleep-ok: an observation window — asserting the frames send NOTHING more
 
     const framedFaro = await page
       .frame({ url: /\/privacy$/ })

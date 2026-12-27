@@ -1,5 +1,5 @@
 import { test, expect } from "../e2e-support/fixtures";
-import { loginAsAdmin } from "./helpers";
+import { adminLoaded, loginAsAdmin } from "./helpers";
 
 // The Dashboard's per-currency "How this adds up" disclosure must reconcile: Net revenue + Shipping income
 // + Tax collected − Fees = the Cash on hand shown above it (and the ledger cash.* balance). A regression
@@ -8,14 +8,15 @@ const num = (s: string) => Number(s.replace(/[^\d.-]/g, ""));
 
 test("Dashboard: each currency's cash breakdown adds up to Cash on hand", async ({ page }) => {
   await loginAsAdmin(page); // lands on the dashboard
-  await page.waitForTimeout(2500); // let the ledger balances load
+  await adminLoaded(page, /dashboard/i); // ledger balances loaded
 
   // Expand every "How this adds up" disclosure so the total rows render.
   const summaries = page.getByText("How this adds up");
   const count = await summaries.count();
   expect(count).toBeGreaterThan(0);
   for (let i = 0; i < count; i++) await summaries.nth(i).click();
-  await page.waitForTimeout(400);
+  // Native <details>: opening is synchronous, so wait for none to be left closed (not a sleep).
+  await expect(page.locator("details:not([open])").filter({ hasText: "How this adds up" })).toHaveCount(0);
 
   // One "= Cash on hand" total row per currency. For each, its total must equal the "Cash on hand" row
   // of the same currency (matched by the ISO code the amount cell is suffixed with).
