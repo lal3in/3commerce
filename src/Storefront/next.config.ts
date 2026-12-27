@@ -71,6 +71,9 @@ const nextConfig: NextConfig = {
   },
   // Don't advertise the framework/version.
   poweredByHeader: false,
+  // Next 16's `next dev` writes (and re-adds) an AGENTS.md of its own here; the repo's agent instructions live in the root
+  // AGENTS.md (audit E17).
+  agentRules: false,
   experimental: {
     // Server-rendered pages carry <meta name="traceparent"> for the SSR trace, so an error page rendered in
     // the browser can show the trace id as its support reference (app/error.tsx).
