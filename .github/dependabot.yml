@@ -13,6 +13,28 @@ updates:
       # MassTransit stays on the open-source 8.x line: v9+ is commercially licensed (AGENTS.md, Directory.Packages.props).
       - dependency-name: "MassTransit*"
         update-types: ["version-update:semver-major"]
+      # The stack stays on .NET 10 LTS (AGENTS.md): no 11.x of the runtime-line packages (audit E17, ADR-0107).
+      - dependency-name: "Microsoft.AspNetCore.*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "Microsoft.EntityFrameworkCore*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "Microsoft.Extensions.*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "Microsoft.Bcl.Cryptography"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "Npgsql*"
+        update-types: ["version-update:semver-major"]
+      # Microsoft.OpenApi 3 is the ASP.NET Core 11 OpenAPI line; Microsoft.AspNetCore.OpenApi 10 needs [2.13, 3.0).
+      - dependency-name: "Microsoft.OpenApi"
+        update-types: ["version-update:semver-major"]
+      # OpenTelemetry 1.21+ makes OpenTelemetry.Api depend on System.Diagnostics.DiagnosticSource 11 (.NET 11 line):
+      # patches of 1.20.x still come, minors wait for the next LTS (ADR-0107).
+      - dependency-name: "OpenTelemetry*"
+        update-types: ["version-update:semver-minor"]
+      # Quartz 4 is deferred (ADR-0107): a mandatory ADO job-store schema migration, an async API rewrite and changed
+      # cron/daylight-saving semantics. 3.x patches still come.
+      - dependency-name: "Quartz*"
+        update-types: ["version-update:semver-major"]
     groups:
       nuget-minor-patch: { update-types: [minor, patch] }
       nuget-major: { update-types: [major] }
@@ -23,6 +45,16 @@ updates:
     schedule: { interval: weekly, day: monday }
     open-pull-requests-limit: 5
     commit-message: { prefix: "chore(deps)" }
+    ignore:
+      # Deferred majors (audit E17, ADR-0107). TypeScript 7 (the native port, no JS API) is outside typescript-eslint /
+      # eslint-config-next's peer range (<6.1.0); ESLint 10 outside eslint-plugin-react / import / jsx-a11y's (<=9).
+      - dependency-name: "typescript"
+        versions: [">=7.0.0"]
+      - dependency-name: "eslint"
+        versions: [">=10.0.0"]
+      # Held at 1.9.x by the pnpm override: the OTel JS SDK peer-requires <1.10.0 (pnpm-workspace.yaml).
+      - dependency-name: "@opentelemetry/api"
+        versions: [">=1.10.0"]
     groups:
       storefront-minor-patch: { update-types: [minor, patch] }
       storefront-major: { update-types: [major] }
@@ -41,5 +73,11 @@ updates:
     schedule: { interval: weekly, day: monday }
     open-pull-requests-limit: 5
     commit-message: { prefix: "chore(deps)" }
+    ignore:
+      # .NET 10 LTS images only (dotnet 11 is not LTS); the floating 10.0 tags pick up patches on every pull.
+      - dependency-name: "dotnet/sdk"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "dotnet/aspnet"
+        update-types: ["version-update:semver-major"]
     groups:
       base-images: { patterns: ["*"] }

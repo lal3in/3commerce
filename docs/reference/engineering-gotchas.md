@@ -25,6 +25,13 @@ you are touching before you push.
   project that pulls it in. Precedents: `Microsoft.OpenApi` (every `*.Api` csproj), `SSH.NET`
   (`tests/3commerce.IntegrationTests`). Verify with `dotnet restore <proj> --force-evaluate`; for
   test-infra packages also run one integration test.
+- **A patch bump can re-open a pinned advisory one hop away (audit E17).** Microsoft.AspNetCore.Authentication.JwtBearer
+  10.0.16 still resolves Microsoft.IdentityModel 8.19.2 -> `Microsoft.Bcl.Cryptography` 10.0.2 (GHSA-jhxf-6qff-p2jg), so
+  every project that only had JwtBearer through `BuildingBlocks.Infrastructure` failed restore with `NU1903` — the pin
+  now lives in that csproj too. After a NuGet sweep, restore the whole sln before anything else, and run
+  `dotnet list 3commerce.sln package --vulnerable --include-transitive`. Before a major or minor of a framework-adjacent
+  package, read its net10.0 dependency group on nuget.org: OpenTelemetry 1.21+ pulls `System.Diagnostics.DiagnosticSource`
+  11.0.0 (a .NET 11-line package), which is why it is held at 1.20.x (ADR-0107).
 - **Every `apt-get update` in a Dockerfile retries (the profiler stage, ADR-0068).** compose-smoke (`launch.sh --fresh`) builds every image at
   once — the 17 .NET service/portal images carry the profiler stage — so one moment of Ubuntu mirror inconsistency (`Hash Sum mismatch` on `archive.ubuntu.com`) failed the
   whole job on `test` (2026-11-26) although the same build was green on develop minutes earlier. The stage now loops
@@ -41,6 +48,10 @@ you are touching before you push.
   an optional dependency, `true` only when the script is genuinely needed). pnpm's node_modules is strict: code
   can import only DIRECT dependencies — a transitive package (e.g. `playwright` under `@playwright/test`) is
   `MODULE_NOT_FOUND`; depend on it explicitly or import the package that re-exports it.
+  The storefront lints with the ESLint CLI over `eslint.config.mjs` (flat config): Next 16 removed `next lint`, and a
+  `next build` rewrites `tsconfig.json` (`jsx`, `.next/dev/types`) — commit what it writes. A caret range can quietly
+  add a SECOND copy of a global singleton such as `@opentelemetry/api` when a newer minor lands (`pnpm peers check`
+  shows it); the override in `pnpm-workspace.yaml` keeps one (ADR-0107).
   `scripts/dev-up.sh` and `scripts/e2e-verify.sh` (A7) both self-heal missing/npm-installed `node_modules` through
   `require_storefront_deps` (`scripts/lib/preflight.sh`); it `exit 1`s, so call it in a subshell where a failure must be recorded, not abort.
 

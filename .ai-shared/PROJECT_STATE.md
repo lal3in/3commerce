@@ -85,11 +85,21 @@ Last updated: 2026-12-27 (`main` = `test` = `dfe9c5f6`, #400 — audit phases A�
   yet promoted): payments/usage concurrency, subscription renew/cancel/refund safety, Stripe fees + delivered refunds,
   every admin mutation audited, low-severity security, read-model versioning, stock-mirror integrity, durable
   notifications, Valkey timeouts, Kafka lane marked unwired, keyset paging, admin confirm steps, storefront SEO/a11y,
-  test gaps + flake root-causes, docs drift (this change). E17 (dependency majors) and E18 (demo seed row) are still pending.
+  test gaps + flake root-causes, docs drift, dependency currency (E17, ADR-0107). E18 (demo seed row) is still pending.
 - **Tooling + release flow**: feature → `develop` → `test` → `main` with fast-forward promotions
   (ADR-0058, `scripts/promote.sh`, `scripts/pr-merge-on-green.sh`); all-or-nothing local infra
   (`scripts/lib/infra.sh`); screenshot history (`scripts/screenshots/`); orphan-safe dev stack scripts;
   self-cleaning subagent worktrees; `scripts/e2e-verify.sh` as the full regression command.
+
+## Deferred upgrades
+
+Majors held back on purpose (reasons + breaking changes in ADR-0107; each is silenced in `.github/dependabot.yml`):
+the .NET 11 line (EF Core / ASP.NET / Extensions / Npgsql 11, `Microsoft.Bcl.Cryptography` 11, dotnet 11 images) and
+`Microsoft.OpenApi` 3 — the stack stays on .NET 10 LTS; **OpenTelemetry 1.21+** (needs `System.Diagnostics.DiagnosticSource`
+11 on net10 — owner may accept it); **MassTransit 9** (licence); **Quartz 4** (ADO job-store schema migration + API and
+cron/DST changes — its own work package); **TypeScript 7** and **ESLint 10** (typescript-eslint / React-plugin peer
+ranges); `@opentelemetry/api` 1.10 (OTel JS SDK peer range). Stripe.net 53's new API version (2026-12-16.endive) is
+verified against fakes only until the live-credentials gate.
 
 ## Still deferred (launch gates)
 
