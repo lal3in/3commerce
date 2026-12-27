@@ -460,7 +460,7 @@ public class UsageMeteringConcurrencyTests(UsageMeteringConcurrencyTests.Postgre
                 await Task.Delay(50);
             }
 
-            var faults = Harness.Consumed.Select<UsageChargeFailed>(x => x.Context.Message.Reference == reference)
+            var faults = (await Harness.Consumed.SelectAsync<UsageChargeFailed>(x => x.Context.Message.Reference == reference).ToListAsync())
                 .Select(x => x.Exception?.ToString()).Where(x => x is not null);
             Assert.Fail($"Charge {reference} never reached {state}. Consume faults: {string.Join(" || ", faults)}");
         }

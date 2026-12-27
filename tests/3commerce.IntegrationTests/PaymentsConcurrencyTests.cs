@@ -412,12 +412,12 @@ public class PaymentsConcurrencyTests : IAsyncLifetime
         // see: the outcomes are observed where they arrive, at RefundOutcomeSink.
         public async Task<RefundCompleted?> CompletedAsync(Guid refundId) =>
             await Harness.Consumed.Any<RefundCompleted>(x => x.Context.Message.RefundId == refundId)
-                ? Harness.Consumed.Select<RefundCompleted>(x => x.Context.Message.RefundId == refundId).First().Context.Message
+                ? (await Harness.Consumed.SelectAsync<RefundCompleted>(x => x.Context.Message.RefundId == refundId).First()).Context.Message
                 : null;
 
         public async Task<RefundFailed?> FailedAsync(Guid refundId) =>
             await Harness.Consumed.Any<RefundFailed>(x => x.Context.Message.RefundId == refundId)
-                ? Harness.Consumed.Select<RefundFailed>(x => x.Context.Message.RefundId == refundId).First().Context.Message
+                ? (await Harness.Consumed.SelectAsync<RefundFailed>(x => x.Context.Message.RefundId == refundId).First()).Context.Message
                 : null;
 
         public async Task CompletedOrFailedAsync(Guid refundId)
@@ -425,8 +425,8 @@ public class PaymentsConcurrencyTests : IAsyncLifetime
             var deadline = DateTime.UtcNow.AddSeconds(30);
             while (DateTime.UtcNow < deadline)
             {
-                if (Harness.Consumed.Select<RefundCompleted>(x => x.Context.Message.RefundId == refundId).Any()
-                    || Harness.Consumed.Select<RefundFailed>(x => x.Context.Message.RefundId == refundId).Any())
+                if ((await Harness.Consumed.Any<RefundCompleted>(x => x.Context.Message.RefundId == refundId))
+                    || (await Harness.Consumed.Any<RefundFailed>(x => x.Context.Message.RefundId == refundId)))
                 {
                     return;
                 }
@@ -434,7 +434,7 @@ public class PaymentsConcurrencyTests : IAsyncLifetime
                 await Task.Delay(50);
             }
 
-            var faults = Harness.Consumed.Select<RefundRequested>(x => x.Context.Message.RefundId == refundId)
+            var faults = (await Harness.Consumed.SelectAsync<RefundRequested>(x => x.Context.Message.RefundId == refundId).ToListAsync())
                 .Select(x => x.Exception?.ToString()).Where(x => x is not null);
             Assert.Fail($"Refund {refundId} reached no outcome. Consume faults: {string.Join(" || ", faults)}");
         }

@@ -22,6 +22,13 @@ public class CatalogSearchTests(Phase2Fixture fixture) : IAsyncLifetime
     private static readonly SemaphoreSlim ImportGate = new(1, 1);
     private static bool _imported;
 
+    // The import is synchronous: seconds to minutes for the 10.5k-row sample (AdminEndpoints.TriggerImport), and the
+    // gateway gives exactly this one route a 5-minute budget (its `catalog-import` cluster) for that reason. The test
+    // client takes the same budget. HttpClient's default 100 s was stricter than the endpoint's contract: the import took
+    // ~22 s alone but over 100 s inside a loaded, verbose-logging full integration run, and the client cancelled it, so
+    // the class failed in setup (audit E18).
+    private static readonly TimeSpan ImportBudget = TimeSpan.FromMinutes(5);
+
     private Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactory<ThreeCommerce.Catalog.Api.IApiMarker> _catalog = null!;
     private HttpClient _client = null!;
     private HttpClient _admin = null!;
@@ -32,6 +39,7 @@ public class CatalogSearchTests(Phase2Fixture fixture) : IAsyncLifetime
         _client = _catalog.CreateClient();
 
         _admin = _catalog.CreateClient();
+        _admin.Timeout = ImportBudget;
         _admin.DefaultRequestHeaders.Add(
             InternalClaimsAuth.HeaderName, fixture.MintInternalClaims(Guid.CreateVersion7(), Roles.Admin));
 
@@ -141,6 +149,16 @@ public class CatalogSearchTests(Phase2Fixture fixture) : IAsyncLifetime
         // expected and may still be waiting for the delivery service, so it is not counted.
         var staged = await db.Set<OutboxMessage>().Select(m => m.MessageType).ToListAsync();
         Assert.DoesNotContain(staged, type => !type.Contains("AuditEntryRecorded"));
+
+        // Each variant keeps its OWN price across the re-imports (audit E18): SKU-{row}-{v} is base + v × 500. Matching the
+        // stored variants by list position (heap order) swapped multi-variant prices, so ~1 in 3 re-announced every time.
+        var variants = await db.Products.AsNoTracking().Where(p => p.SupplierRef!.StartsWith("sample:"))
+            .SelectMany(p => p.Variants).Select(v => new { v.ProductId, v.Sku, v.PriceMinor }).ToListAsync();
+        var mispriced = variants.GroupBy(v => v.ProductId)
+            .Select(g => g.ToDictionary(v => v.Sku[^1], v => v.PriceMinor))
+            .Count(byIndex => byIndex.TryGetValue('0', out var v0)
+                && byIndex.Any(kv => kv.Value != v0 + (kv.Key - '0') * 500));
+        Assert.Equal(0, mispriced);
     }
 
     [Fact]

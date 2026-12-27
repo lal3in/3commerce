@@ -55,6 +55,33 @@ public class SampleDataImporterTests
         Assert.False(Apply(product, row with { Attributes = new() { ["color"] = "red", ["size"] = "m", ["material"] = "steel" } }));
     }
 
+    // Audit E18: the stored variants load in no guaranteed order (an unordered Include reads them in heap order). Pricing
+    // them by list position swapped a multi-variant product's prices on a re-import and re-announced it every time.
+    [Fact]
+    public void Variants_loaded_in_another_order_keep_their_own_prices_and_change_nothing()
+    {
+        var product = Imported(out var row);
+        product.Variants.Reverse();
+
+        Assert.False(Apply(product, row));
+
+        Assert.Equal(row.BasePrice, product.Variants.Single(v => v.Sku == "SKU-00003-0").PriceMinor);
+        Assert.Equal(row.BasePrice + 500, product.Variants.Single(v => v.Sku == "SKU-00003-1").PriceMinor);
+    }
+
+    [Fact]
+    public void A_variant_the_importer_did_not_create_is_not_repriced()
+    {
+        var product = Imported(out var row);
+        var operatorVariant = new Variant { Id = Guid.CreateVersion7(), ProductId = product.Id, Sku = "OP-GIFT-WRAP", Currency = "EUR", PriceMinor = 99 };
+        product.Variants.Insert(0, operatorVariant);
+
+        Assert.False(Apply(product, row));
+
+        Assert.Equal(99, operatorVariant.PriceMinor);
+        Assert.Empty(operatorVariant.Prices);
+    }
+
     private sealed record Row(
         string Title, string Brand, string Description, ProductType Type, Dictionary<string, string> Attributes,
         List<string> Images, long BasePrice);

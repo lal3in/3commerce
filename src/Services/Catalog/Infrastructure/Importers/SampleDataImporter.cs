@@ -78,7 +78,9 @@ public sealed class SampleDataImporter(
         await db.SaveChangesAsync(ct);
 
         var categories = await EnsureCategoriesAsync(ct);
-        var existingBySlug = await db.Products.Include(p => p.Variants).ThenInclude(v => v.Prices)
+        // Variants in SKU order: the import row prices them by their index (SKU-{row}-{index}), and an unordered Include
+        // came back in heap order, so ApplyRow repriced swapped variants (audit E18). ApplyRow matches by SKU itself too.
+        var existingBySlug = await db.Products.Include(p => p.Variants.OrderBy(v => v.Sku)).ThenInclude(v => v.Prices)
             .Where(p => p.TenantId == _tenantId)
             .ToDictionaryAsync(p => p.Slug, ct);
 
@@ -284,9 +286,18 @@ public sealed class SampleDataImporter(
             changed = true;
         }
 
-        for (var v = 0; v < existing.Variants.Count; v++)
+        foreach (var vv in existing.Variants)
         {
-            var vv = existing.Variants[v];
+            // The row prices the variant it created as SKU-{row}-{index} at base + index × 500. Matched by that SKU, never by
+            // the variant's position in the list: the stored variants load in no guaranteed order, and pricing them by
+            // position swapped the prices of a multi-variant product on a re-import and re-announced it every time
+            // (audit E18 — ~1 in 3 products on a long-lived dev DB). A variant the importer did not create (an operator's)
+            // is not the row's to price.
+            if (ImportedVariantIndex(vv.Sku) is not { } v)
+            {
+                continue;
+            }
+
             var price = basePrice + v * 500;
             if (vv.PriceMinor != price)
             {
@@ -314,6 +325,16 @@ public sealed class SampleDataImporter(
         }
 
         return changed;
+    }
+
+    /// <summary>The index <c>v</c> of a variant the importer created (<c>SKU-{row:d5}-{v}</c>), or null for any other SKU.</summary>
+    private static int? ImportedVariantIndex(string sku)
+    {
+        var dash = sku.LastIndexOf('-');
+        return sku.StartsWith("SKU-", StringComparison.Ordinal) && dash > 4
+            && int.TryParse(sku.AsSpan(dash + 1), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var v)
+            ? v
+            : null;
     }
 
     /// <summary>

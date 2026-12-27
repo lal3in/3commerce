@@ -42,18 +42,31 @@ test("Mission Control shows a revenue tile for every currency", async ({ page })
 // "2026-08-24 02:22:02" date/time it added for its date filter — see ledger-filters.spec), so comparing the
 // rendered timestamp would couple an ORDER check to incidental formatting. Order of unique descriptions is
 // the real invariant. The When cell (present in both formats as \d{2}:\d{2}) still gates out detail rows.
+//
+// ONE snapshot of the DOM in the page (audit E18). It used to walk the rows through locators — a count plus two
+// innerText round trips per row, ~600 for the Ledger page's 200 entries — so on a loaded machine a single poll could
+// use up the 30 s budget, leaving the poll with the empty table it read before the entries rendered ("Received: 0",
+// E17); and a Blazor re-render between two of those round trips could mix two renders. An empty list = the table is
+// not rendered yet.
 async function feedRows(page: Page, columnHeader: RegExp): Promise<string[]> {
-  const table = page.locator("table").filter({ has: page.getByRole("columnheader", { name: columnHeader }) }).first();
-  const rows = table.locator("tbody tr");
-  const out: string[] = [];
-  for (let i = 0; i < (await rows.count()); i++) {
-    const cells = rows.nth(i).locator("td");
-    if ((await cells.count()) < 2) continue;
-    const when = (await cells.nth(0).innerText()).trim();
-    const desc = (await cells.nth(1).innerText()).trim();
-    if (/\d{2}:\d{2}/.test(when)) out.push(desc);
-  }
-  return out;
+  return page.evaluate(
+    ({ source, flags }) => {
+      const header = new RegExp(source, flags);
+      const table = Array.from(document.querySelectorAll("table")).find((t) =>
+        Array.from(t.querySelectorAll("th")).some((th) => header.test((th.textContent ?? "").trim())),
+      );
+      if (!table) return [];
+      const out: string[] = [];
+      for (const row of Array.from(table.querySelectorAll("tbody tr"))) {
+        const cells = row.querySelectorAll("td");
+        if (cells.length < 2) continue;
+        const when = (cells[0] as HTMLElement).innerText.trim();
+        if (/\d{2}:\d{2}/.test(when)) out.push((cells[1] as HTMLElement).innerText.trim());
+      }
+      return out;
+    },
+    { source: columnHeader.source, flags: columnHeader.flags },
+  );
 }
 
 // The dashboard's recent-ledger feed and the full Ledger page read the same /ledger/entries endpoint and

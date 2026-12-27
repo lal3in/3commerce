@@ -369,9 +369,9 @@ public class OssTaxAccountTests
         {
             await harness.Bus.Publish(request);
             Assert.True(await harness.Consumed.Any<RefundRequested>(x => x.Context.Message.RefundId == request.RefundId));
-            Assert.Null(harness.Consumed.Select<RefundRequested>(x => x.Context.Message.RefundId == request.RefundId).First().Exception);
-            return (harness.Published.Select<RefundCompleted>(x => x.Context.Message.RefundId == request.RefundId).FirstOrDefault()?.Context.Message,
-                harness.Published.Select<RefundFailed>(x => x.Context.Message.RefundId == request.RefundId).FirstOrDefault()?.Context.Message);
+            Assert.Null((await harness.Consumed.SelectAsync<RefundRequested>(x => x.Context.Message.RefundId == request.RefundId).First()).Exception);
+            return ((await harness.Published.SelectAsync<RefundCompleted>(x => x.Context.Message.RefundId == request.RefundId).FirstOrDefault())?.Context.Message,
+                (await harness.Published.SelectAsync<RefundFailed>(x => x.Context.Message.RefundId == request.RefundId).FirstOrDefault())?.Context.Message);
         }
         finally
         {

@@ -120,12 +120,12 @@ public sealed class RefundPostingConsumerTests
         public async Task CompleteAsync(RefundCompleted message, int expectedConsumed = 1)
         {
             await _harness.Bus.Publish(message);
-            for (var i = 0; i < 200 && _harness.Consumed.Select<RefundCompleted>().Count() < expectedConsumed; i++)
+            for (var i = 0; i < 200 && (await _harness.Consumed.SelectAsync<RefundCompleted>().Count()) < expectedConsumed; i++)
             {
                 await Task.Delay(25);
             }
 
-            Assert.Equal(expectedConsumed, _harness.Consumed.Select<RefundCompleted>().Count());
+            Assert.Equal(expectedConsumed, (await _harness.Consumed.SelectAsync<RefundCompleted>().Count()));
             Assert.False(await _harness.Published.Any<Fault<RefundCompleted>>(), "the consumer faulted");
         }
 

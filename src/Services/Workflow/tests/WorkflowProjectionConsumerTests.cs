@@ -78,12 +78,12 @@ public sealed class WorkflowProjectionConsumerTests
         public async Task PublishAsync<T>(T message, int expectedConsumed = 1) where T : class
         {
             await _harness.Bus.Publish(message);
-            for (var i = 0; i < 200 && _harness.Consumed.Select<T>().Count() < expectedConsumed; i++)
+            for (var i = 0; i < 200 && (await _harness.Consumed.SelectAsync<T>().Count()) < expectedConsumed; i++)
             {
                 await Task.Delay(25);
             }
 
-            Assert.Equal(expectedConsumed, _harness.Consumed.Select<T>().Count());
+            Assert.Equal(expectedConsumed, (await _harness.Consumed.SelectAsync<T>().Count()));
             Assert.False(await _harness.Published.Any<Fault<T>>(), $"{typeof(T).Name} faulted");
         }
 

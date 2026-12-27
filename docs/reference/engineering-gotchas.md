@@ -57,6 +57,16 @@ you are touching before you push.
 
 ## Integration tests (Testcontainers)
 
+- **A test client of a synchronous long endpoint needs that endpoint's budget, not HttpClient's 100 s (audit E18).** The
+  catalog sample import runs inside the request; the gateway gives that one route 5 minutes (`catalog-import` cluster).
+  `CatalogSearchTests` imported with a default client: ~22 s alone, but 2 min on a loaded machine and over 100 s in a
+  verbose full lane, so the client cancelled it and the class failed in setup. Give the client the route's budget
+  (`ImportBudget`), never a retry.
+- **`Include(p => p.Children)` without an `OrderBy` returns the children in no particular order (audit E18).** Postgres
+  reads them in heap order, which changes when a row is updated. `SampleDataImporter` priced variants by their list
+  position, so a re-import swapped the prices of a multi-variant product and re-announced ~1 in 3 products every time
+  (and the owner's dev DB had 2865 of 4853 multi-variant products mispriced). Match children by a key (the SKU), and
+  order the include (`Include(p => p.Variants.OrderBy(v => v.Sku))`) where the order is shown or published.
 - **A test client keeps a minted internal-claims token at its peril: it expires in 5 minutes (audit E15).** The gateway
   mints one per request; a test that sets `DefaultRequestHeaders` once and then runs 20 rounds or long waits gets `401`
   in the loaded full lane and never alone (`ReadinessOutboxOrderingTests`, `CheckoutOfferGateParityTests`). Use
@@ -187,6 +197,14 @@ you are touching before you push.
   created a payout bank account is refused (four-eyes), so approve with a second minted operator.
 
 ## Messaging / consumers
+
+- **Never read a MassTransit test harness list synchronously (audit E18).** `harness.Consumed.Select<T>()` (and
+  `Published`/`Sent`) is a blocking enumerator: it holds the list's lock while it waits for more messages, until the
+  harness goes inactive. When the inactivity cancel fires just as the enumerator finishes, the enumerator (still holding
+  the lock) waits for the cancel callback, and the callback waits for the lock. A Workflow unit test hung the unit lane
+  for 20 minutes (proved with `dotnet-stack report`). Use the async API: `await harness.Consumed.SelectAsync<T>(f).Count()`
+  / `.First()` / `.ToListAsync()`, or `await harness.Consumed.Any<T>(f)`. `scripts/check-test-hygiene.sh` fails a
+  synchronous `.Select<T>(` on a harness list.
 
 - **A service starts serving only once its bus is up — and a broker that stays unreachable crashes it.**
   `AddServiceBus` sets `MassTransitHostOptions.WaitUntilStarted` (both overloads), so `Host.StartAsync`
@@ -361,6 +379,14 @@ you are touching before you push.
 
 ## Browser E2E (Playwright)
 
+- **Read a big table in ONE `page.evaluate`, not row by row through locators (audit E18).** Every locator call is a
+  round trip. `currency-coverage`'s `feedRows` walked the Ledger page's 200 entries with a count plus two `innerText` calls
+  per row: one poll took 19 s on a quiet machine, so under load a single poll used up the `expect.poll` budget and it
+  reported the empty table it had read first ("Received: 0"). One DOM snapshot takes milliseconds and can't mix two
+  Blazor renders.
+- **Never run two Playwright invocations in the same `src/Storefront` at once.** Each run empties `test-results/` (the
+  outputDir) when it starts, deleting the other run's trace recordings mid-test: `ENOENT …/.playwright-artifacts-N/traces/…`
+  failures that say nothing about the code (seen in E17). Run them one after another, or from separate worktrees.
 - **No fixed sleeps: wait for the condition (audit E15, `scripts/check-test-hygiene.sh`).** A `waitForTimeout` is too
   short on a loaded runner and wasted time on a fast one. Blazor Server re-queries over the circuit, so there is no
   browser request to wait on: wait for the page's own signal — `adminLoaded(page, heading)` (no "Loading…" left in

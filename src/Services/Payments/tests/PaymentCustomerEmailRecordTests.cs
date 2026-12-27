@@ -171,9 +171,9 @@ public class PaymentCustomerEmailRecordTests
             await harness.Bus.Publish(command); // the original delivery …
             await harness.Bus.Publish(command); // … and an at-least-once redelivery
             Assert.Equal(2, await harness.Consumed.SelectAsync<RecordPaymentCustomerEmail>().Count());
-            Assert.All(harness.Consumed.Select<RecordPaymentCustomerEmail>(), c => Assert.Null(c.Exception));
+            Assert.All((await harness.Consumed.SelectAsync<RecordPaymentCustomerEmail>().ToListAsync()), c => Assert.Null(c.Exception));
 
-            var ready = Assert.Single(harness.Published.Select<CustomerPaymentMethodReady>()).Context.Message;
+            var ready = Assert.Single((await harness.Published.SelectAsync<CustomerPaymentMethodReady>().ToListAsync())).Context.Message;
             Assert.Equal((Tenant, "ada@example.com"), (ready.TenantId, ready.CustomerEmail));
         }
         finally

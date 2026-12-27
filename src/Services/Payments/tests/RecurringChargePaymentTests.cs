@@ -390,11 +390,11 @@ public class RecurringChargePaymentTests
         {
             await harness.Bus.Publish(request);
             Assert.True(await harness.Consumed.Any<RefundRequested>(x => x.Context.Message.RefundId == request.RefundId));
-            var fault = harness.Consumed.Select<RefundRequested>(x => x.Context.Message.RefundId == request.RefundId).First().Exception;
+            var fault = (await harness.Consumed.SelectAsync<RefundRequested>(x => x.Context.Message.RefundId == request.RefundId).First()).Exception;
             Assert.Null(fault);
-            var completed = harness.Published.Select<RefundCompleted>(x => x.Context.Message.RefundId == request.RefundId)
+            var completed = (await harness.Published.SelectAsync<RefundCompleted>(x => x.Context.Message.RefundId == request.RefundId).ToListAsync())
                 .FirstOrDefault()?.Context.Message;
-            var failed = harness.Published.Select<RefundFailed>(x => x.Context.Message.RefundId == request.RefundId)
+            var failed = (await harness.Published.SelectAsync<RefundFailed>(x => x.Context.Message.RefundId == request.RefundId).ToListAsync())
                 .FirstOrDefault()?.Context.Message;
             return (completed, failed);
         }

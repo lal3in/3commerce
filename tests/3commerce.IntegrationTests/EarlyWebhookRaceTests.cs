@@ -96,7 +96,7 @@ public class EarlyWebhookRaceTests : IAsyncLifetime
         Assert.True(await db.WebhookInbox.AnyAsync(x => x.EventId == ev.EventId));
         Assert.False(await db.UnmatchedWebhookEvents.AnyAsync(u => u.EventId == ev.EventId));
         Assert.True(await run.Harness.Published.Any<PaymentSucceeded>(x => x.Context.Message.OrderId == orderId));
-        Assert.Single(run.Harness.Published.Select<PaymentSucceeded>(x => x.Context.Message.OrderId == orderId));
+        Assert.Single((await run.Harness.Published.SelectAsync<PaymentSucceeded>(x => x.Context.Message.OrderId == orderId).ToListAsync()));
     }
 
     private PaymentsDbContext NewContext() =>

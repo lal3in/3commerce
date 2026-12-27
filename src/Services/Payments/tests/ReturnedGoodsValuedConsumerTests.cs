@@ -153,12 +153,12 @@ public sealed class ReturnedGoodsValuedConsumerTests
         {
             await _harness.Bus.Publish(message);
             var consumer = _harness.GetConsumerHarness<ReturnedGoodsValuedConsumer>();
-            for (var i = 0; i < 200 && consumer.Consumed.Select<ReturnedGoodsValued>().Count() < expectedConsumed; i++)
+            for (var i = 0; i < 200 && (await consumer.Consumed.SelectAsync<ReturnedGoodsValued>().Count()) < expectedConsumed; i++)
             {
                 await Task.Delay(25);
             }
 
-            Assert.Equal(expectedConsumed, consumer.Consumed.Select<ReturnedGoodsValued>().Count());
+            Assert.Equal(expectedConsumed, (await consumer.Consumed.SelectAsync<ReturnedGoodsValued>().Count()));
             Assert.False(await _harness.Published.Any<Fault<ReturnedGoodsValued>>(), "the consumer faulted");
         }
 
