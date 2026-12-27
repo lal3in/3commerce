@@ -486,22 +486,23 @@
           {
             "name": "cursor",
             "in": "query",
-            "description": "Opaque keyset cursor: the X-Next-Cursor value of the previous page. Omit for the first page.",
             "schema": {
               "type": "string"
-            }
+            },
+            "description": "Opaque keyset cursor: the X-Next-Cursor value of the previous page. Omit for the first page."
           },
           {
             "name": "limit",
             "in": "query",
-            "description": "Page size (default 200, clamped to 1..200).",
             "schema": {
-              "type": "integer",
-              "format": "int32",
-              "default": 200,
-              "maximum": 200,
-              "minimum": 1
-            }
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            },
+            "description": "Page size (default 200, clamped to 1..200)."
           }
         ],
         "responses": {
@@ -1585,22 +1586,23 @@
           {
             "name": "cursor",
             "in": "query",
-            "description": "Opaque keyset cursor: the X-Next-Cursor value of the previous page. Omit for the first page.",
             "schema": {
               "type": "string"
-            }
+            },
+            "description": "Opaque keyset cursor: the X-Next-Cursor value of the previous page. Omit for the first page."
           },
           {
             "name": "limit",
             "in": "query",
-            "description": "Page size (default 200, clamped to 1..200).",
             "schema": {
-              "type": "integer",
-              "format": "int32",
-              "default": 200,
-              "maximum": 200,
-              "minimum": 1
-            }
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            },
+            "description": "Page size (default 200, clamped to 1..200)."
           }
         ],
         "responses": {
@@ -2281,14 +2283,6 @@
             "in": "query",
             "schema": {
               "type": "boolean"
-            }
-          },
-          {
-            "name": "Idempotency-Key",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string"
             }
           }
         ],

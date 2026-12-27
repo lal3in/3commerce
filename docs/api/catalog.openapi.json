@@ -28,22 +28,23 @@
           {
             "name": "cursor",
             "in": "query",
-            "description": "Opaque keyset cursor: the X-Next-Cursor value of the previous page. Omit for the first page.",
             "schema": {
               "type": "string"
-            }
+            },
+            "description": "Opaque keyset cursor: the X-Next-Cursor value of the previous page. Omit for the first page."
           },
           {
             "name": "limit",
             "in": "query",
-            "description": "Page size (default 50, clamped to 1..100).",
             "schema": {
-              "type": "integer",
-              "format": "int32",
-              "default": 50,
-              "maximum": 100,
-              "minimum": 1
-            }
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            },
+            "description": "Page size (default 50, clamped to 1..100)."
           }
         ],
         "responses": {
@@ -442,24 +443,33 @@
         },
         "parameters": [
           {
+            "name": "tenantId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
             "name": "cursor",
             "in": "query",
-            "description": "Opaque keyset cursor: the X-Next-Cursor value of the previous page. Omit for the first page.",
             "schema": {
               "type": "string"
-            }
+            },
+            "description": "Opaque keyset cursor: the X-Next-Cursor value of the previous page. Omit for the first page."
           },
           {
             "name": "limit",
             "in": "query",
-            "description": "Page size (default 200, clamped to 1..200).",
             "schema": {
-              "type": "integer",
-              "format": "int32",
-              "default": 200,
-              "maximum": 200,
-              "minimum": 1
-            }
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            },
+            "description": "Page size (default 200, clamped to 1..200)."
           }
         ]
       }
@@ -536,6 +546,14 @@
           "Admin"
         ],
         "parameters": [
+          {
+            "name": "tenantId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
           {
             "name": "q",
             "in": "query",
@@ -750,7 +768,7 @@
             "description": "Not Found"
           }
         },
-        "description": "Deletes a product (audited). ADR-0079: publishes ProductStatusChanged(Deleted) — terminal; Ordering then refuses the product at add-to-cart and checkout — and deactivates every offer of the product (OfferChanged Active=false), in the same outbox transaction."
+        "description": "Deletes a product (audited). ADR-0079: publishes ProductStatusChanged(Deleted) \u2014 terminal; Ordering then refuses the product at add-to-cart and checkout \u2014 and deactivates every offer of the product (OfferChanged Active=false), in the same outbox transaction."
       }
     },
     "/admin/products/republish-facts": {
@@ -759,17 +777,13 @@
           "Admin"
         ],
         "summary": "Re-publish product sellability facts (ADR-0079)",
-        "description": "Admin. Re-publishes ProductStatusChanged for every product of the tenant and ProductPublicationChanged for every publication of a product that still exists — the backfill for Ordering copies that predate these facts, and the repair for a consumer that missed one. Idempotent (each message carries the entity's UpdatedAt as AsOf). Asynchronous: answers 202 at once and publishes the RepublishProductFacts command; Catalog handles it 500 facts per outbox transaction, chaining the next batch. Audited (catalog.product.republish_facts).",
+        "description": "Admin. Re-publishes ProductStatusChanged for every product of the tenant and ProductPublicationChanged for every publication of a product that still exists \u2014 the backfill for Ordering copies that predate these facts, and the repair for a consumer that missed one. Idempotent (each message carries the entity's UpdatedAt as AsOf). Asynchronous: answers 202 at once and publishes the RepublishProductFacts command; Catalog handles it 500 facts per outbox transaction, chaining the next batch. Audited (catalog.product.republish_facts).",
         "parameters": [
           {
             "name": "tenantId",
             "in": "query",
-            "required": false,
             "schema": {
-              "type": [
-                "null",
-                "string"
-              ],
+              "type": "string",
               "format": "uuid"
             },
             "description": "The tenant to republish; defaults to the deployment's default tenant."
@@ -777,7 +791,7 @@
         ],
         "responses": {
           "202": {
-            "description": "Accepted — the republish runs in the background.",
+            "description": "Accepted \u2014 the republish runs in the background.",
             "content": {
               "application/json": {
                 "schema": {
@@ -798,7 +812,6 @@
           {
             "name": "tenantId",
             "in": "query",
-            "required": true,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -1334,22 +1347,23 @@
           {
             "name": "cursor",
             "in": "query",
-            "description": "Opaque keyset cursor: the X-Next-Cursor value of the previous page. Omit for the first page.",
             "schema": {
               "type": "string"
-            }
+            },
+            "description": "Opaque keyset cursor: the X-Next-Cursor value of the previous page. Omit for the first page."
           },
           {
             "name": "limit",
             "in": "query",
-            "description": "Page size (default 200, clamped to 1..200).",
             "schema": {
-              "type": "integer",
-              "format": "int32",
-              "default": 200,
-              "maximum": 200,
-              "minimum": 1
-            }
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            },
+            "description": "Page size (default 200, clamped to 1..200)."
           }
         ],
         "responses": {
@@ -1602,7 +1616,6 @@
           {
             "name": "tenantId",
             "in": "query",
-            "required": true,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -1681,7 +1694,14 @@
             }
           },
           {
-            "name": "productId",
+            "name": "product",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "supplierId",
             "in": "query",
             "schema": {
               "type": "string",
@@ -1691,22 +1711,23 @@
           {
             "name": "cursor",
             "in": "query",
-            "description": "Opaque keyset cursor: the X-Next-Cursor value of the previous page. Omit for the first page.",
             "schema": {
               "type": "string"
-            }
+            },
+            "description": "Opaque keyset cursor: the X-Next-Cursor value of the previous page. Omit for the first page."
           },
           {
             "name": "limit",
             "in": "query",
-            "description": "Page size (default 200, clamped to 1..200).",
             "schema": {
-              "type": "integer",
-              "format": "int32",
-              "default": 200,
-              "maximum": 200,
-              "minimum": 1
-            }
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            },
+            "description": "Page size (default 200, clamped to 1..200)."
           }
         ],
         "responses": {
@@ -1950,6 +1971,150 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/admin/settings": {
+      "get": {
+        "tags": [
+          "Admin"
+        ],
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogSettingsResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Admin"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CatalogSettingsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogSettingsResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/storefronts/{id}/preview-link": {
+      "post": {
+        "tags": [
+          "Admin Storefronts"
+        ],
+        "summary": "Mint an expiring preview link that opens this Active or Preview storefront whatever its visibility (ADR-0083).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorefrontPreviewLinkResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/storefronts/{id}/access": {
+      "post": {
+        "tags": [
+          "Storefronts"
+        ],
+        "summary": "Exchange a password-protected storefront's access password for an expiring access token.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StorefrontAccessRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorefrontAccessResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
           }
         }
       }
@@ -2212,6 +2377,27 @@
             ],
             "format": "int64",
             "default": 0
+          },
+          "storefrontId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "activeFrom": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "activeUntil": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
           }
         }
       },
@@ -2315,6 +2501,10 @@
             "nullable": true,
             "minimum": 1,
             "description": "Redemptions allowed per customer; null = unlimited. Customer = signed-in user id, else the normalized checkout email, so guests count."
+          },
+          "appliesToRenewals": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -2464,6 +2654,14 @@
           "sellerEstablishmentKey": {
             "maxLength": 40,
             "minLength": 0,
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "accessPassword": {
+            "maxLength": 200,
+            "minLength": 8,
             "type": [
               "null",
               "string"
@@ -2711,6 +2909,36 @@
               "string"
             ],
             "format": "int64"
+          },
+          "productTitle": {
+            "type": "string"
+          },
+          "variantSku": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "storefrontId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "activeFrom": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "activeUntil": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
           }
         }
       },
@@ -2886,6 +3114,12 @@
           },
           "productType": {
             "$ref": "#/components/schemas/ProductType"
+          },
+          "shipRules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProductShipRuleDto"
+            }
           }
         }
       },
@@ -3284,6 +3518,15 @@
                 "$ref": "#/components/schemas/ProductType"
               }
             ]
+          },
+          "shipRules": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/ProductShipRuleDto"
+            }
           }
         }
       },
@@ -3389,6 +3632,10 @@
             "nullable": true,
             "minimum": 1,
             "description": "Redemptions allowed per customer; null = unlimited. Customer = signed-in user id, else the normalized checkout email, so guests count."
+          },
+          "appliesToRenewals": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -3461,6 +3708,10 @@
               "string"
             ],
             "format": "int32"
+          },
+          "indexable": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -3782,6 +4033,10 @@
           "sellerEstablishmentKey": {
             "type": "string",
             "default": ""
+          },
+          "hasAccessPassword": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -3921,6 +4176,31 @@
               "string"
             ],
             "format": "int64"
+          },
+          "applyScope": {
+            "type": "boolean",
+            "default": false
+          },
+          "storefrontId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "activeFrom": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "activeUntil": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
           }
         }
       },
@@ -4031,6 +4311,12 @@
             "nullable": true,
             "minimum": 1,
             "description": "Redemptions allowed per customer; null = unlimited. Customer = signed-in user id, else the normalized checkout email, so guests count."
+          },
+          "appliesToRenewals": {
+            "type": [
+              "null",
+              "boolean"
+            ]
           }
         }
       },
@@ -4176,6 +4462,14 @@
           "sellerEstablishmentKey": {
             "maxLength": 40,
             "minLength": 0,
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "accessPassword": {
+            "maxLength": 200,
+            "minLength": 8,
             "type": [
               "null",
               "string"
@@ -4504,6 +4798,119 @@
               "string"
             ],
             "format": "uuid"
+          }
+        }
+      },
+      "CatalogSettingsRequest": {
+        "required": [
+          "tenantId",
+          "requireProductShipRules"
+        ],
+        "type": "object",
+        "properties": {
+          "tenantId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "requireProductShipRules": {
+            "type": "boolean"
+          }
+        }
+      },
+      "CatalogSettingsResponse": {
+        "required": [
+          "tenantId",
+          "requireProductShipRules"
+        ],
+        "type": "object",
+        "properties": {
+          "tenantId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "requireProductShipRules": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ProductShipRuleDto": {
+        "required": [
+          "countryCode",
+          "chargeDestinationTax",
+          "shippingCovered"
+        ],
+        "type": "object",
+        "properties": {
+          "countryCode": {
+            "type": "string"
+          },
+          "chargeDestinationTax": {
+            "type": "boolean"
+          },
+          "shippingCovered": {
+            "type": "boolean"
+          }
+        }
+      },
+      "StorefrontAccessRequest": {
+        "required": [
+          "password"
+        ],
+        "type": "object",
+        "properties": {
+          "password": {
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          }
+        }
+      },
+      "StorefrontAccessResponse": {
+        "required": [
+          "storefrontId",
+          "token",
+          "expiresAt"
+        ],
+        "type": "object",
+        "properties": {
+          "storefrontId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "token": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "StorefrontPreviewLinkResponse": {
+        "required": [
+          "storefrontId",
+          "token",
+          "expiresAt",
+          "path"
+        ],
+        "type": "object",
+        "properties": {
+          "storefrontId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "token": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "path": {
+            "type": "string"
           }
         }
       }

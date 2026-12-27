@@ -48,6 +48,11 @@ How it fits together:
   policies would otherwise collide. (Dev `--fresh` reseeds can still leave stale unrecorded policies — drop
   them and re-migrate; see the dev-stack runbook.)
 
+> **Published ports (audit E6, ADR-0099).** In `docker-compose.yml` the Kafka broker/UI and every observability service
+> (collector, Loki, Tempo, Mimir, Pyroscope, Grafana) publish on `127.0.0.1` only, so a compose host does not expose them to
+> its network; only the gateway (`8080`), storefront (`3000`), Admin (`5200`) and Supplier Portal (`5300`) are published
+> on all interfaces. Catalog's `/ping` diagnostic answers only in Development (or with `Ping:Enabled=true`); elsewhere it is a 404.
+
 ## Optional PgBouncer runtime pooling (ADR-0032)
 
 PgBouncer is available as an **optional** runtime connection-pooling overlay before scaling service replicas broadly. It is for long-running app traffic only; EF migration bundles intentionally keep direct `Host=postgres` connections.
@@ -62,6 +67,8 @@ docker compose --profile kafka up -d
 ```
 
 > `docker-compose.infra.kafka.yml` (`--profile kafka`) is a legacy overlay kept for ad-hoc use; it duplicates the `kafka` service now defined in `docker-compose.infra.yml` and is not part of the dev-up infra set.
+
+> **The stream lane is not wired yet (audit E11, ADR-0034 amendment):** the Kafka broker and the producer/consumer library exist and are hardened, but no service publishes to or consumes from it today; RabbitMQ carries every message. Treat the broker below as optional infrastructure.
 
 Bare-run Kafka is a single-node KRaft broker reachable from the host on `:29092` (in-network clients use `kafka:9092`); Kafka UI is on `:8090`. In the full-container stack (`docker-compose.yml`, `--profile kafka`) the broker is on `:9092` and Kafka UI on `:8088`. In Helm, production should normally use managed Kafka by setting `kafka.enabled=true`, `kafka.deploy=false`, and `kafka.externalBootstrapServers`; TLS/SASL values can be supplied through `kafka.securityProtocol`, `kafka.saslMechanism`, and `kafka.saslSecret.name`. In-cluster `kafka.deploy=true` is for dev/kind only.
 

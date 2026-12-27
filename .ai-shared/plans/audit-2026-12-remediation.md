@@ -6,6 +6,10 @@ This plan is the owning phase plan for every `audit_*` row in `plan_status_execu
 
 The reviewers' detailed reports (finding codes such as "money F6" and "security F-N") are kept only on the owner's machine, in `.claude/audit-2026-12-03/` (excluded from git, because the repository is public). The evidence column below is enough to re-find each issue.
 
+## Progress (2026-12-27)
+
+Phases A–D are done and released (`main` = `dfe9c5f6`, #400). Phase E: E1–E15 are merged to `develop` (not yet promoted); E16 (docs drift) is in review; E17 (dependency majors) and E18 (demo seed row) are pending. A10 is done (PR #379, ADR-0080; it was the residual of A1). Per-row status and PR numbers live in the tracker.
+
 ## Out of scope
 
 These are tracked elsewhere and are not part of this plan:

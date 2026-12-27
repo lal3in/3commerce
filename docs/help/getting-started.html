@@ -65,7 +65,7 @@
         <p class="lede">Bring up the entire 3commerce stack on one machine: infrastructure → database migrations → backend services + gateway + worker → storefront → admin → supplier portal. There is <strong>no live Stripe or Xero</strong> in dev — payments use a fake provider and Xero a logging client.</p>
         <div style="border:1px solid var(--border,#2a2f3a);border-radius:10px;padding:.9rem 1.1rem;margin:1.3rem 0"><b>Quick start (bare-run, recommended).</b> One command brings up infra + migrations + every service + the frontends, reusing the already-built solution — it never builds container images, so it can’t OOM a small Docker VM:<pre><code>scripts/dev-up.sh --with-frontends --seed             <span class="cmt"># catalog only; stop with: scripts/dev-down.sh</span>
 scripts/dev-up.sh --with-frontends --data smoke       <span class="cmt"># fast deterministic fixture manifest</span>
-scripts/dev-up.sh --with-frontends --dummy-data       <span class="cmt"># broad demo data (--data full)</span></code></pre>The manual steps below are the same thing broken out. For the <b>containerized</b> stack, build images with <code>scripts/build-images.sh</code> (bounded concurrency + a memory preflight) — a plain <code>docker compose up --build</code> builds all 17 .NET images in parallel and will OOM a 6&nbsp;GiB Colima VM.</div>
+scripts/dev-up.sh --with-frontends --dummy-data       <span class="cmt"># broad demo data (--data full)</span></code></pre>The manual steps below are the same thing broken out. For the <b>containerized</b> stack, build images with <code>scripts/build-images.sh</code> (bounded concurrency + a memory preflight) — a plain <code>docker compose up --build</code> builds all 18 .NET images in parallel and will OOM a 6&nbsp;GiB Colima VM.</div>
 
         <h2 id="prerequisites">Prerequisites</h2>
         <div class="table-wrap">
@@ -92,7 +92,7 @@ scripts/dev-up.sh --with-frontends --dummy-data       <span class="cmt"># broad 
               <tr><td>Admin (Blazor Server)</td><td><code>5200</code></td></tr>
               <tr><td>Supplier Portal (Blazor Server)</td><td><code>5300</code></td></tr>
               <tr><td>Postgres</td><td><code>5432</code></td></tr>
-              <tr><td>RabbitMQ AMQP / management UI</td><td><code>5672</code> / <code>15672</code> (guest/guest)</td></tr>
+              <tr><td>RabbitMQ AMQP / management UI</td><td><code>5672</code> / <code>15672</code> (<code>guest/guest</code> in Development only; deployed environments use a generated broker account — <code>docs/ops/secrets.md</code>)</td></tr>
               <tr><td>GlitchTip error inbox (ADR-0067)</td><td><code>8000</code> (sign-in: <code>deploy/observability/glitchtip/glitchtip.env</code>)</td></tr>
               <tr><td>Pyroscope continuous profiling (ADR-0068)</td><td><code>4040</code> (also Grafana → Explore → Pyroscope)</td></tr>
               <tr><td>Valkey (Redis-compatible cache)</td><td><code>6379</code></td></tr>

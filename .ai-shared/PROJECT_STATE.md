@@ -4,7 +4,7 @@ Where 3commerce stands. Read on demand — `AGENTS.md` holds the rules, this fil
 Execution status per task lives in `.ai-shared/plans/plan_status_executions.md`; decisions in
 `docs/adr/adr_index.md`. Update this file when a milestone lands, not per task.
 
-Last updated: 2026-11-27 (`develop` = `test` = `main` = `6c290572`, #354 — everything merged is released)
+Last updated: 2026-12-27 (`main` = `test` = `dfe9c5f6`, #400 — audit phases A–D released; `develop` = `e7bd74e2`, #417 — phase E merged except E16/E17/E18, unreleased)
 
 ## Built
 
@@ -73,6 +73,19 @@ Last updated: 2026-11-27 (`develop` = `test` = `main` = `6c290572`, #354 — eve
   25 alert rules covering outages + money (services, Postgres, RabbitMQ, disk, outbox, checkout, webhooks, payments,
   ledger) with hard memory caps on Loki/Tempo/Mimir/collector (ADR-0089) — all on by default in the dev infra set. Alert recipient lives in `deploy/observability/alerting.env`
   (placeholder `test@test.com` until the owner names the real address).
+- **Audit remediation (2026-12, ADR-0071..0106, PRs #369–#417)**: the owner's read-only audit of `b1337fce` was fixed
+  in five phases (plan `.ai-shared/plans/audit-2026-12-remediation.md`; status per row `audit_*` in the tracker).
+  **A money integrity** (released): server-quoted shipping + parcels, real-storefront checkout, durable checkout timeout,
+  checkout `Idempotency-Key`, early webhooks retried, orphan/late payments auto-refunded, RMA refund tax, stock
+  reservation, unsellable products refused. **B security** (released): signed client IP + auth rate limits, JSON-LD
+  escaping, Secure cookies + CSP/headers, hidden-store visibility, real sign-out, step-up MFA. **C operations**
+  (released): backup/restore/DR (ADR-0086), deployable Helm prod values, 25 core alerts, rollback runbook, release
+  tooling that cannot hang, robust dev bring-up. **D tenant scoping** (released): Payments + admin surfaces bound to the
+  acting tenant, platform staff as an explicit flag, webhook secrets platform-only. **E remaining** (on `develop`, not
+  yet promoted): payments/usage concurrency, subscription renew/cancel/refund safety, Stripe fees + delivered refunds,
+  every admin mutation audited, low-severity security, read-model versioning, stock-mirror integrity, durable
+  notifications, Valkey timeouts, Kafka lane marked unwired, keyset paging, admin confirm steps, storefront SEO/a11y,
+  test gaps + flake root-causes, docs drift (this change). E17 (dependency majors) and E18 (demo seed row) are still pending.
 - **Tooling + release flow**: feature → `develop` → `test` → `main` with fast-forward promotions
   (ADR-0058, `scripts/promote.sh`, `scripts/pr-merge-on-green.sh`); all-or-nothing local infra
   (`scripts/lib/infra.sh`); screenshot history (`scripts/screenshots/`); orphan-safe dev stack scripts;
@@ -91,6 +104,17 @@ Note: `docs/prd/3commerce/13-future-considerations.md` lags the code — MFA, th
 Kubernetes (Helm) and promotions are listed there but have shipped. Check the ADR index before
 treating a §13 item as unbuilt.
 
+## New launch prerequisites (from the audit remediation)
+
+Every non-Development deploy now **fails closed** without these (full table: `docs/ops/secrets.md`; Helm Secrets via
+`deploy/helm/make-secret.sh`, compose prod via `scripts/rotate-secrets.sh` / `deploy/.secrets.prod`):
+`StorefrontAccess__SigningKey` (Catalog + Ordering; without it password/preview stores stay unreachable),
+`Mfa:SecretKey` (Identity refuses to start on the dev key), `Admin:AllowedIPs` (admin IP allowlist, ADR-0084),
+the `ClientIp` signing key (Gateway + storefront + portals, ADR-0081), the postgres-exporter Secret, the per-service
+DB passwords Secret (`3commerce-db`), the RabbitMQ credentials Secret (`3commerce-rabbitmq`, replaces `guest`), and
+`GRAFANA_ADMIN_PASSWORD`. Helm prod additionally needs `image.tag` and `postgres.externalHost`.
+The Kafka stream lane is **unwired**: no service produces or consumes it (E11, ADR-0034 amendment).
+
 ## Open work
 
 `grep -nE '\| (pending|in_progress|blocked) \|' .ai-shared/plans/plan_status_executions.md` — as of
@@ -107,6 +131,16 @@ treating a §13 item as unbuilt.
   needs adviser-verified reduced-rate rows. Both rows are parked until EU-market entry (owner, 2026-12-01);
   adviser brief: `docs/reference/eu-vat-adviser-brief.md`.
 - `tax_p1b_followups` (in_progress) — the parent row; done when the reduced-rates part is.
+
+Open items left by the audit remediation (owner decisions or follow-ups; no tracker rows of their own):
+
+- Admin/SupplierPortal labels still untranslated: a shrink-only ratchet (`ResxKnownUntranslated.txt`, E13) lists them;
+  the owner may want them translated.
+- Xero per-refund posting has no retry (E15 note) — a failed per-refund journal is not re-attempted.
+- Support tickets carry no tenant (ADR-0093), so the admin ticket surface cannot be tenant-scoped yet.
+- Billing-schedule and Xero-sync endpoints are not tenant-bound (E5 note).
+- HSTS `preload` is deliberately off — owner decision before enabling (B3).
+- Container registry (D6): Helm prod images are build-only, no push to GHCR yet — owner decision before CI publishes (ADR-0088).
 
 ## Where to look
 
