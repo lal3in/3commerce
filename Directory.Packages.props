@@ -55,7 +55,10 @@
     <!-- Valkey spans (audit P2-4): beta upstream, so it is OFF unless Telemetry:Redis:Tracing=true. Pinned to the
          beta built against OpenTelemetry $(OtelVersion) (later betas require a newer OTel API). -->
     <PackageVersion Include="OpenTelemetry.Instrumentation.StackExchangeRedis" Version="1.20.1-beta.1" />
-    <PackageVersion Include="StackExchange.Redis" Version="2.13.26" />
+    <!-- StackExchange.Redis 3 (audit E17, ADR-0107): a new IO core with no API changes, RESP3 by default (Valkey 8 speaks it), and
+         Execute("FLUSHALL")-style admin commands now need AllowAdmin (none are used). The Valkey span beta above is built against
+         2.x; RedisTracingTests pins that it still records spans on 3.x. -->
+    <PackageVersion Include="StackExchange.Redis" Version="3.6.0" />
     <!-- Web -->
     <PackageVersion Include="Microsoft.AspNetCore.OpenApi" Version="10.0.16" />
     <!-- Pin transitive Microsoft.OpenApi off the vulnerable 2.0.0 (GHSA-v5pm-xwqc-g5wc / NU1903); 2.9.0 is same-major, API-compatible. -->

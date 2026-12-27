@@ -14,7 +14,7 @@ namespace ThreeCommerce.Identity.Tests;
 /// </summary>
 public class ValkeyBrownoutTests
 {
-    private static RedisTimeoutException Timeout() => new("Timeout awaiting response", CommandStatus.Unknown);
+    private static RedisTimeoutException Timeout() => new(CommandFlags.None, "Timeout awaiting response", CommandStatus.Unknown);
 
     public class ThrowingDb : DispatchProxy
     {
@@ -43,7 +43,7 @@ public class ValkeyBrownoutTests
     {
         Assert.False(typeof(RedisException).IsAssignableFrom(typeof(RedisTimeoutException)));
         Assert.True(RedisMetrics.IsOutage(Timeout()));
-        Assert.True(RedisMetrics.IsOutage(new RedisConnectionException(ConnectionFailureType.SocketFailure, "x")));
+        Assert.True(RedisMetrics.IsOutage(new RedisConnectionException(ConnectionFailureType.SocketFailure, CommandFlags.None, "x", null, CommandStatus.Unknown)));
         Assert.False(RedisMetrics.IsOutage(new InvalidOperationException()));
     }
 

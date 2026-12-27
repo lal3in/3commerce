@@ -634,6 +634,9 @@
 #       EuDistanceRenewalConsumerTests (a cross-border renewal counts once + is announced), FulfillmentConsumerTests
 #       (OrderDelivered closes the order's shipments; a duplicated store gets the source's carriers once) and
 #       WorkflowProjectionConsumerTests (run upsert, one registry row per service job)
+#   A4rt Integration · Valkey spans on StackExchange.Redis 3 (audit E17, ADR-0107; RedisTracingTests, real Redis): with
+#       Telemetry:Redis:Tracing on, a SET issued inside a trace through the production AddRedis + AddServiceTelemetry wiring
+#       yields one span from the beta instrumentation's source, in the issuing trace (the beta is built against 2.x)
 #   A4  Integration · spine: outbox atomicity, durable redelivery, inbox idempotency
 #       (every fixture's teardown also fails the run if a test left a service host running —
 #       TestHostTracker; the check below treats an xUnit 'Cleanup Failure' as a failure)
@@ -1499,7 +1502,7 @@
 #       ProfileBusinessIdentityEndpointTests ProfilingTests ProjectionVersionTests PromotionAdminGuardTests
 #       PromotionMatrixTests PromotionProjectionTests PromotionScopeAndCapTests ReadModelVersioningTests
 #       ReadinessOutboxOrderingTests RecurringChargeRefundTests RecurringCheckoutGateTests RedisConnectionTests
-#       RedisDedupeStoreTests RedisRateLimitStoreTests RedisSessionCacheTests RefundAttributionTests
+#       RedisDedupeStoreTests RedisRateLimitStoreTests RedisSessionCacheTests RedisTracingTests RefundAttributionTests
 #       RefundIdempotencyTests RefundPermissionTests ReleaseIdentityTests RenewalUsageTaxTests ReservationServiceTests
 #       RestockTests RlsIsolationTests RmaCustomerViewTests RmaRefundBasisTests RmaSagaTests RoleDeletionTests
 #       SavedCardBillingAddressTests SavedPaymentMethodsRlsTests SecurityLogIntegrationTests SecurityLogTests
