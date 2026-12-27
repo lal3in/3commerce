@@ -67,10 +67,13 @@ test.describe("Subscriptions", () => {
     await expect(confirm.or(row.getByRole("button", { name: /^renew$/i }))).toBeVisible();
     expect(await periods(request, notDue!.id)).toBe(before);
 
-    if (!(await confirm.isVisible())) {
-      await row.getByRole("button", { name: /^renew$/i }).click();
-    }
-    await expect(confirm).toBeVisible();
+    // The double click's two round trips can still be re-rendering the row (armed, then "Not now"), so a one-shot
+    // "is the confirm up?" read raced it and clicked a Renew that was being replaced. Arm until the confirm stays up;
+    // Renew only arms, so a repeat click never charges.
+    await expect(async () => {
+      if (!(await confirm.isVisible())) await row.getByRole("button", { name: /^renew$/i }).click({ timeout: 2_000 });
+      await expect(confirm).toBeVisible({ timeout: 2_000 });
+    }).toPass({ timeout: 30_000 });
     await expect(confirm).toContainText(/bill early/i);
     expect(await periods(request, notDue!.id)).toBe(before);           // still nothing charged
     await capture(row, "subscription-renew-bill-early-confirm");

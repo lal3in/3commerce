@@ -99,12 +99,24 @@ async function selectedCardValue(page: Page, brand: RegExp): Promise<string> {
 
 async function addCard(page: Page, number: string, expiry: string): Promise<void> {
   const form = page.locator("form").filter({ has: page.getByRole("heading", { name: "Add a saved card" }) });
+  // The form is React-controlled and this page was just reached by the previous save's redirect: values filled before
+  // hydration are reset by it (and "Make default card" re-ticked), so the next submit went out empty and the browser
+  // refused it, while the previous "Card saved." stayed on screen. Wait for React to own the input first.
+  await form.getByLabel("Card number").evaluate((input) =>
+    new Promise<void>((resolve) => {
+      const hydrated = () => Object.keys(input).some((key) => key.startsWith("__reactProps"));
+      const check = () => (hydrated() ? resolve() : setTimeout(check, 50));
+      check();
+    }),
+  );
   await form.getByLabel("Card number").fill(number);
   await form.getByLabel("Expiry").fill(expiry);
   await form.getByLabel("CVV").fill("123");
   // "Make default card" starts ticked; leave it off so the FIRST card saved (the Visa) stays the default.
   await form.getByLabel("Make default card").uncheck();
+  const saved = page.waitForResponse((r) => r.url().includes("/account/payment-method") && r.request().method() === "POST");
   await form.getByRole("button", { name: "Save card" }).click();
+  await saved;
   await expect(page.getByText("Card saved.")).toBeVisible();
 }
 
