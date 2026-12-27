@@ -1268,6 +1268,10 @@
 #   L11 Search: exact (X-Total-Count), typo fallback, category+attribute filter, detail
 #   L12 Search latency p95 < 500ms
 #   L13 Logout → 204; password reset → login with new password
+#   L13s The demo data this run seeded (dev-dummy-data.sh --profile full, incl. seed-monitor-demo.sh's raw-SQL Cancelled
+#       order) holds the order identities on EVERY order row: a UUIDv7 id, at least one line, gross = net + shipping
+#       (+ tax only when tax-exclusive), lines summing to net and to tax − shipping tax (audit E18, money L-1); skipped
+#       on a reused, already-seeded stack (its rows predate this run)
 #   L14 Storefront SSR: home/search/product render catalog data; /account redirects
 #   L15 Cart: add a product SELLABLE on the demo store (its own listing, in its currency) → cart accepts it
 #   L16 Checkout on that store, shipped to a country it serves: order + clientSecret + gross (returns at
@@ -2400,6 +2404,7 @@ run_live() {
   # L1–L13 run clean, then a settle drains the burst before the storefront/money/L20 stages that DO need the
   # demo data (multi-currency storefronts, Demo Supplier, scenario products, attributed orders/ledger, and
   # .run/dev-dummy-data/fixtures.json). The background storefront build (started above) finishes during it.
+  local seeded_now=0
   if (( ! STACK_OWNED )) && [[ -s "$ROOT/.run/dev-dummy-data/fixtures.json" ]]; then
     # A REUSED stack that is already seeded keeps its data and its manifest. Re-seeding it deleted the
     # manifest the running stack was seeded with (and the demo logins in it) and piled a second full dataset
@@ -2409,7 +2414,7 @@ run_live() {
   else
     rm -rf "$ROOT/.run/dev-dummy-data"   # never let a stale manifest from a prior run drive the specs
     if GATEWAY="$GATEWAY" "$ROOT/scripts/dev-dummy-data.sh" --profile full --gateway "$GATEWAY" >/tmp/3c-seed.log 2>&1; then
-      pass "Seed full demo data ($(grep -oE 'step classifications:.*' /tmp/3c-seed.log | tail -1))"
+      pass "Seed full demo data ($(grep -oE 'step classifications:.*' /tmp/3c-seed.log | tail -1))"; seeded_now=1
     else
       fail "Seed full demo data"; tail -25 /tmp/3c-seed.log
     fi
@@ -2419,6 +2424,23 @@ run_live() {
   local settle_ok=1; for p in 5101 5102 5103 5104 5105 5106 5107; do wait_health "$p" || settle_ok=0; done
   [[ $settle_ok == 1 ]] && echo "  services healthy after seed" || echo "  WARNING: a service was slow to re-report ready after seed"
   sleep 10
+
+  # L13s (audit E18, money L-1): every order row the seed produced — checkout-made AND the raw-SQL Cancelled demo
+  # copy (seed-monitor-demo.sh) — reads like a real order. A reused, already-seeded stack kept rows from earlier
+  # runs (and earlier code), so it is only judged when this run seeded it.
+  if (( ! seeded_now )); then
+    skip "L13s seeded orders hold the order identities — reused, already-seeded stack"
+  else
+    local badorders
+    badorders="$(docker exec 3commerce-postgres psql -U postgres -d ordering_db -tAc 'SELECT count(*) FROM ordering."Orders" o
+      LEFT JOIN (SELECT "OrderId", count(*) n, sum("UnitPriceMinor"*"Quantity"-"DiscountMinor") net, sum("TaxMinor") tax
+                 FROM ordering."OrderLines" GROUP BY 1) l ON l."OrderId"=o."Id"
+      WHERE uuid_extract_version(o."Id") <> 7 OR l.n IS NULL
+         OR o."GrossMinor" <> o."NetMinor" + o."ShippingMinor" + CASE WHEN o."TaxInclusive" THEN 0 ELSE o."TaxMinor" END
+         OR o."NetMinor" <> l.net OR o."TaxMinor" <> l.tax + o."ShippingTaxMinor"' 2>/dev/null | tr -d '[:space:]')"
+    [[ "$badorders" == "0" ]] && pass "L13s seeded orders hold the order identities (UUIDv7, lines, gross/net/tax)" \
+      || fail "L13s seeded orders hold the order identities (${badorders:-query failed} violating row(s))"
+  fi
 
   stage "L14  Storefront SSR"
   wait_http "$STOREFRONT/" || fail "L14 storefront did not come up"
