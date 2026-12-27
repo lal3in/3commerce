@@ -60,8 +60,9 @@ test.describe("Storefront observability (Faro RUM + error pages)", () => {
     await expect(page.getByRole("heading", { name: "Something went wrong" })).toBeVisible();
     const reference = page.getByTestId("error-reference");
     await expect(reference).toHaveText(/^[0-9A-Za-z]{6,}$/);
-    // Never the raw error message (components.md §5).
-    await expect(page.getByText("Deliberate storefront error probe")).toHaveCount(0);
+    // Never the raw error message (components.md §5). Read the page's own text: Next 16's dev tools (a `next dev` stack
+    // only) keep the error in their shadow-DOM issue overlay, which getByText would pierce.
+    expect(await page.locator("body").innerText()).not.toContain("Deliberate storefront error probe");
     await capture(page, "error-page-server-reference");
   });
 
@@ -232,8 +233,10 @@ test.describe("Storefront observability (Faro RUM + error pages)", () => {
     const scripts = await page.locator("script[src]").evaluateAll((els) => els.map((e) => (e as HTMLScriptElement).src));
     const chunk = scripts.find((s) => s.includes("/_next/static/chunks/"));
     expect(chunk, "a Next chunk script").toBeTruthy();
-    // `next dev` (a reused dev-up stack) serves its own dev maps; its chunks are cache-busted with ?v=.
-    test.skip(scripts.some((s) => s.includes("?v=")), "dev server: production source-map guard not in play");
+    // `next dev` (a reused dev-up stack) serves its own dev maps: webpack dev chunks are cache-busted with ?v=, Turbopack's
+    // (Next 16) carry the dev tools / development builds in their names.
+    const devServer = scripts.some((s) => s.includes("?v=") || s.includes("next-devtools") || s.includes("_development_"));
+    test.skip(devServer, "dev server: production source-map guard not in play");
     const map = await request.get(`${chunk!.split("?")[0]}.map`);
     expect(map.status()).toBe(404);
   });

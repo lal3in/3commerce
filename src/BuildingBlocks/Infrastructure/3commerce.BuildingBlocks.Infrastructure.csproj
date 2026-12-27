@@ -16,6 +16,8 @@
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
     <PackageReference Include="Microsoft.Extensions.Diagnostics.HealthChecks.EntityFrameworkCore" />
     <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" />
+    <!-- GHSA-jhxf-6qff-p2jg: JwtBearer 10.0.16 still pulls IdentityModel 8.19.2 -> Bcl.Cryptography 10.0.2; transitive pin (Directory.Packages.props) -->
+    <PackageReference Include="Microsoft.Bcl.Cryptography" />
     <PackageReference Include="OpenTelemetry.Extensions.Hosting" />
     <PackageReference Include="OpenTelemetry.Instrumentation.AspNetCore" />
     <PackageReference Include="OpenTelemetry.Instrumentation.Http" />

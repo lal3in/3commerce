@@ -8,7 +8,7 @@ The reviewers' detailed reports (finding codes such as "money F6" and "security 
 
 ## Progress (2026-12-27)
 
-Phases A–D are done and released (`main` = `dfe9c5f6`, #400). Phase E: E1–E15 are merged to `develop` (not yet promoted); E16 (docs drift) is in review; E17 (dependency majors) and E18 (demo seed row) are pending. A10 is done (PR #379, ADR-0080; it was the residual of A1). Per-row status and PR numbers live in the tracker.
+Phases A–D are done and released (`main` = `dfe9c5f6`, #400). Phase E: E1–E15 are merged to `develop` (not yet promoted); E16 (docs drift) is merged; E17 (dependency currency, ADR-0107) is in review; E18 (demo seed row) is pending. A10 is done (PR #379, ADR-0080; it was the residual of A1). Per-row status and PR numbers live in the tracker.
 
 ## Out of scope
 

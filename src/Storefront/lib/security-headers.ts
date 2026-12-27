@@ -1,6 +1,6 @@
 /**
  * The storefront's browser security policy (audit B3 / F-G, ADR-0082). ONE place: next.config.ts sends the static
- * headers on every response, middleware.ts sends the per-request nonce CSP on every page.
+ * headers on every response, proxy.ts (Next middleware) sends the per-request nonce CSP on every page.
  *
  * Adding a third-party browser dependency (a script, a frame, an API the browser calls, a font host) means adding
  * its origin to the matching directive below AND to ADR-0082's table — otherwise the CSP blocks it and the

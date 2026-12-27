@@ -449,6 +449,11 @@
 #       intent; past the retry window (default 24 h, configurable) it is accepted unmatched + error-logged; parked events
 #       unseen for the window are purged; a known renewal/usage attempt's event is recorded, never parked; the consumer
 #       writes the Pending Payment BEFORE the provider call and a row left without its intent is completed by the retry
+#   A3zz2s Unit · Stripe request shapes (audit E17, ADR-0107; StripeRequestShapeTests, fake Stripe HTTP): a guest card intent
+#       sends amount/currency/automatic methods + order metadata and NO customer, payment_method or setup_future_usage (an
+#       absent value is omitted, never sent empty); a saved-card charge sends customer + method + confirm + off_session and
+#       no automatic methods; saving the card sends off_session future usage; a BECS/SEPA mandate setup is restricted to
+#       the scheme's one bank-debit type
 #   A3zz3 Unit · payments for cancelled orders are refunded (ADR-0076, audit A6 / money F7, D1; OrphanPaymentRefundTests +
 #       ProviderCancelTests): OrderCancelled records the cancellation, cancels the open intent at its provider (cancel key
 #       cancel-{orderId}) and voids the payment — also a Failed one, and one that never got an intent, without asking the
@@ -634,6 +639,9 @@
 #       EuDistanceRenewalConsumerTests (a cross-border renewal counts once + is announced), FulfillmentConsumerTests
 #       (OrderDelivered closes the order's shipments; a duplicated store gets the source's carriers once) and
 #       WorkflowProjectionConsumerTests (run upsert, one registry row per service job)
+#   A4rt Integration · Valkey spans on StackExchange.Redis 3 (audit E17, ADR-0107; RedisTracingTests, real Redis): with
+#       Telemetry:Redis:Tracing on, a SET issued inside a trace through the production AddRedis + AddServiceTelemetry wiring
+#       yields one span from the beta instrumentation's source, in the issuing trace (the beta is built against 2.x)
 #   A4  Integration · spine: outbox atomicity, durable redelivery, inbox idempotency
 #       (every fixture's teardown also fails the run if a test left a service host running —
 #       TestHostTracker; the check below treats an xUnit 'Cleanup Failure' as a failure)
@@ -1456,10 +1464,11 @@
 #       RecurringChargeTaxTests RefundPostingConsumerTests RefundProviderResolverTests RefundRefusalTests
 #       RefundReversalSplitTests ReturnedGoodsValuedConsumerTests SandboxCaptureProviderTests SavedCardOwnershipTests
 #       SavedCardTests SettledChargeEventTests StorefrontAccountCodeTests StorefrontBillingScheduleTests
-#       StorefrontLedgerRoutingTests StripeDisputeWebhookTests StripeWebhookSecretTests SubscriptionDunningTests
-#       SubscriptionRenewSafetyTests SubscriptionRenewalOutcomeTests SubscriptionStoredTimeTests SubscriptionTests
-#       SupplierPayableTests UsageAutoLoadSavedCardTests UsageChargeDunningTests UsageChargePayTests
-#       WebhookSignatureBindingTests XeroJournalBuilderTests XeroMappingTests
+#       StorefrontLedgerRoutingTests StripeDisputeWebhookTests StripeRequestShapeTests StripeWebhookSecretTests
+#       SubscriptionDunningTests SubscriptionRenewSafetyTests SubscriptionRenewalOutcomeTests
+#       SubscriptionStoredTimeTests SubscriptionTests SupplierPayableTests UsageAutoLoadSavedCardTests
+#       UsageChargeDunningTests UsageChargePayTests WebhookSignatureBindingTests XeroJournalBuilderTests
+#       XeroMappingTests
 #   src/Services/Pricing/tests — A3 unit lane:
 #       PriceTests
 #   src/Services/Support/tests — A3 unit lane:
@@ -1499,7 +1508,7 @@
 #       ProfileBusinessIdentityEndpointTests ProfilingTests ProjectionVersionTests PromotionAdminGuardTests
 #       PromotionMatrixTests PromotionProjectionTests PromotionScopeAndCapTests ReadModelVersioningTests
 #       ReadinessOutboxOrderingTests RecurringChargeRefundTests RecurringCheckoutGateTests RedisConnectionTests
-#       RedisDedupeStoreTests RedisRateLimitStoreTests RedisSessionCacheTests RefundAttributionTests
+#       RedisDedupeStoreTests RedisRateLimitStoreTests RedisSessionCacheTests RedisTracingTests RefundAttributionTests
 #       RefundIdempotencyTests RefundPermissionTests ReleaseIdentityTests RenewalUsageTaxTests ReservationServiceTests
 #       RestockTests RlsIsolationTests RmaCustomerViewTests RmaRefundBasisTests RmaSagaTests RoleDeletionTests
 #       SavedCardBillingAddressTests SavedPaymentMethodsRlsTests SecurityLogIntegrationTests SecurityLogTests

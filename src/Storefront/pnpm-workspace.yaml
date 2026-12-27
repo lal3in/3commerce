@@ -1,14 +1,15 @@
 # pnpm settings for the storefront (ADR-0070). pnpm >= 10 reads install settings from this file, not from a
 # "pnpm" field in package.json. No `packages:` list — the storefront is a single project, not a monorepo.
 
-# next 15.x bundles postcss@8.4.31 (GHSA-qx2v-qp2m-jg93, moderate prod finding); lift it to the patched line
-# without jumping next a major (was the npm `overrides` entry from #358).
 overrides:
-  next>postcss: ^8.5.33
+  # ONE OpenTelemetry API in the tree (audit E17): faro-web-tracing asks for ^1.9.0, which now resolves to 1.10.0, but the
+  # OTel JS SDK 2.12 / 0.223 that @vercel/otel and faro use peer-require <1.10.0 — and the API is a process-wide global,
+  # so two copies would split the tracer registry. Lift this when the SDK widens its peer range.
+  '@opentelemetry/api': 1.9.1
 
 # Dependency build scripts: pnpm runs none unless allowed here, and an unlisted one fails the install with
 # ERR_PNPM_IGNORED_BUILDS. All four ship prebuilt per-platform binaries as optional dependencies, which pnpm
-# installs for the host's os/cpu/libc (incl. linux-musl in the node:22-alpine image), so their scripts are only
+# installs for the host's os/cpu/libc (incl. linux-musl in the node:26-alpine image), so their scripts are only
 # fallbacks (build from source / download a binary / check for a wasm build) and none of them is allowed to run:
 #   @parcel/watcher + @swc/core (from next-intl) · @tailwindcss/oxide (from @tailwindcss/postcss) · unrs-resolver (eslint)
 # sharp (next/image) has no install script: 0.35 loads its prebuilt @img/sharp-* packages.

@@ -128,7 +128,7 @@ public sealed class StripePaymentProvider : IPaymentProvider, IDirectDebitProvid
             new SetupIntentCreateOptions
             {
                 Customer = providerCustomerId,
-                PaymentMethodTypes = [scheme.ToStripePaymentMethodType()],
+                AllowedPaymentMethodTypes = [scheme.ToStripePaymentMethodType()],
                 Usage = "off_session",
             },
             cancellationToken: ct);

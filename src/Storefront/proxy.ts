@@ -19,7 +19,8 @@ const RESERVED = new Set([
 
 export const STOREFRONT_COOKIE = "3c_storefront";
 
-export function middleware(request: NextRequest) {
+// Next 16 renamed the middleware file convention to proxy (audit E17); it runs on the Node.js runtime.
+export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
   // Browser source maps are built for symbolication but never served publicly (next.config.ts). The postbuild
