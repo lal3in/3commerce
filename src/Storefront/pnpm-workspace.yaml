@@ -12,7 +12,7 @@ overrides:
 
 # Dependency build scripts: pnpm runs none unless allowed here, and an unlisted one fails the install with
 # ERR_PNPM_IGNORED_BUILDS. All four ship prebuilt per-platform binaries as optional dependencies, which pnpm
-# installs for the host's os/cpu/libc (incl. linux-musl in the node:22-alpine image), so their scripts are only
+# installs for the host's os/cpu/libc (incl. linux-musl in the node:26-alpine image), so their scripts are only
 # fallbacks (build from source / download a binary / check for a wasm build) and none of them is allowed to run:
 #   @parcel/watcher + @swc/core (from next-intl) · @tailwindcss/oxide (from @tailwindcss/postcss) · unrs-resolver (eslint)
 # sharp (next/image) has no install script: 0.35 loads its prebuilt @img/sharp-* packages.

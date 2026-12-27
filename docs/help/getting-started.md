@@ -13,7 +13,7 @@ fake/sandbox rails and launch gates are described accurately.
 |-------------|-------|
 | **Container runtime** | Docker or **colima** (`colima start`). Needed for Postgres + RabbitMQ, and for Testcontainers-based integration tests. **VM size: 10 GiB / 4 CPUs** (`colima stop && colima start --cpu 4 --memory 10`; 6 GiB let Loki get OOM-killed and fails the image-build preflight — measured 2026-12-01). The bare-run stack itself peaked at 3903–4479 MB (ADR-0067/0068). Local Postgres allows 300 connections. Container image builds need more (below). |
 | **.NET 10 SDK** | Installed user-locally at `~/.dotnet` (no sudo). `DOTNET_ROOT=$HOME/.dotnet`; ensure `~/.dotnet` and `~/.dotnet/tools` are on `PATH`. `.envrc` (direnv) sets this for you — run `direnv allow` after editing it. |
-| **Node.js** | For the Next.js storefront and Playwright. CI uses Node 22. |
+| **Node.js** | For the Next.js storefront and Playwright. CI and the storefront image use Node 26 (LTS). |
 | **pnpm** | The storefront's package manager (ADR-0070), at the version `src/Storefront/package.json` `packageManager` pins: `npm install -g pnpm@<that version>` (or `corepack enable pnpm` where corepack ships). `dev-up.sh --with-frontends` stops with this hint when it is missing and runs `pnpm install --frozen-lockfile` when `node_modules` is absent. |
 | **dotnet-ef tool** | For applying migrations: `dotnet tool install --global dotnet-ef`. |
 
