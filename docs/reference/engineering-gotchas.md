@@ -57,6 +57,16 @@ you are touching before you push.
 
 ## Integration tests (Testcontainers)
 
+- **A test client of a synchronous long endpoint needs that endpoint's budget, not HttpClient's 100 s (audit E18).** The
+  catalog sample import runs inside the request; the gateway gives that one route 5 minutes (`catalog-import` cluster).
+  `CatalogSearchTests` imported with a default client: ~22 s alone, but 2 min on a loaded machine and over 100 s in a
+  verbose full lane, so the client cancelled it and the class failed in setup. Give the client the route's budget
+  (`ImportBudget`), never a retry.
+- **`Include(p => p.Children)` without an `OrderBy` returns the children in no particular order (audit E18).** Postgres
+  reads them in heap order, which changes when a row is updated. `SampleDataImporter` priced variants by their list
+  position, so a re-import swapped the prices of a multi-variant product and re-announced ~1 in 3 products every time
+  (and the owner's dev DB had 2865 of 4853 multi-variant products mispriced). Match children by a key (the SKU), and
+  order the include (`Include(p => p.Variants.OrderBy(v => v.Sku))`) where the order is shown or published.
 - **A test client keeps a minted internal-claims token at its peril: it expires in 5 minutes (audit E15).** The gateway
   mints one per request; a test that sets `DefaultRequestHeaders` once and then runs 20 rounds or long waits gets `401`
   in the loaded full lane and never alone (`ReadinessOutboxOrderingTests`, `CheckoutOfferGateParityTests`). Use
