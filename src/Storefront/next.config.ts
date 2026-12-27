@@ -57,7 +57,7 @@ const nextConfig: NextConfig = {
   },
   // Browser source maps are BUILT (so a Faro stack trace can be symbolicated) but never SERVED: the postbuild
   // step (scripts/move-sourcemaps.mjs) moves every .map out of <distDir>/static into <distDir>/sourcemaps for
-  // upload, and middleware.ts answers /_next/static/**.map with 404 in production as a second guard.
+  // upload, and proxy.ts answers /_next/static/**.map with 404 in production as a second guard.
   // Upload step: docs/help/getting-started.md ("Storefront source maps").
   productionBrowserSourceMaps: true,
   env: {
@@ -65,7 +65,7 @@ const nextConfig: NextConfig = {
     NEXT_PUBLIC_VCS_REVISION: release.revision,
   },
   // Baseline security headers on EVERY response — pages, API routes, static files (ADR-0082). The per-page nonce CSP
-  // and HSTS come from middleware.ts; lib/security-headers.ts is the one place the policy is written down.
+  // and HSTS come from proxy.ts; lib/security-headers.ts is the one place the policy is written down.
   async headers() {
     return [{ source: "/:path*", headers: [...STATIC_SECURITY_HEADERS] }];
   },

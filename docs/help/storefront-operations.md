@@ -27,7 +27,7 @@ linking to the [privacy settings page](#privacy) at `/privacy`.
 One Next.js app serves **multiple storefronts**. Every shopper route resolves its
 storefront context, which drives the displayed **currency** and the **tax regime**:
 
-1. Visiting a storefront slug as a path — e.g. **`/au`** — makes `middleware.ts` pin
+1. Visiting a storefront slug as a path — e.g. **`/au`** — makes `proxy.ts` (Next middleware) pin
    that storefront in a **`3c_storefront` cookie** (entering another slug switches it).
 2. `resolveStorefront()` (`lib/storefront-context.ts`, cached per request) resolves
    **cookie → canonical host → `STOREFRONT_SLUG` env** and fetches the public config

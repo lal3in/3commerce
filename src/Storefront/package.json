@@ -8,7 +8,7 @@
     "build": "next build",
     "postbuild": "node scripts/move-sourcemaps.mjs",
     "start": "next start -p 3000",
-    "lint": "next lint --dir app --dir components --dir lib --dir e2e --dir e2e-admin --dir e2e-supplier --dir e2e-support && node scripts/check-messages.mjs",
+    "lint": "eslint app components lib e2e e2e-admin e2e-supplier e2e-support && node scripts/check-messages.mjs",
     "typecheck": "tsc --noEmit",
     "test:e2e": "playwright test",
     "test:e2e:headed": "playwright test --headed",
@@ -19,7 +19,7 @@
     "@grafana/faro-web-tracing": "2.18.0",
     "@opentelemetry/api": "1.9.1",
     "@vercel/otel": "2.3.0",
-    "next": "15.5.31",
+    "next": "16.5.3",
     "next-intl": "^4.17.5",
     "react": "19.3.1",
     "react-dom": "19.3.1"
@@ -27,11 +27,11 @@
   "devDependencies": {
     "@playwright/test": "^1.66.1",
     "@tailwindcss/postcss": "4.3.5",
-    "@types/node": "24.19.5",
+    "@types/node": "26.6.12",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
-    "eslint": "^8.57.1",
-    "eslint-config-next": "^15.5.31",
+    "eslint": "^9.39.5",
+    "eslint-config-next": "^16.5.3",
     "tailwindcss": "4.3.5",
     "typescript": "5.9.3"
   }

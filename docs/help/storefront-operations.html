@@ -77,7 +77,7 @@
         <h2 id="storefront-context">Storefront context — which store am I in?</h2>
         <p>One Next.js app serves <strong>multiple storefronts</strong>. Every shopper route resolves its storefront context, which drives the displayed <strong>currency</strong> and the <strong>tax regime</strong>:</p>
         <ol>
-          <li>Visiting a storefront slug as a path — e.g. <strong><code>/au</code></strong> — makes <code>middleware.ts</code> pin that storefront in a <strong><code>3c_storefront</code> cookie</strong> (entering another slug switches it).</li>
+          <li>Visiting a storefront slug as a path — e.g. <strong><code>/au</code></strong> — makes <code>proxy.ts</code> (Next middleware) pin that storefront in a <strong><code>3c_storefront</code> cookie</strong> (entering another slug switches it).</li>
           <li><code>resolveStorefront()</code> (<code>lib/storefront-context.ts</code>, cached per request) resolves <strong>cookie → canonical host → <code>STOREFRONT_SLUG</code> env</strong> and fetches the public config via <code>GET /api/catalog/storefronts/public</code> (anonymous, active storefronts only: name, currency, tax regime/rate, storefront + tenant ids).</li>
           <li>Home, search, product detail, and add-to-cart are then priced in the storefront's currency; checkout forwards the storefront/tenant context (<code>X-3C-Tenant-Id</code> / storefront id) so the server charges tax by the same storefront config.</li>
         </ol>

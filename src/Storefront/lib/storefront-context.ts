@@ -6,7 +6,7 @@ const STOREFRONT_COOKIE = "3c_storefront";
 
 /**
  * Resolve the active storefront for this request (rev_5 / F5), and whether this shopper may see it (ADR-0083). Order:
- *  1. `3c_storefront` cookie — set by middleware when the shopper enters a /{slug} landing page
+ *  1. `3c_storefront` cookie — set by proxy.ts (Next middleware) when the shopper enters a /{slug} landing page
  *     (the local-dev / path-slug flow).
  *  2. Request Host — production, where each storefront has its own domain (the same map the
  *     gateway's DomainResolutionMiddleware uses).
