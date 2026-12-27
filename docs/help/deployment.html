@@ -87,6 +87,7 @@
           <li><strong>Schema:</strong> each service's tables (domain + MassTransit outbox/inbox/saga) live in a <strong>named schema</strong> within its own database (<code>&lt;service&gt;.*</code>, not <code>public</code>; ADR-0022). The migration creates the schema (<code>EnsureSchema</code>); <code>__EFMigrationsHistory</code> stays in <code>public</code>.</li>
         </ul>
 
+        <blockquote><b>Published ports (audit E6, ADR-0099).</b> In <code>docker-compose.yml</code> the Kafka broker/UI and every observability service (collector, Loki, Tempo, Mimir, Pyroscope, Grafana) publish on <code>127.0.0.1</code> only; only the gateway (<code>8080</code>), storefront (<code>3000</code>), Admin (<code>5200</code>) and Supplier Portal (<code>5300</code>) are published on all interfaces. Catalog's <code>/ping</code> diagnostic answers only in Development (or with <code>Ping:Enabled=true</code>); elsewhere it is a 404.</blockquote>
         <h2 id="optional-pgbouncer-runtime-pooling-adr-0032">Optional PgBouncer runtime pooling (ADR-0032)</h2>
         <p>PgBouncer is available as an <strong>optional</strong> runtime connection-pooling overlay before scaling service replicas broadly. It is for long-running app traffic only; EF migration bundles intentionally keep direct <code>Host=postgres</code> connections.</p>
         <pre><code><span class="cmt"># Bare-run/dev infra path: expose PgBouncer on localhost:6432 for host-run services.</span>
@@ -109,6 +110,7 @@ docker compose -f docker-compose.infra.yml --profile portals up -d kafka kafka-u
 <span class="cmt"># Full container app path (docker-compose.yml): opt in with the kafka profile.</span>
 docker compose --profile kafka up -d</code></pre>
         <blockquote><code>docker-compose.infra.kafka.yml</code> (<code>--profile kafka</code>) is a legacy overlay kept for ad-hoc use; it duplicates the <code>kafka</code> service now defined in <code>docker-compose.infra.yml</code> and is not part of the dev-up infra set.</blockquote>
+        <blockquote><b>The stream lane is not wired yet (audit E11, ADR-0034 amendment):</b> the Kafka broker and the producer/consumer library exist and are hardened, but no service publishes to or consumes from it today; RabbitMQ carries every message. Treat the broker below as optional infrastructure.</blockquote>
         <p>Bare-run Kafka is a single-node KRaft broker reachable from the host on <code>:29092</code> (in-network clients use <code>kafka:9092</code>); Kafka UI is on <code>:8090</code>. In the full-container stack (<code>docker-compose.yml</code>, <code>--profile kafka</code>) the broker is on <code>:9092</code> and Kafka UI on <code>:8088</code>. In Helm, production should normally use managed Kafka by setting <code>kafka.enabled=true</code>, <code>kafka.deploy=false</code>, and <code>kafka.externalBootstrapServers</code>; TLS/SASL values can be supplied through <code>kafka.securityProtocol</code>, <code>kafka.saslMechanism</code>, and <code>kafka.saslSecret.name</code>. In-cluster <code>kafka.deploy=true</code> is for dev/kind only.</p>
 
         <h2 id="redis-fast-path">Redis fast-path lane (ADR-0044)</h2>

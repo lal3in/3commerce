@@ -72,7 +72,7 @@ When PRD is needed:
 | EF Core 10 + Npgsql | Persistence + migrations, one DbContext per service |
 | PostgreSQL 18 | One container, **one database + login per service** (ADR-0008), each service's tables in a **named schema** within its DB (`<service>.*`, ADR-0022); FTS + pg_trgm + JSONB for catalog search |
 | MassTransit v8 + RabbitMQ | Async events, saga state machines (checkout, refund), EF transactional outbox |
-| Kafka (Confluent.Kafka) | Durable event-stream lane beside the RabbitMQ bus — replayable facts, not commands (ADR-0034) |
+| Kafka (Confluent.Kafka) | Durable event-stream lane beside the RabbitMQ bus — replayable facts, not commands (ADR-0034) — library-ready but **not wired by any service yet** (audit E11) |
 | Valkey (Redis-compatible, StackExchange.Redis) | Shared session-introspection cache, distributed rate limiting, idempotency/webhook-dedupe fast path — never a source of truth (ADR-0044) |
 | YARP | Gateway: single public origin, session validation, internal claims, rate limiting |
 | Next.js (App Router, SSR) + TypeScript + Tailwind | Storefront (SEO at catalog scale, rich UX); package manager **pnpm** pinned by `packageManager`, settings in `pnpm-workspace.yaml` (ADR-0070) |
@@ -205,12 +205,12 @@ compose-smoke failure was a NuGet **cache-mount race**, not a code bug. Match th
 ├── docker-compose.yml             # containerized full stack (ADR-0021, launch.sh): every app image + migrator + RabbitMQ + Kafka/Kafka UI + the observability services bare-run borrows
 ├── docker-compose.db.yml          # the containerized stack's external Postgres (own lifecycle; launch.sh --fresh resets it)
 ├── docker-compose.prod.yml        # prod-mode overlay for launch.sh --env prod (rotated ES256 keypair, BL-11)
-├── docker-compose.infra.yml       # bare-run infra (ADR-0009): Postgres/RabbitMQ/Valkey core + `portals` profile (Kafka, Kafka UI, pgAdmin, redis-exporter, GlitchTip error inbox :8000 — ADR-0067)
+├── docker-compose.infra.yml       # bare-run infra (ADR-0009): Postgres/RabbitMQ/Valkey core + `portals` profile (Kafka, Kafka UI, pgAdmin, redis-exporter, GlitchTip error inbox :8000 — ADR-0067); ports bound to 127.0.0.1 (audit E6)
 ├── docker-compose.infra.pgbouncer.yml # Optional PgBouncer overlay for bare-run infra (ADR-0032)
 ├── docker-compose.infra.kafka.yml # Older standalone Kafka/Kafka UI overlay (`kafka` profile); Kafka now ships in the infra file's `portals` profile (ADR-0034)
 ├── docker-compose.pgbouncer.yml   # Optional PgBouncer runtime-pooling overlay (ADR-0032)
 ├── infra/                         # postgres/init-databases.sql (service DBs + roles + extensions) · pgadmin/ (servers.json + pgpass for the dev pgAdmin)
-├── deploy/                        # helm/ (3commerce chart + observability/ = self-hosted LGTM + GlitchTip + Pyroscope install set, ADR-0065/0067/0068), migrator/ (EF bundles), observability/ (dev collector + LGTM configs, Grafana dashboards + alert rules, glitchtip/ = dev error-inbox entrypoint + bootstrap + DSNs), pgbouncer/
+├── deploy/                        # helm/ (3commerce chart + make-secret.sh = emits the Secrets a non-Development render requires (DB passwords, RabbitMQ credentials, postgres-exporter) + observability/ = self-hosted LGTM + GlitchTip + Pyroscope install set, ADR-0065/0067/0068), migrator/ (EF bundles), observability/ (dev collector + LGTM configs, Grafana dashboards + alert rules, glitchtip/ = dev error-inbox entrypoint + bootstrap + DSNs), pgbouncer/
 ├── scripts/                       # bring-up/diagnostics/regression/dev dummy-data scripts + release flow (pr-merge-on-green.sh, promote.sh) + db-backup.sh / db-restore.sh / backup-drill.sh (ADR-0086; Helm CronJob `backup.enabled` in deploy/helm/3commerce/templates/backup.yaml, chart copy of db-backup.sh in files/ pinned by e2e A9)
 │   ├── lib/services.sh            # THE service list (name:path:port) — everything else derives from it
 │   ├── lib/infra.sh               # THE local infra set (all-or-nothing): infra_up / infra_down / infra_state — dev-up, dev-down, e2e-verify, doctor, host-check
@@ -218,14 +218,18 @@ compose-smoke failure was a NuGet **cache-mount race**, not a code bug. Match th
 │   ├── lib/glitchtip.sh           # the dev GlitchTip error inbox (ADR-0067): glitchtip_dsn backend|storefront (SENTRY_DSN for bare-run), glitchtip_api
 │   ├── lib/hosts.sh · procs.sh · preflight.sh · volumes.sh  # host-check targets · process hygiene (run-all/dev-up/dev-down) · Docker-VM memory preflight · dev/containerized volume keep-set + cleanup
 │   ├── lib/net.sh · prod-secrets.sh  # bounded + retried git/gh calls for promote/pr-merge (audit C5) · launch.sh --env prod's saved key set (deploy/.secrets.prod, git-ignored)
+│   ├── rotate-secrets.sh          # generates the per-environment secret set for non-Development deploys (BL-11); docs/ops/secrets.md
+│   ├── check-alert-rules.sh       # proves the Grafana alert rules provision + evaluate on the running stack (ADR-0065/0089)
+│   ├── verify-golive-gate.sh      # live proof of the storefront go-live readiness gate (ADR-0043)
+│   ├── postgres-index-audit.sh · seed-monitor-demo.sh · fe-audit.mjs · fe-flow.mjs  # read-only EXPLAIN capture (ADR-0033) · Mission Control demo rows · frontend crawl audit · cross-portal checkout flow check
 │   ├── check-test-hygiene.sh      # generated test inventory in e2e-verify's checklist (`--write`) + no unannotated Playwright sleeps (ADR-0106; unit lane TestHygieneTests, e2e A3zz26)
 │   ├── tests/release-tooling.sh   # hermetic release-script checks (fake gh + bare origin + slow ssh): promote gate semantics, hang guards, prod key set — e2e-verify A9b + CI build-test
 │   ├── lib/client-ip.sh           # the storefront's client-IP signing key (ADR-0081): the committed dev key for dev-up / e2e-verify / launch.sh dev
 │   └── screenshots/               # screenshot-history CLI + index builder (shots.cjs, lib.cjs)
 ├── test-artifacts/screenshots/    # GITIGNORED screenshot history: runs/<runId>/…, INDEX.md, index.json
 ├── .github/workflows/ci.yml      # jobs: changes, build-test (build/format/unit + release-tooling), integration, browser-e2e (Playwright), docker matrix, compose-smoke, kind-deploy (+ kubeconform of the Helm chart dev/prod values); PR concurrency, contents:read token, job timeouts, SHA-pinned actions (ADR-0058 amendment)
-├── .github/dependabot.yml        # weekly grouped bumps: NuGet (no MassTransit majors), storefront pnpm, actions, Dockerfile base images
-├── 3commerce.sln                  # every project (63 incl. tests); Directory.Build.props / Directory.Packages.props (CPM)
+├── .github/dependabot.yml        # (+ pull_request_template.md) weekly grouped bumps: NuGet (no MassTransit majors), storefront pnpm, actions, Dockerfile base images
+├── 3commerce.sln                  # every project (68 incl. tests); Directory.Build.props / Directory.Packages.props (CPM)
 ├── src/
 │   ├── BuildingBlocks/
 │   │   ├── Contracts/             # message contracts ONLY (versioned additively)
@@ -274,9 +278,9 @@ The following repository rules must always be followed:
 
 - Maintain project structure updated: everytime a folder/file of significance for the Project is add/updated/removed, maintain Projec Structure section updated.
 
-- Architecture Decision Records: for each architectural decision made create and add a new adr file into `.docs/adr/<adr_decision_description>.md`, and add its pertinent entry into the ADR Index file `.docs/adr/adr_index.md`, if adr index file does not exist then create it.
+- Architecture Decision Records: for each architectural decision made create and add a new adr file into `docs/adr/<NNNN-adr-decision-description>.md`, and add its pertinent entry into the ADR Index file `docs/adr/adr_index.md`, if adr index file does not exist then create it.
 
-- API Contracts: add every single API contract files into `.docs/api/`, and add its pertinent entry into the API Contracts Index file `.docs/api/api_contracts_index.md`, if api contracts index file does not existe then create it.
+- API Contracts: add every single API contract files into `docs/api/`, and add its pertinent entry into the API Contracts Index file `docs/api/api_contracts_index.md`, if api contracts index file does not existe then create it.
 
 - Frontend components: when working on front-end components (Storefront or Admin UI), read `docs/reference/components.md` first and follow it.
 
@@ -304,7 +308,7 @@ The following repository rules must always be followed:
 
 - Image builds + memory: never `docker compose up --build` the full stack on a small Docker VM — it builds all 19 images (18 .NET + the storefront) in parallel and OOM-crashes the daemon. Use `scripts/build-images.sh` (bounded concurrency + memory preflight) or bare-run (`scripts/dev-up.sh`). When diagnosing a CI/deploy failure, read the failing step's RAW log first — kind-deploy's real cause was `no space left on device`, not the cascading probe timeouts it looked like.
 
-- Plan status tracker (the single source of execution status): for EVERY task you start or finish, update `.ai-shared/plans/plan_status_executions.md` — a row in the established table (`Task_ID | Task_Name | Phase | Status | Plan Path | Comments`), status `pending`→`in_progress`→`done`, with the execution detail (deviations, GOTCHAs, DEFER notes, PR #) in the **Comments** column, and `Plan Path` pointing at the owning phase plan under `.ai-shared/plans/`. This is canonical: do NOT keep status only in TaskCreate/todos, and do NOT create a separate `*-followups.md` / notes doc — if a canonical file can't hold something, ENHANCE it (richer Comments, a new column, or a phase-plan section), never a side file. Update it in the SAME change as the work, not at the end. The file is large (~700 rows) — **never read it whole**: find open work with `grep -nE '\| (pending|in_progress|blocked) \|'`, and a row with `grep -n '^| <Task_ID> '`, then read or edit just that line. Keep each Comments cell to a few sentences (outcome, PR #, the one GOTCHA that matters); put longer execution detail in the owning phase plan and point to it.
+- Plan status tracker (the single source of execution status): for EVERY task you start or finish, update `.ai-shared/plans/plan_status_executions.md` — a row in the established table (`Task_ID | Task_Name | Phase | Status | Plan Path | Comments`), status `pending`→`in_progress`→`done`, with the execution detail (deviations, GOTCHAs, DEFER notes, PR #) in the **Comments** column, and `Plan Path` pointing at the owning phase plan under `.ai-shared/plans/`. This is canonical: do NOT keep status only in TaskCreate/todos, and do NOT create a separate `*-followups.md` / notes doc — if a canonical file can't hold something, ENHANCE it (richer Comments, a new column, or a phase-plan section), never a side file. Update it in the SAME change as the work, not at the end. The file is large (~530 rows) — **never read it whole**: find open work with `grep -nE '\| (pending|in_progress|blocked) \|'`, and a row with `grep -n '^| <Task_ID> '`, then read or edit just that line. Keep each Comments cell to a few sentences (outcome, PR #, the one GOTCHA that matters); put longer execution detail in the owning phase plan and point to it.
 
 - Screenshots are records, never overwritten or deleted: every E2E screenshot goes through `capture()` (`src/Storefront/e2e-support/screenshots.ts`) — never `page.screenshot({ path })` — so each run lands in its own `test-artifacts/screenshots/runs/<runId>/` folder, paired with its test's outcome, and `INDEX.md` records the history (compare by decoded pixels: `same` / `minor` noise / `changed`). The wiki images (`docs/help/assets/screenshots/`) change ONLY via `node scripts/screenshots/shots.cjs promote <runId>`, which refuses shots from failing tests and records the promotion. Prefer promoting from a `dev-up.sh --fresh` run: long-lived dev databases accumulate E2E leftovers that end up in the images.
 
@@ -428,7 +432,7 @@ cd src/Storefront && pnpm lint && pnpm exec tsc --noEmit && pnpm build
 
 ## Notes
 
-- **Canonical ports:** services 5101–5113 + Notifications worker 5114 — the authoritative map is `scripts/lib/services.sh`, don't copy it here. Gateway 8080 · Storefront 3000 · Admin 5200 · SupplierPortal 5300 · Postgres 5432 · RabbitMQ 5672 (UI 15672, guest/guest) · GlitchTip 8000 · Pyroscope 4040.
+- **Canonical ports:** services 5101–5113 + Notifications worker 5114 — the authoritative map is `scripts/lib/services.sh`, don't copy it here. Gateway 8080 · Storefront 3000 · Admin 5200 · SupplierPortal 5300 · Postgres 5432 · RabbitMQ 5672 (UI 15672; `guest/guest` is the Development-only broker account — non-Development deploys use a generated one, `docs/ops/secrets.md`, ADR-0099) · GlitchTip 8000 · Pyroscope 4040.
 - **Namespaces:** projects are `3commerce.*` but namespaces are `ThreeCommerce.*` (C# forbids digit-leading namespaces; mapped in `Directory.Build.props`).
 - **MassTransit is pinned to 8.x** (open-source line) — v9+ is commercially licensed; do not bump without a license decision (see `Directory.Packages.props`).
 - **Local tooling:** .NET SDK lives in `~/.dotnet` (user-local install; PATH/DOTNET_ROOT via `.envrc`/direnv). Docker runs via **colima** (`colima start`) — Docker Desktop is installed but its daemon doesn't start headlessly. The dev colima VM is **10 GiB / 4 CPUs** (`colima stop && colima start --cpu 4 --memory 10`; resized 2026-12-01 because Loki was OOM-killed with ~1 GB free (#365) and `build-images.sh`'s 8 GiB preflight failed — Docker reports MemTotal ≈ 9.7 GiB for a 10 GiB VM, so 9 GiB is the floor for that preflight). The bare-run stack (full infra incl. GlitchTip + Pyroscope + services + frontends, seeded) peaked at 3903–4479 MB (ADR-0068, measured on the old 6 GiB VM) — re-measure when the infra set grows. Local Postgres runs with `max_connections=300` (infra/db compose files, Helm): 14 databases × Npgsql pools (default max 100) exhausted the default 100 under a heavy Playwright run (`53300 too many connections`).

@@ -27,7 +27,7 @@ fake/sandbox rails and launch gates are described accurately.
 | Admin (Blazor Server) | `5200` |
 | Supplier Portal (Blazor Server) | `5300` |
 | Postgres | `5432` |
-| RabbitMQ AMQP / management UI | `5672` / `15672` (guest/guest) |
+| RabbitMQ AMQP / management UI | `5672` / `15672` (`guest/guest` in Development only; deployed environments use a generated broker account — `docs/ops/secrets.md`) |
 | GlitchTip error inbox (ADR-0067) | `8000` (sign-in: `deploy/observability/glitchtip/glitchtip.env`) |
 | Pyroscope continuous profiling (ADR-0068) | `4040` (also Grafana → Explore → Pyroscope) |
 | Valkey (Redis-compatible cache) | `6379` |
@@ -57,7 +57,7 @@ fake/sandbox rails and launch gates are described accurately.
 >
 > The manual steps below are the same thing, broken out. For the **containerized** stack, build images
 > with `scripts/build-images.sh` (bounded concurrency + memory preflight) — a plain
-> `docker compose up --build` builds all 17 .NET images in parallel and will OOM a small (6 GiB) Colima.
+> `docker compose up --build` builds all 18 .NET images in parallel and will OOM a small (6 GiB) Colima.
 
 ```bash
 colima start                                                # if using colima

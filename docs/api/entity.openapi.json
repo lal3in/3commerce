@@ -31,6 +31,47 @@
             "description": "Not Found"
           }
         }
+      },
+      "put": {
+        "tags": [
+          "Entities"
+        ],
+        "summary": "Update the caller's own legal/trading name \u2014 rejected once the supplier is approved (the approval lock).",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateEntityRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntitySummaryResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/entities": {
@@ -52,22 +93,23 @@
           {
             "name": "cursor",
             "in": "query",
-            "description": "Opaque keyset cursor: the X-Next-Cursor value of the previous page. Omit for the first page.",
             "schema": {
               "type": "string"
-            }
+            },
+            "description": "Opaque keyset cursor: the X-Next-Cursor value of the previous page. Omit for the first page."
           },
           {
             "name": "limit",
             "in": "query",
-            "description": "Page size (default 200, clamped to 1..200).",
             "schema": {
-              "type": "integer",
-              "format": "int32",
-              "default": 200,
-              "maximum": 200,
-              "minimum": 1
-            }
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            },
+            "description": "Page size (default 200, clamped to 1..200)."
           }
         ],
         "responses": {
@@ -1194,7 +1236,7 @@
         "tags": [
           "Entities"
         ],
-        "summary": "End a customer↔entity link (preserves history).",
+        "summary": "End a customer\u2194entity link (preserves history).",
         "parameters": [
           {
             "name": "linkId",
@@ -1687,6 +1729,212 @@
               "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/entities/suppliers/me/detail": {
+      "get": {
+        "tags": [
+          "Entities"
+        ],
+        "summary": "The caller's own supplier details (names, contacts, addresses) + whether they can still edit directly.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupplierSelfDetailResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    },
+    "/entities/suppliers/me/identifiers": {
+      "post": {
+        "tags": [
+          "Entities"
+        ],
+        "summary": "Add an identifier (ABN/ACN/GST/other) to the caller's own supplier entity \u2014 rejected once the supplier is approved (the approval lock; raise a change request instead).",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddIdentifierRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityIdentifierResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/entities/suppliers/me/warehouse": {
+      "get": {
+        "tags": [
+          "Entities"
+        ],
+        "summary": "The caller's own supplier warehouse address (the Warehouse-purpose address) + whether it can still be edited directly.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupplierWarehouseResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Entities"
+        ],
+        "summary": "Set the caller's own warehouse address \u2014 rejected once the supplier is approved (the approval lock; raise a change request instead).",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddAddressRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityAddressResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/entities/suppliers/me/change-requests": {
+      "get": {
+        "tags": [
+          "Entities"
+        ],
+        "summary": "List the caller's own supplier change requests.",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/SupplierChangeRequestStatus"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SupplierChangeRequestResponse"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Entities"
+        ],
+        "summary": "Raise a change request for the caller's own supplier entity (used once direct edits are locked).",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OpenSupplierChangeRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupplierChangeRequestResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
                 }
               }
             }
@@ -2327,6 +2575,16 @@
           "updatedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "onboardingState": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SupplierOnboardingState"
+              }
+            ]
           }
         }
       },
@@ -2946,6 +3204,97 @@
             "type": [
               "null",
               "string"
+            ]
+          }
+        }
+      },
+      "SupplierSelfDetailResponse": {
+        "required": [
+          "entityId",
+          "legalName",
+          "tradingName",
+          "displayName",
+          "onboardingState",
+          "canEditDirectly",
+          "identifiers",
+          "contacts",
+          "addresses"
+        ],
+        "type": "object",
+        "properties": {
+          "entityId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "legalName": {
+            "type": "string"
+          },
+          "tradingName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "onboardingState": {
+            "type": "string"
+          },
+          "canEditDirectly": {
+            "type": "boolean"
+          },
+          "identifiers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EntityIdentifierResponse"
+            }
+          },
+          "contacts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EntityContactResponse"
+            }
+          },
+          "addresses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EntityAddressResponse"
+            }
+          }
+        }
+      },
+      "SupplierWarehouseResponse": {
+        "required": [
+          "entityId",
+          "displayName",
+          "onboardingState",
+          "canEditDirectly",
+          "warehouse"
+        ],
+        "type": "object",
+        "properties": {
+          "entityId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "onboardingState": {
+            "type": "string"
+          },
+          "canEditDirectly": {
+            "type": "boolean"
+          },
+          "warehouse": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EntityAddressResponse"
+              }
             ]
           }
         }
