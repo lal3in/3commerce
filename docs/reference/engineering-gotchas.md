@@ -371,6 +371,14 @@ you are touching before you push.
 
 ## Browser E2E (Playwright)
 
+- **Read a big table in ONE `page.evaluate`, not row by row through locators (audit E18).** Every locator call is a
+  round trip. `currency-coverage`'s `feedRows` walked the Ledger page's 200 entries with a count plus two `innerText` calls
+  per row: one poll took 19 s on a quiet machine, so under load a single poll used up the `expect.poll` budget and it
+  reported the empty table it had read first ("Received: 0"). One DOM snapshot takes milliseconds and can't mix two
+  Blazor renders.
+- **Never run two Playwright invocations in the same `src/Storefront` at once.** Each run empties `test-results/` (the
+  outputDir) when it starts, deleting the other run's trace recordings mid-test: `ENOENT …/.playwright-artifacts-N/traces/…`
+  failures that say nothing about the code (seen in E17). Run them one after another, or from separate worktrees.
 - **No fixed sleeps: wait for the condition (audit E15, `scripts/check-test-hygiene.sh`).** A `waitForTimeout` is too
   short on a loaded runner and wasted time on a fast one. Blazor Server re-queries over the circuit, so there is no
   browser request to wait on: wait for the page's own signal — `adminLoaded(page, heading)` (no "Loading…" left in
