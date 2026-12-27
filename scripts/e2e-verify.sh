@@ -542,7 +542,8 @@
 #       is a security log (SecurityLogTests)
 #   A3zz13 Unit · a long-lived dev stack stays usable (ADR-0087, audit C6 ops 18/19): the sample import is incremental —
 #       a stored product matching its row is not changed, a changed title/price/attribute or a missing currency price is
-#       applied and reported (SampleDataImporterTests); only POST /api/catalog/admin/import-runs uses the gateway's
+#       applied and reported, and each variant is priced by its own SKU — variants loaded in another order change nothing,
+#       an operator-made variant is never repriced (SampleDataImporterTests, audit E18); only POST /api/catalog/admin/import-runs uses the gateway's
 #       5-minute catalog-import cluster (same destination as catalog), every other cluster keeps 30 s (GatewayConfigTests);
 #       every service Database connection string (bare-run + Container) caps its pool, the caps add up to at most
 #       max_connections − 60 (compose infra/db and Helm agree), and the Helm migrator + PgBouncer overlay carry a cap too
@@ -995,8 +996,9 @@
 #       no cross-scope leak, MasterGlobal bypass; Users + Entities FORCE-RLS proven as a
 #       non-superuser owner (tenant isolation / platform scope / fail-closed reads AND writes),
 #       via the per-request TenantScopeMiddleware (EntityRlsTests, IdentityUsersRlsTests) (ADR-0024)
-#   A6  Integration · Catalog: import ≥10k SKUs, a re-import of the unchanged sample touches no product and leaves the
-#       outbox empty (ADR-0087, CatalogSearchTests), exact search, typo fallback,
+#   A6  Integration · Catalog: import ≥10k SKUs (the client has the route's 5-minute import budget), a re-import of the
+#       unchanged sample touches no product, leaves the outbox empty and every variant at its own SKU's price
+#       (ADR-0087, audit E18, CatalogSearchTests), exact search, typo fallback,
 #       filters, search + product-detail p95 < 500ms (NFR-5), hostile-input safety;
 #       admin catalog editor CRUD — create/edit variants+stock+images+attrs, slug
 #       uniqueness, category-required, admin-only (FR-12/BL-2)

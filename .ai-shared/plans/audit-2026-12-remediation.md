@@ -8,7 +8,13 @@ The reviewers' detailed reports (finding codes such as "money F6" and "security 
 
 ## Progress (2026-12-27)
 
-Phases A–D are done and released (`main` = `dfe9c5f6`, #400). Phase E: E1–E15 are merged to `develop` (not yet promoted); E16 (docs drift) is merged; E17 (dependency currency, ADR-0107) is in review; E18 (demo seed row) is pending. A10 is done (PR #379, ADR-0080; it was the residual of A1). Per-row status and PR numbers live in the tracker.
+Phases A–D are done and released (`main` = `dfe9c5f6`, #400). Phase E: E1–E17 are merged to `develop` (not yet promoted; E17 = ADR-0107). A10 is done (PR #379, ADR-0080; it was the residual of A1). Per-row status and PR numbers live in the tracker.
+
+**Closing (E18, the last work package):** the demo seed's Cancelled order is a consistent UUIDv7 copy with its lines, pinned live by e2e-verify L13s; the remaining flakes are root-caused (see the E18 tracker row). With E18 merged, every work package of this plan is done. Still open for the release summary, none of them a work package of this plan:
+- **Owner decision: OpenTelemetry 1.21+** (ADR-0107). 1.21 pulls `System.Diagnostics.DiagnosticSource` 11.0.0, a .NET 11-line BCL package, onto the .NET 10 LTS stack; it is deferred and Dependabot-silenced until the owner accepts an 11.x BCL package or the stack moves to the next LTS.
+- **Deferred majors** (ADR-0107): the .NET 11 line, Microsoft.OpenApi 3, MassTransit 9 (owner rule: stays on 8.x), Quartz 4, TypeScript 7, ESLint 10, `@opentelemetry/api` 1.10.
+- **Release:** E1–E18 sit on `develop`; `develop → test → main` is the owner's call (`test → main` only with the owner's OK).
+- **Launch gates, unchanged:** live Stripe/Xero and carrier credentials, an external pen test, a managed cloud cluster.
 
 ## Out of scope
 
