@@ -15,7 +15,8 @@ test("Dashboard: each currency's cash breakdown adds up to Cash on hand", async 
   const count = await summaries.count();
   expect(count).toBeGreaterThan(0);
   for (let i = 0; i < count; i++) await summaries.nth(i).click();
-  await expect(page.getByRole("row").filter({ hasText: "= Cash on hand" })).toHaveCount(count); // every disclosure open
+  // Native <details>: opening is synchronous, so wait for none to be left closed (not a sleep).
+  await expect(page.locator("details:not([open])").filter({ hasText: "How this adds up" })).toHaveCount(0);
 
   // One "= Cash on hand" total row per currency. For each, its total must equal the "Cash on hand" row
   // of the same currency (matched by the ISO code the amount cell is suffixed with).
