@@ -144,8 +144,8 @@ The Kafka stream lane is **unwired**: no service produces or consumes it (E11, A
 
 Open items left by the audit remediation (owner decisions or follow-ups; no tracker rows of their own):
 
-- Admin/SupplierPortal labels still untranslated: a shrink-only ratchet (`ResxKnownUntranslated.txt`, E13) lists them;
-  the owner may want them translated.
+- Admin/SupplierPortal labels are fully translated (E19, no English fallback, pinned by A3zz28); the translations are
+  machine-made, so a native-speaker review (yue and zh first) is recommended before launch.
 - Xero per-refund posting has no retry (E15 note) — a failed per-refund journal is not re-attempted.
 - Support tickets carry no tenant (ADR-0093), so the admin ticket surface cannot be tenant-scoped yet.
 - Billing-schedule and Xero-sync endpoints are not tenant-bound (E5 note).
