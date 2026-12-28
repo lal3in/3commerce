@@ -78,6 +78,7 @@
   <data name="Common.Saving" xml:space="preserve"><value>儲存緊…</value></data>
   <data name="Common.Cancel" xml:space="preserve"><value>取消</value></data>
   <data name="Common.Cancel.Tip" xml:space="preserve"><value>放棄你嘅更改並返去。</value></data>
+  <data name="Common.Close.Tip" xml:space="preserve"><value>關閉呢個對話框。</value></data>
   <data name="Common.Edit" xml:space="preserve"><value>編輯</value></data>
   <data name="Common.Delete" xml:space="preserve"><value>刪除</value></data>
   <data name="Common.Create" xml:space="preserve"><value>建立</value></data>
@@ -130,6 +131,8 @@
   <data name="Nav.Users.Tip" xml:space="preserve"><value>登入租戶嘅賬戶：重設密碼、更改電郵。</value></data>
   <data name="Nav.Entities" xml:space="preserve"><value>實體同供應商</value></data>
   <data name="Nav.Entities.Tip" xml:space="preserve"><value>當事人主資料、供應商上架，同埋 maker-checker 變更申請隊列。</value></data>
+  <data name="Nav.Suppliers" xml:space="preserve"><value>供應商</value></data>
+  <data name="Nav.Suppliers.Tip" xml:space="preserve"><value>管理供應商：資料、審批，同埋佢哋所供貨品按款式計嘅供應商成本。</value></data>
   <data name="Nav.CommerceOps" xml:space="preserve"><value>商務營運</value></data>
   <data name="Nav.CommerceOps.Tip" xml:space="preserve"><value>店面、網域、發佈、稅制同相關嘅政策範圍。</value></data>
   <data name="Nav.PaymentAccounts" xml:space="preserve"><value>付款賬戶</value></data>
@@ -159,6 +162,21 @@
   <data name="Login.Code.Tip" xml:space="preserve"><value>只有當你賬戶啟用咗 MFA（保安版）先需要。否則留空。復原碼喺呢度都用得。</value></data>
   <data name="Login.SignIn" xml:space="preserve"><value>登入</value></data>
   <data name="Login.SignIn.Tip" xml:space="preserve"><value>登入管理後台。</value></data>
+  <data name="Login.Error.Expired" xml:space="preserve"><value>你嘅密碼更改已經逾時，或者工作階段已經結束 — 請用臨時密碼再登入。</value></data>
+  <data name="ChangePassword.Title" xml:space="preserve"><value>揀一個新密碼</value></data>
+  <data name="ChangePassword.Intro" xml:space="preserve"><value>你嘅密碼已經俾操作員重設。揀一個新密碼完成登入 — 呢個賬戶嘅其他工作階段已經全部登出。</value></data>
+  <data name="ChangePassword.Error.Mismatch" xml:space="preserve"><value>兩個新密碼唔一樣。</value></data>
+  <data name="ChangePassword.Error.Rejected" xml:space="preserve"><value>唔接受：請檢查臨時密碼，再揀一個最少 10 個字元、而且同臨時密碼唔同嘅新密碼。</value></data>
+  <data name="ChangePassword.Current" xml:space="preserve"><value>臨時密碼</value></data>
+  <data name="ChangePassword.Current.Tip" xml:space="preserve"><value>操作員畀你嘅一次性密碼。</value></data>
+  <data name="ChangePassword.New" xml:space="preserve"><value>新密碼</value></data>
+  <data name="ChangePassword.New.Tip" xml:space="preserve"><value>最少 10 個字元。長嘅密碼短語比短嘅複雜密碼更安全。</value></data>
+  <data name="ChangePassword.Confirm" xml:space="preserve"><value>確認新密碼</value></data>
+  <data name="ChangePassword.Confirm.Tip" xml:space="preserve"><value>再輸入一次新密碼。</value></data>
+  <data name="ChangePassword.Submit" xml:space="preserve"><value>更改密碼並登入</value></data>
+  <data name="ChangePassword.Submit.Tip" xml:space="preserve"><value>儲存新密碼並完成登入。</value></data>
+  <data name="ChangePassword.Back" xml:space="preserve"><value>返去登入</value></data>
+  <data name="ChangePassword.Back.Tip" xml:space="preserve"><value>由登入表單重新開始。</value></data>
 
   <!-- ===== Dashboard (Home) ===== -->
   <data name="Home.Title" xml:space="preserve"><value>儀表板</value></data>
@@ -267,6 +285,26 @@
   <data name="Catalog.Attr.Remove.Tip" xml:space="preserve"><value>移除呢個屬性。</value></data>
   <data name="Catalog.Attr.Add" xml:space="preserve"><value>+ 加屬性</value></data>
   <data name="Catalog.Attr.Add.Tip" xml:space="preserve"><value>加多一個鍵/值屬性。</value></data>
+  <data name="Catalog.ShipRules" xml:space="preserve"><value>送貨規則（按國家/地區）</value></data>
+  <data name="Catalog.ShipRules.Tip" xml:space="preserve"><value>呢件產品按目的地設定嘅稅項同運費例外。指定國家/地區嘅規則優先於全球（*）預設規則。</value></data>
+  <data name="Catalog.ShipRules.Hint" xml:space="preserve"><value>按國家/地區設定係咪收目的地嘅稅，同埋運費係咪已經包咗。</value></data>
+  <data name="Catalog.ShipRules.Required" xml:space="preserve"><value>呢個店面要求最少一條送貨規則。</value></data>
+  <data name="Catalog.ShipRules.Required.Tip" xml:space="preserve"><value>呢個店面要求每件產品儲存之前最少要聲明一條按國家/地區嘅送貨規則。</value></data>
+  <data name="Catalog.ShipRule.Country" xml:space="preserve"><value>國家/地區</value></data>
+  <data name="Catalog.ShipRule.Country.Tip" xml:space="preserve"><value>呢條規則適用嘅目的地。揀「所有國家/地區（*）」做全球預設規則。</value></data>
+  <data name="Catalog.ShipRule.AllCountries" xml:space="preserve"><value>所有國家/地區（*）</value></data>
+  <data name="Catalog.ShipRule.ChargeTax" xml:space="preserve"><value>收目的地稅項</value></data>
+  <data name="Catalog.ShipRule.ChargeTax.Tip" xml:space="preserve"><value>取消勾選，就可以喺呢個國家/地區豁免呢件產品嘅目的地稅項（例如速遞/地區已經包咗）。</value></data>
+  <data name="Catalog.ShipRule.ShippingCovered" xml:space="preserve"><value>運費已包</value></data>
+  <data name="Catalog.ShipRule.ShippingCovered.Tip" xml:space="preserve"><value>如果呢個國家/地區嘅運送已經包咗就勾選 — 每一行都包咗嘅時候就唔收運費。</value></data>
+  <data name="Catalog.ShipRule.Add" xml:space="preserve"><value>+ 加送貨規則</value></data>
+  <data name="Catalog.ShipRule.Add.Tip" xml:space="preserve"><value>加一條按國家/地區嘅稅項/運費規則。</value></data>
+  <data name="Catalog.ShipRule.Remove.Tip" xml:space="preserve"><value>移除呢條送貨規則。</value></data>
+  <data name="Catalog.Settings.RequireShipRules" xml:space="preserve"><value>要求產品設定按國家/地區嘅送貨規則</value></data>
+  <data name="Catalog.Settings.RequireShipRules.Tip" xml:space="preserve"><value>開啟之後，每次建立/更新產品都一定要聲明最少一條按國家/地區嘅送貨規則。</value></data>
+  <data name="Catalog.Settings.Save" xml:space="preserve"><value>儲存設定</value></data>
+  <data name="Catalog.Settings.Save.Tip" xml:space="preserve"><value>儲存呢個店面嘅產品目錄功能開關。</value></data>
+  <data name="Catalog.Settings.Saved" xml:space="preserve"><value>產品目錄設定已儲存。</value></data>
   <data name="Catalog.Save.Tip" xml:space="preserve"><value>儲存呢個產品並返回清單。</value></data>
   <data name="Catalog.Status.NotFound" xml:space="preserve"><value>搵唔到產品。</value></data>
   <data name="Catalog.Status.Deleted" xml:space="preserve"><value>產品已刪除。</value></data>
@@ -282,22 +320,45 @@
   <data name="Offers.ProductFilter" xml:space="preserve"><value>產品（ID 或名稱）</value></data>
   <data name="Offers.ProductFilter.Tip" xml:space="preserve"><value>選填嘅篩選，可用產品 ID（GUID）或名稱片段 — 留空就顯示租戶入面所有供應方案。</value></data>
   <data name="Offers.Col.Product" xml:space="preserve"><value>產品</value></data>
+  <data name="Offers.Col.Title" xml:space="preserve"><value>標題</value></data>
   <data name="Offers.Col.Variant" xml:space="preserve"><value>款式</value></data>
   <data name="Offers.Col.Supplier" xml:space="preserve"><value>供應商</value></data>
   <data name="Offers.Col.Supply" xml:space="preserve"><value>供貨</value></data>
   <data name="Offers.Col.Pricing" xml:space="preserve"><value>定價</value></data>
   <data name="Offers.Col.Price" xml:space="preserve"><value>價錢</value></data>
+  <data name="Offers.Col.Storefront" xml:space="preserve"><value>店面</value></data>
+  <data name="Offers.Col.Window" xml:space="preserve"><value>生效期間</value></data>
   <data name="Offers.Col.Priority" xml:space="preserve"><value>優先次序</value></data>
+  <data name="Offers.Scope.Legend" xml:space="preserve"><value>店面同生效期間</value></data>
+  <data name="Offers.Field.Storefront" xml:space="preserve"><value>店面</value></data>
+  <data name="Offers.Field.Storefront.Tip" xml:space="preserve"><value>將呢個供應方案嘅價錢限定喺一個店面。保持「所有店面」就會套用去同一貨幣嘅所有店面。</value></data>
+  <data name="Offers.Storefront.All" xml:space="preserve"><value>所有店面</value></data>
+  <data name="Offers.Field.ActiveFrom" xml:space="preserve"><value>生效由</value></data>
+  <data name="Offers.Field.ActiveFrom.Tip" xml:space="preserve"><value>供應方案價錢由呢個日期（UTC）開始生效。留空即係冇開始日期。</value></data>
+  <data name="Offers.Field.ActiveUntil" xml:space="preserve"><value>生效至</value></data>
+  <data name="Offers.Field.ActiveUntil.Tip" xml:space="preserve"><value>供應方案價錢生效到呢個日期（UTC）完結為止。留空即係冇結束日期。</value></data>
+  <data name="Offers.Window.Always" xml:space="preserve"><value>一直有效</value></data>
   <data name="Offers.Empty" xml:space="preserve"><value>搵唔到供應方案。</value></data>
-  <data name="Offers.Edit.Tip" xml:space="preserve"><value>將呢個供應方案載入落面嘅表單。</value></data>
+  <data name="Offers.Edit.Tip" xml:space="preserve"><value>喺編輯對話框打開呢個供應方案。</value></data>
   <data name="Offers.New" xml:space="preserve"><value>新供應方案</value></data>
+  <data name="Offers.NewButton" xml:space="preserve"><value>＋ 新供應方案</value></data>
+  <data name="Offers.New.Tip" xml:space="preserve"><value>打開表單建立新供應方案。</value></data>
   <data name="Offers.EditHeading" xml:space="preserve"><value>編輯供應方案</value></data>
-  <data name="Offers.Field.ProductId" xml:space="preserve"><value>產品 ID</value></data>
-  <data name="Offers.Field.ProductId.Tip" xml:space="preserve"><value>呢個供應方案供貨嘅產品 GUID。</value></data>
-  <data name="Offers.Field.VariantId" xml:space="preserve"><value>款式 ID</value></data>
-  <data name="Offers.Field.VariantId.Tip" xml:space="preserve"><value>選填嘅款式 GUID。留空就套用喺整個產品。</value></data>
-  <data name="Offers.Field.SupplierId" xml:space="preserve"><value>供應商 ID</value></data>
-  <data name="Offers.Field.SupplierId.Tip" xml:space="preserve"><value>供應商實體 GUID。</value></data>
+  <data name="Offers.Field.Title" xml:space="preserve"><value>產品</value></data>
+  <data name="Offers.Field.Product" xml:space="preserve"><value>產品</value></data>
+  <data name="Offers.Field.Product.Tip" xml:space="preserve"><value>呢個供應方案所供應嘅目錄產品。建立之後唔可以更改。</value></data>
+  <data name="Offers.Field.ProductSearch" xml:space="preserve"><value>篩選產品…</value></data>
+  <data name="Offers.Field.ProductSearch.Tip" xml:space="preserve"><value>輸入文字，按標題收窄產品清單。</value></data>
+  <data name="Offers.Field.Variant" xml:space="preserve"><value>款式</value></data>
+  <data name="Offers.Field.Variant.Tip" xml:space="preserve"><value>選填款式。保持「（所有款式）」即係產品層面嘅供應方案。建立之後唔可以更改。</value></data>
+  <data name="Offers.Field.Supplier" xml:space="preserve"><value>供應商</value></data>
+  <data name="Offers.Field.Supplier.Tip" xml:space="preserve"><value>提供呢個供應方案嘅供應商實體。建立之後唔可以更改。</value></data>
+  <data name="Offers.Product.Choose" xml:space="preserve"><value>揀產品…</value></data>
+  <data name="Offers.Product.Empty" xml:space="preserve"><value>搵唔到產品</value></data>
+  <data name="Offers.Variant.All" xml:space="preserve"><value>（所有款式）</value></data>
+  <data name="Offers.Supplier.Choose" xml:space="preserve"><value>揀供應商…</value></data>
+  <data name="Offers.Supplier.Empty" xml:space="preserve"><value>搵唔到供應商</value></data>
+  <data name="Offers.Loading" xml:space="preserve"><value>載入緊…</value></data>
   <data name="Offers.Field.SupplyCategory" xml:space="preserve"><value>供貨類別</value></data>
   <data name="Offers.Field.SupplyCategory.Tip" xml:space="preserve"><value>實體/數碼/服務嘅相容性由目錄強制執行。</value></data>
   <data name="Offers.Field.FulfilmentType" xml:space="preserve"><value>履行類型</value></data>
@@ -412,13 +473,33 @@
   <data name="Promotions.Error.TenantGuid" xml:space="preserve"><value>租戶 ID 必須是 GUID。</value></data>
   <data name="Promotions.Error.Name" xml:space="preserve"><value>必須輸入優惠名稱。</value></data>
   <data name="Promotions.Error.Product" xml:space="preserve"><value>單一商品範圍的優惠必須選擇商品。</value></data>
+  <data name="Catalog.SupplierCost" xml:space="preserve"><value>供應商成本</value></data>
+  <data name="Catalog.SupplierCost.Product" xml:space="preserve"><value>供應商成本（產品層面供應方案）</value></data>
+  <data name="Catalog.SupplierCost.Tip" xml:space="preserve"><value>嚟自呢件產品各個供應方案嘅供應商成本，以最小單位計。只可以喺「供應商」頁面編輯。</value></data>
 
   <!-- ===== Orders ===== -->
   <data name="Orders.Title" xml:space="preserve"><value>訂單</value></data>
   <data name="Orders.Intro" xml:space="preserve"><value>取消未付款嘅訂單（待處理/等候付款），或者為已確認（已付款）嘅訂單退款。退款會沖銷賬簿；訂單本身嘅狀態維持已確認。</value></data>
   <data name="Orders.Empty" xml:space="preserve"><value>暫時未有訂單。</value></data>
   <data name="Orders.Col.Order" xml:space="preserve"><value>訂單</value></data>
+  <data name="Orders.Col.Storefront" xml:space="preserve"><value>店面</value></data>
   <data name="Orders.Col.Total" xml:space="preserve"><value>總額</value></data>
+  <data name="Orders.Filter.From" xml:space="preserve"><value>開始日期</value></data>
+  <data name="Orders.Filter.From.Tip" xml:space="preserve"><value>只顯示喺呢個日期當日或之後落嘅訂單（包括當日）。</value></data>
+  <data name="Orders.Filter.To" xml:space="preserve"><value>結束日期</value></data>
+  <data name="Orders.Filter.To.Tip" xml:space="preserve"><value>只顯示喺呢個日期當日或之前落嘅訂單（包括當日）。</value></data>
+  <data name="Orders.Filter.Storefront" xml:space="preserve"><value>店面</value></data>
+  <data name="Orders.Filter.Storefront.Tip" xml:space="preserve"><value>只顯示喺呢個店面落嘅訂單。</value></data>
+  <data name="Orders.Filter.AllStorefronts" xml:space="preserve"><value>所有店面</value></data>
+  <data name="Orders.Filter.Status" xml:space="preserve"><value>狀態</value></data>
+  <data name="Orders.Filter.Status.Tip" xml:space="preserve"><value>只顯示呢個狀態嘅訂單。</value></data>
+  <data name="Orders.Filter.AllStatuses" xml:space="preserve"><value>所有狀態</value></data>
+  <data name="Orders.Filter.Product" xml:space="preserve"><value>產品</value></data>
+  <data name="Orders.Filter.Product.Tip" xml:space="preserve"><value>只顯示包含呢件產品嘅訂單。輸入產品 ID（GUID）做精確配對，或者輸入任何文字配對產品標題。</value></data>
+  <data name="Orders.Filter.Product.Placeholder" xml:space="preserve"><value>產品 ID 或標題</value></data>
+  <data name="Orders.Filter.Apply" xml:space="preserve"><value>套用</value></data>
+  <data name="Orders.Filter.Clear" xml:space="preserve"><value>清除</value></data>
+  <data name="Orders.Filter.Clear.Tip" xml:space="preserve"><value>重設所有篩選條件並重新載入。</value></data>
   <data name="Orders.Col.Placed" xml:space="preserve"><value>落單時間</value></data>
   <data name="Orders.Details.Tip" xml:space="preserve"><value>顯示/隱藏完整訂單詳情</value></data>
   <data name="Orders.Details.Unavailable" xml:space="preserve"><value>訂單詳情暫時攞唔到。</value></data>
@@ -500,11 +581,25 @@
   <!-- ===== Ledger ===== -->
   <data name="Ledger.Title" xml:space="preserve"><value>賬簿</value></data>
   <data name="Ledger.Col.Description" xml:space="preserve"><value>描述</value></data>
+  <data name="Ledger.Col.Storefront" xml:space="preserve"><value>店面</value></data>
   <data name="Ledger.Col.Reference" xml:space="preserve"><value>參考編號</value></data>
   <data name="Ledger.Col.Lines" xml:space="preserve"><value>明細</value></data>
   <data name="Ledger.Col.Amount" xml:space="preserve"><value>金額</value></data>
   <data name="Ledger.Entry.Breakdown.Tip" xml:space="preserve"><value>顯示呢筆分錄嘅逐行明細，包括已退款金額。</value></data>
-  <data name="Ledger.Col.When" xml:space="preserve"><value>時間</value></data>
+  <data name="Ledger.Col.When" xml:space="preserve"><value>日期/時間</value></data>
+  <data name="Ledger.Filter.From" xml:space="preserve"><value>開始日期</value></data>
+  <data name="Ledger.Filter.From.Tip" xml:space="preserve"><value>只顯示呢個日期當日或之後嘅分錄（包括當日）。</value></data>
+  <data name="Ledger.Filter.To" xml:space="preserve"><value>結束日期</value></data>
+  <data name="Ledger.Filter.To.Tip" xml:space="preserve"><value>只顯示呢個日期當日或之前嘅分錄（包括當日）。</value></data>
+  <data name="Ledger.Filter.Storefront" xml:space="preserve"><value>店面</value></data>
+  <data name="Ledger.Filter.Storefront.Tip" xml:space="preserve"><value>只顯示入咗呢個店面賬戶嘅分錄。</value></data>
+  <data name="Ledger.Filter.AllStorefronts" xml:space="preserve"><value>所有店面</value></data>
+  <data name="Ledger.Filter.Currency" xml:space="preserve"><value>貨幣</value></data>
+  <data name="Ledger.Filter.Currency.Tip" xml:space="preserve"><value>只顯示呢種貨幣嘅分錄。</value></data>
+  <data name="Ledger.Filter.AllCurrencies" xml:space="preserve"><value>所有貨幣</value></data>
+  <data name="Ledger.Filter.Apply" xml:space="preserve"><value>套用</value></data>
+  <data name="Ledger.Filter.Clear" xml:space="preserve"><value>清除</value></data>
+  <data name="Ledger.Filter.Clear.Tip" xml:space="preserve"><value>重設所有篩選條件並重新載入。</value></data>
   <data name="Ledger.Col.Currency" xml:space="preserve"><value>貨幣</value></data>
 
   <!-- ===== Xero sync ===== -->
@@ -625,14 +720,14 @@
   <data name="Users.Col.Verified" xml:space="preserve"><value>已驗證</value></data>
   <data name="Users.Col.Created" xml:space="preserve"><value>建立日期</value></data>
   <data name="Users.Reset" xml:space="preserve"><value>重設密碼</value></data>
-  <data name="Users.Reset.Tip" xml:space="preserve"><value>發出一個一次性臨時密碼。</value></data>
+  <data name="Users.Reset.Tip" xml:space="preserve"><value>發出一個一次性臨時密碼。會將用戶喺所有地方登出、解除鎖定，並要求佢下次登入時揀新密碼。</value></data>
   <data name="Users.Verify" xml:space="preserve"><value>驗證電郵</value></data>
   <data name="Users.Verify.Tip" xml:space="preserve"><value>手動將此用戶嘅電郵標記為已驗證（會連結之前嘅訪客訂單）。</value></data>
   <data name="Users.Status.Verified" xml:space="preserve"><value>電郵已驗證 — 之前嘅訪客訂單已連結。</value></data>
   <data name="Users.Error.VerifyFailed" xml:space="preserve"><value>驗證失敗（{0}）。</value></data>
   <data name="Users.ChangeEmail" xml:space="preserve"><value>更改電郵</value></data>
   <data name="Users.ChangeEmail.Tip" xml:space="preserve"><value>更改呢個用戶嘅登入電郵。</value></data>
-  <data name="Users.TempPassword" xml:space="preserve"><value>臨時密碼（只讀出一次）：</value></data>
+  <data name="Users.TempPassword" xml:space="preserve"><value>臨時密碼（只讀出一次 — 用戶登入時一定要更改）：</value></data>
   <data name="Users.NewEmail" xml:space="preserve"><value>new@email.com</value></data>
   <data name="Users.NewEmail.Tip" xml:space="preserve"><value>新嘅登入電郵（喺租戶入面必須唯一）。</value></data>
   <data name="Users.SaveEmail.Tip" xml:space="preserve"><value>儲存新嘅登入電郵 — 用戶要重新驗證佢。</value></data>
@@ -705,6 +800,7 @@
   <data name="Entities.ChangeType.UserAccess" xml:space="preserve"><value>用戶存取權</value></data>
   <data name="Entities.ChangeType.Contact" xml:space="preserve"><value>聯絡方式</value></data>
   <data name="Entities.ChangeType.BankAccount" xml:space="preserve"><value>銀行賬戶</value></data>
+  <data name="Entities.ChangeType.EntityDetails" xml:space="preserve"><value>法定名稱 / 營業名稱</value></data>
   <data name="Entities.ChangeType.Other" xml:space="preserve"><value>類型 {0}</value></data>
   <data name="Entities.Error.TenantGuid" xml:space="preserve"><value>租戶 ID 必須係 GUID。</value></data>
   <data name="Entities.Error.SuspendReason" xml:space="preserve"><value>暫停原因最少要 8 個字元。</value></data>
@@ -807,6 +903,10 @@
   <data name="Ops.Field.TaxBps.Tip" xml:space="preserve"><value>以基點計嘅稅率，例如 1000 = 10%。對 AU GST / EU VAT 嚟講呢個係已包含喺上架價嘅稅率；對 US 嚟講就係結賬時另加（ADR-0038）。</value></data>
   <data name="Ops.Field.Discount" xml:space="preserve"><value>折扣 %</value></data>
   <data name="Ops.Field.Discount.Tip" xml:space="preserve"><value>全店折扣百分比（例如 10 = 10%）。結帳時只從商品小計扣除——唔包運費、唔包稅——並喺任何生效嘅優惠或目錄價之上再應用。0 = 冇折扣。</value></data>
+  <data name="Ops.Field.ShipTo" xml:space="preserve"><value>送貨到</value></data>
+  <data name="Ops.Field.ShipTo.Tip" xml:space="preserve"><value>用 Ctrl/Cmd 撳嚟揀呢個店面送貨嘅國家/地區。全部唔揀就係送全球。結帳會拒絕清單以外嘅目的地，店面嘅國家/地區選擇器亦只限呢份清單。</value></data>
+  <data name="Ops.ShipTo.Hint" xml:space="preserve"><value>冇揀 = 送全球</value></data>
+  <data name="Ops.ShipTo.Selected" xml:space="preserve"><value>容許：</value></data>
   <data name="Ops.Field.Visibility" xml:space="preserve"><value>可見度</value></data>
   <data name="Ops.Field.Visibility.Tip" xml:space="preserve"><value>邊個睇到呢個店面同喺度買嘢。公開：所有人。密碼：輸入存取密碼嘅顧客。私人同只限邀請：冇人睇到（404）——可以用預覽連結打開。預覽狀態嘅店面只可以經預覽連結睇到。</value></data>
   <data name="Ops.CreateStorefront" xml:space="preserve"><value>建立店面</value></data>
@@ -879,8 +979,9 @@
   <data name="Ops.Ready" xml:space="preserve"><value>就緒</value></data>
   <data name="Ops.NotReady" xml:space="preserve"><value>未就緒</value></data>
   <data name="Ops.Publication" xml:space="preserve"><value>產品發佈</value></data>
-  <data name="Ops.Field.ProductId" xml:space="preserve"><value>產品 ID</value></data>
-  <data name="Ops.Field.ProductId.Tip" xml:space="preserve"><value>要發佈去呢個店面嘅租戶產品（GUID）。</value></data>
+  <data name="Ops.Field.ProductId" xml:space="preserve"><value>產品</value></data>
+  <data name="Ops.Field.ProductId.Tip" xml:space="preserve"><value>揀一件目錄產品，指派或者發佈去呢個店面。</value></data>
+  <data name="Ops.Field.ProductId.Placeholder" xml:space="preserve"><value>— 揀產品 —</value></data>
   <data name="Ops.Field.SeoTitle" xml:space="preserve"><value>SEO 標題</value></data>
   <data name="Ops.Field.SeoTitle.Tip" xml:space="preserve"><value>呢個產品喺呢個店面嘅選填 SEO 標題覆寫。</value></data>
   <data name="Ops.Field.Fulfillment" xml:space="preserve"><value>履行</value></data>
@@ -973,8 +1074,8 @@
   <data name="Pay.Field.Mode" xml:space="preserve"><value>模式</value></data>
   <data name="Pay.Field.Mode.Tip" xml:space="preserve"><value>Test 用嚟做沙盒，Live 用嚟真實收費。</value></data>
   <data name="Pay.Field.Mode.LockedTip" xml:space="preserve"><value>啟用中嘅賬戶改唔到模式 — 要先暫停佢。</value></data>
-  <data name="Pay.Mode.Test" xml:space="preserve"><value>Test</value></data>
-  <data name="Pay.Mode.Live" xml:space="preserve"><value>Live</value></data>
+  <data name="Pay.Mode.Test" xml:space="preserve"><value>測試</value></data>
+  <data name="Pay.Mode.Live" xml:space="preserve"><value>正式</value></data>
   <data name="Pay.Field.ExtRef" xml:space="preserve"><value>外部賬戶參考</value></data>
   <data name="Pay.Field.ExtRef.Tip" xml:space="preserve"><value>供應商賬戶 id — 啟用 Live 賬戶時必填。</value></data>
   <data name="Pay.Field.Default" xml:space="preserve"><value>店面預設</value></data>
@@ -1086,9 +1187,23 @@
   <data name="Mc.Col.Action" xml:space="preserve"><value>操作</value></data>
   <data name="Mc.Col.Outcome" xml:space="preserve"><value>結果</value></data>
   <data name="Mc.Jobs" xml:space="preserve"><value>排程作業</value></data>
-  <data name="Mc.NoJobs" xml:space="preserve"><value>暫時未記錄到作業執行（付款每日日記賬作業會喺呢度回報）。</value></data>
+  <data name="Mc.NoJobs" xml:space="preserve"><value>暫時未有登記任何排程作業。</value></data>
   <data name="Mc.Col.Job" xml:space="preserve"><value>作業</value></data>
   <data name="Mc.Col.Started" xml:space="preserve"><value>開始時間</value></data>
+  <data name="Mc.Col.Service" xml:space="preserve"><value>服務</value></data>
+  <data name="Mc.Col.Schedule" xml:space="preserve"><value>排程（cron）</value></data>
+  <data name="Mc.Col.NextFire" xml:space="preserve"><value>下次執行</value></data>
+  <data name="Mc.Col.LastRun" xml:space="preserve"><value>上次執行</value></data>
+  <data name="Mc.Col.State" xml:space="preserve"><value>狀態</value></data>
+  <data name="Mc.Col.Actions" xml:space="preserve"><value>操作</value></data>
+  <data name="Mc.Job.Run" xml:space="preserve"><value>即刻執行</value></data>
+  <data name="Mc.Job.Pause" xml:space="preserve"><value>暫停</value></data>
+  <data name="Mc.Job.Resume" xml:space="preserve"><value>恢復</value></data>
+  <data name="Mc.Job.Edit" xml:space="preserve"><value>編輯</value></data>
+  <data name="Mc.Job.Save" xml:space="preserve"><value>儲存</value></data>
+  <data name="Mc.Job.Cancel" xml:space="preserve"><value>取消</value></data>
+  <data name="Mc.Job.Paused" xml:space="preserve"><value>已暫停</value></data>
+  <data name="Mc.Job.Active" xml:space="preserve"><value>運行中</value></data>
   <data name="Mc.Bus" xml:space="preserve"><value>訊息匯流排</value></data>
   <data name="Mc.Bus.Subtitle" xml:space="preserve"><value>即時 · RabbitMQ 管理 API · 唯讀</value></data>
   <data name="Mc.Bus.Unreachable" xml:space="preserve"><value>管理 API 連唔到（設定 &lt;code&gt;MessageBus:ManagementUrl&lt;/code&gt;，開發預設 &lt;code&gt;http://localhost:15672&lt;/code&gt;）。當代理嘅管理外掛啟動後就會顯示隊列統計。</value></data>
@@ -1166,13 +1281,20 @@
   <data name="Sec.Policy.Name.Privileged" xml:space="preserve"><value>特權必須</value></data>
   <data name="Sec.Policy.Name.All" xml:space="preserve"><value>所有人必須</value></data>
   <data name="Sec.Webhooks" xml:space="preserve"><value>Webhook 簽章密鑰</value></data>
-  <data name="Sec.Webhooks.Intro" xml:space="preserve"><value>供應商 webhook 密鑰（例如 Stripe 嘅 &lt;code&gt;whsec_…&lt;/code&gt;）。數值儲存喺伺服器端，永遠只會遮蔽顯示。要輪替：加入新密鑰（兩者都驗證）、切換供應商，然後停用舊嘅。</value></data>
+  <data name="Sec.Webhooks.Intro" xml:space="preserve"><value>供應商 webhook 密鑰（例如 Stripe 嘅 &lt;code&gt;whsec_…&lt;/code&gt;）。啲值儲存喺伺服器，永遠只會遮蔽顯示。輪換方法：加新密鑰（兩個都會驗證），切換供應商，然後停用舊嗰個。只限平台職員：綁定咗付款賬戶嘅密鑰只適用於嗰個賬戶嘅付款；啟用賬戶時會登記佢自己嘅密鑰。</value></data>
   <data name="Sec.Col.Provider" xml:space="preserve"><value>供應商</value></data>
   <data name="Sec.Col.Secret" xml:space="preserve"><value>密鑰</value></data>
   <data name="Sec.Col.Label" xml:space="preserve"><value>標籤</value></data>
   <data name="Sec.Secret.Active" xml:space="preserve"><value>啟用中</value></data>
   <data name="Sec.Secret.Deactivated" xml:space="preserve"><value>已停用</value></data>
   <data name="Sec.Deactivate" xml:space="preserve"><value>停用</value></data>
+  <data name="Sec.Deactivate.Confirm" xml:space="preserve"><value>確認停用</value></data>
+  <data name="Sec.Col.Account" xml:space="preserve"><value>賬戶</value></data>
+  <data name="Sec.Col.Account.Tip" xml:space="preserve"><value>呢個密鑰幫佢供應商端點簽署嘅付款賬戶。密鑰只會驗證嗰個賬戶嘅付款；平台密鑰驗證平台自己嘅付款（續訂、用量收費、冇賬戶嘅店面），而一個賬戶未有自己嘅密鑰之前，平台密鑰亦會驗證佢嘅付款。</value></data>
+  <data name="Sec.Account.Platform" xml:space="preserve"><value>平台</value></data>
+  <data name="Sec.NewSecret.Account" xml:space="preserve"><value>付款賬戶 ID（選填）</value></data>
+  <data name="Sec.NewSecret.Account.Tip" xml:space="preserve"><value>將密鑰綁定去一個付款賬戶（「付款賬戶」入面嘅 ID）；留空就係平台密鑰。</value></data>
+  <data name="Sec.Error.SecretAccount" xml:space="preserve"><value>付款賬戶 ID 唔係有效嘅 ID。</value></data>
   <data name="Sec.Deactivate.Tip" xml:space="preserve"><value>停止接受用呢個密鑰簽署嘅 webhook。只喺供應商切換去新密鑰之後先做。</value></data>
   <data name="Sec.NewSecret.Provider.Tip" xml:space="preserve"><value>呢個密鑰所簽署 webhook 嘅供應商 — 對應 /webhooks/{provider} 路由。</value></data>
   <data name="Sec.NewSecret.Value" xml:space="preserve"><value>whsec_…</value></data>
@@ -1274,7 +1396,7 @@
   <data name="Subs.Col.Created" xml:space="preserve"><value>建立日期</value></data>
   <data name="Subs.Expand.Tip" xml:space="preserve"><value>顯示訂閱者、訂閱同續訂記錄。</value></data>
   <data name="Subs.Renew" xml:space="preserve"><value>續訂</value></data>
-  <data name="Subs.Renew.Tip" xml:space="preserve"><value>經付款通道收取下一個週期費用並推進訂閱。</value></data>
+  <data name="Subs.Renew.Tip" xml:space="preserve"><value>經付款通道收取目前週期費用並推進訂閱。未完結嘅週期要你確認提前收費之後先會收費。</value></data>
   <data name="Subs.Renew.Early" xml:space="preserve"><value>確認：提前收費（{0}）</value></data>
   <data name="Subs.Renew.Early.Tip" xml:space="preserve"><value>目前週期至 {0} 結束。確認後會即刻為該週期扣款，早於到期日。</value></data>
   <data name="Subs.Renew.Early.Back" xml:space="preserve"><value>暫時唔好</value></data>
@@ -1461,6 +1583,7 @@
   <data name="Home.Cash.Breakdown" xml:space="preserve">
     <value>點樣加埋</value>
   </data>
+  <data name="Home.Cash.Shipping" xml:space="preserve"><value>運費收入</value></data>
   <data name="Home.Cash.TaxCollected" xml:space="preserve">
     <value>已收稅款</value>
   </data>
@@ -1826,6 +1949,54 @@
   <data name="Nav.Currencies.Tip" xml:space="preserve">
     <value>管理支援嘅貨幣</value>
   </data>
+  <data name="Suppliers.Title" xml:space="preserve"><value>供應商</value></data>
+  <data name="Suppliers.Intro" xml:space="preserve"><value>管理供應商：編輯佢哋嘅資料、批准上架，同埋設定佢哋所供應每件產品/款式嘅供應商成本。</value></data>
+  <data name="Suppliers.Tenant" xml:space="preserve"><value>租戶</value></data>
+  <data name="Suppliers.Tenant.Tip" xml:space="preserve"><value>你所管理供應商所屬嘅租戶（GUID）。</value></data>
+  <data name="Suppliers.List" xml:space="preserve"><value>供應商</value></data>
+  <data name="Suppliers.Empty" xml:space="preserve"><value>呢個租戶搵唔到供應商。請先喺「實體」頁面為供應商辦理入駐。</value></data>
+  <data name="Suppliers.Status" xml:space="preserve"><value>狀態</value></data>
+  <data name="Suppliers.Manage" xml:space="preserve"><value>管理</value></data>
+  <data name="Suppliers.Manage.Tip" xml:space="preserve"><value>打開呢個供應商嚟編輯資料、批准同設定供應商成本。</value></data>
+  <data name="Suppliers.Approve" xml:space="preserve"><value>批准</value></data>
+  <data name="Suppliers.Approve.Tip" xml:space="preserve"><value>啟用呢個供應商（批准佢嘅入駐）。只有喺等緊批准嘅時候先用得。</value></data>
+  <data name="Suppliers.Details.Heading" xml:space="preserve"><value>詳情</value></data>
+  <data name="Suppliers.Field.LegalName" xml:space="preserve"><value>法定名稱</value></data>
+  <data name="Suppliers.Field.LegalName.Tip" xml:space="preserve"><value>供應商嘅註冊法定名稱。</value></data>
+  <data name="Suppliers.Field.TradingName" xml:space="preserve"><value>營業名稱</value></data>
+  <data name="Suppliers.Field.TradingName.Tip" xml:space="preserve"><value>供應商營業用嘅名稱（如果同法定名稱唔同）。</value></data>
+  <data name="Suppliers.Offers.Heading" xml:space="preserve"><value>供應嘅產品同款式</value></data>
+  <data name="Suppliers.Offers.Intro" xml:space="preserve"><value>呢個供應商負責嘅供應方案。按款式設定供應商成本（最小單位）— 只可以喺呢度編輯。</value></data>
+  <data name="Suppliers.Offers.Empty" xml:space="preserve"><value>呢個供應商暫時未供應任何產品。</value></data>
+  <data name="Suppliers.Offers.Col.Product" xml:space="preserve"><value>產品</value></data>
+  <data name="Suppliers.Offers.Col.Sku" xml:space="preserve"><value>款式 SKU</value></data>
+  <data name="Suppliers.Offers.Col.Currency" xml:space="preserve"><value>貨幣</value></data>
+  <data name="Suppliers.Offers.Col.Cost" xml:space="preserve"><value>供應商成本（最小單位）</value></data>
+  <data name="Suppliers.Offers.Col.Cost.Tip" xml:space="preserve"><value>呢個供應商為呢個款式收嘅費用，以最小單位計（例如仙）。</value></data>
+  <data name="Suppliers.Offers.Save.Tip" xml:space="preserve"><value>儲存呢一行嘅供應商成本。</value></data>
+  <data name="Suppliers.Offer.AllVariants" xml:space="preserve"><value>（所有款式）</value></data>
+  <data name="Suppliers.State.Draft" xml:space="preserve"><value>草稿</value></data>
+  <data name="Suppliers.State.PendingVerification" xml:space="preserve"><value>等緊驗證</value></data>
+  <data name="Suppliers.State.PendingApproval" xml:space="preserve"><value>等緊批准</value></data>
+  <data name="Suppliers.State.Active" xml:space="preserve"><value>啟用中</value></data>
+  <data name="Suppliers.State.Suspended" xml:space="preserve"><value>已暫停</value></data>
+  <data name="Suppliers.State.Archived" xml:space="preserve"><value>已封存</value></data>
+  <data name="Suppliers.State.None" xml:space="preserve"><value>未入駐</value></data>
+  <data name="Suppliers.Error.TenantGuid" xml:space="preserve"><value>租戶一定要係有效嘅 GUID。</value></data>
+  <data name="Suppliers.Info.Updated" xml:space="preserve"><value>供應商資料已更新。</value></data>
+  <data name="Suppliers.Error.UpdateFailed" xml:space="preserve"><value>更新唔到供應商：{0}</value></data>
+  <data name="Suppliers.Info.Approved" xml:space="preserve"><value>供應商已批准並啟用。</value></data>
+  <data name="Suppliers.Error.ApproveFailed" xml:space="preserve"><value>批准唔到供應商：{0}</value></data>
+  <data name="Suppliers.Info.CostSaved" xml:space="preserve"><value>已儲存「{0}」嘅供應商成本。</value></data>
+  <data name="Suppliers.Error.CostFailed" xml:space="preserve"><value>儲存唔到供應商成本：{0}</value></data>
+  <data name="Suppliers.Lifecycle.Heading" xml:space="preserve"><value>入駐生命週期</value></data>
+  <data name="Suppliers.Addr.WarehouseHint" xml:space="preserve"><value>倉庫地址用嚟支援「倉庫自取」結帳同供應商履行。喺呢度加。</value></data>
+  <data name="Suppliers.Requests.Heading" xml:space="preserve"><value>變更申請</value></data>
+  <data name="Suppliers.Requests.Empty" xml:space="preserve"><value>呢個供應商冇待處理嘅變更申請。</value></data>
+  <data name="Suppliers.Offers.Count" xml:space="preserve"><value>{0} 件產品 / 款式</value></data>
+  <data name="Suppliers.Info.Approved.Request" xml:space="preserve"><value>變更申請已批准。</value></data>
+  <data name="Offers.Field.SupplierCost" xml:space="preserve"><value>供應商成本（最小單位）</value></data>
+  <data name="Offers.Field.SupplierCost.Tip" xml:space="preserve"><value>供應商收嘅費用，以最小單位計。只可以喺「供應商」頁面編輯。</value></data>
   <data name="Country.Tip" xml:space="preserve"><value>國家/地區（ISO 3166）。喺完整清單度揀，唔使自己打。</value></data>
   <data name="Country.Group.Common" xml:space="preserve"><value>常用</value></data>
   <data name="Country.Group.All" xml:space="preserve"><value>所有國家/地區（ISO 3166）</value></data>

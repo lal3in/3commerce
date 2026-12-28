@@ -89,6 +89,12 @@
   <data name="Nav_Requests_Tooltip" xml:space="preserve">
     <value>Solicite cambios de usuario, contacto o cuenta bancaria del proveedor</value>
   </data>
+  <data name="Nav_Details" xml:space="preserve">
+    <value>Mis datos</value>
+  </data>
+  <data name="Nav_Details_Tooltip" xml:space="preserve">
+    <value>Consulte y mantenga el nombre legal/comercial, los contactos y las direcciones de su proveedor</value>
+  </data>
   <data name="Nav_Logout" xml:space="preserve">
     <value>Cerrar sesión</value>
   </data>
@@ -162,6 +168,51 @@
   </data>
   <data name="Login_Submit_Tooltip" xml:space="preserve">
     <value>Inicie sesión en el portal de proveedores</value>
+  </data>
+  <data name="Login_Error_Expired" xml:space="preserve">
+    <value>El cambio de contraseña caducó o la sesión terminó: vuelva a iniciar sesión con la contraseña temporal.</value>
+  </data>
+  <data name="ChangePassword_Title" xml:space="preserve">
+    <value>Elija una nueva contraseña</value>
+  </data>
+  <data name="ChangePassword_Intro" xml:space="preserve">
+    <value>Un operador restableció su contraseña. Elija una nueva para terminar de iniciar sesión: se cerraron todas las demás sesiones de esta cuenta.</value>
+  </data>
+  <data name="ChangePassword_Error_Mismatch" xml:space="preserve">
+    <value>Las nuevas contraseñas no coinciden.</value>
+  </data>
+  <data name="ChangePassword_Error_Rejected" xml:space="preserve">
+    <value>No aceptada: compruebe la contraseña temporal y elija una nueva contraseña de al menos 10 caracteres que sea distinta de ella.</value>
+  </data>
+  <data name="ChangePassword_Current" xml:space="preserve">
+    <value>Contraseña temporal</value>
+  </data>
+  <data name="ChangePassword_Current_Tooltip" xml:space="preserve">
+    <value>La contraseña de un solo uso que le dio el operador.</value>
+  </data>
+  <data name="ChangePassword_New" xml:space="preserve">
+    <value>Nueva contraseña</value>
+  </data>
+  <data name="ChangePassword_New_Tooltip" xml:space="preserve">
+    <value>Al menos 10 caracteres. Una frase de contraseña larga es más segura que una contraseña corta y compleja.</value>
+  </data>
+  <data name="ChangePassword_Confirm" xml:space="preserve">
+    <value>Confirmar nueva contraseña</value>
+  </data>
+  <data name="ChangePassword_Confirm_Tooltip" xml:space="preserve">
+    <value>Escriba de nuevo la nueva contraseña.</value>
+  </data>
+  <data name="ChangePassword_Submit" xml:space="preserve">
+    <value>Cambiar contraseña e iniciar sesión</value>
+  </data>
+  <data name="ChangePassword_Submit_Tooltip" xml:space="preserve">
+    <value>Guarda la nueva contraseña y termina el inicio de sesión.</value>
+  </data>
+  <data name="ChangePassword_Back" xml:space="preserve">
+    <value>Volver al inicio de sesión</value>
+  </data>
+  <data name="ChangePassword_Back_Tooltip" xml:space="preserve">
+    <value>Empiece de nuevo desde el formulario de inicio de sesión.</value>
   </data>
 
   <!-- Overview -->
@@ -264,6 +315,351 @@
   </data>
   <data name="Requests_Submitted" xml:space="preserve">
     <value>Solicitud de cambio registrada localmente. La persistencia del flujo de trabajo de aprobación está prevista para la Fase 6.</value>
+  </data>
+  <data name="Details_Title" xml:space="preserve">
+    <value>Mis datos</value>
+  </data>
+  <data name="Details_Intro" xml:space="preserve">
+    <value>Mantenga los datos de su proveedor. Durante el alta puede editarlos directamente; una vez aprobada su cuenta de proveedor, los cambios pasan por una solicitud de aprobación.</value>
+  </data>
+  <data name="Details_Loading" xml:space="preserve">
+    <value>Cargando…</value>
+  </data>
+  <data name="Details_NotFound" xml:space="preserve">
+    <value>No hay ningún registro de proveedor vinculado a su inicio de sesión. Contacte con el soporte de la plataforma.</value>
+  </data>
+  <data name="Details_State" xml:space="preserve">
+    <value>Estado del alta</value>
+  </data>
+  <data name="Details_EditableHint" xml:space="preserve">
+    <value>Su cuenta aún no está aprobada, así que puede editar estos datos directamente.</value>
+  </data>
+  <data name="Details_LockedHint" xml:space="preserve">
+    <value>Su cuenta está aprobada, así que estos datos son de solo lectura. Use «Solicitar un cambio» para proponer una actualización que la plataforma debe aprobar.</value>
+  </data>
+  <data name="Details_EditHeading" xml:space="preserve">
+    <value>Editar datos</value>
+  </data>
+  <data name="Details_ReadOnlyHeading" xml:space="preserve">
+    <value>Datos</value>
+  </data>
+  <data name="Details_LegalName" xml:space="preserve">
+    <value>Nombre legal</value>
+  </data>
+  <data name="Details_LegalName_Tooltip" xml:space="preserve">
+    <value>El nombre legal registrado de su empresa</value>
+  </data>
+  <data name="Details_TradingName" xml:space="preserve">
+    <value>Nombre comercial</value>
+  </data>
+  <data name="Details_TradingName_Tooltip" xml:space="preserve">
+    <value>El nombre comercial («que opera como»), si es distinto del nombre legal</value>
+  </data>
+  <data name="Details_Save" xml:space="preserve">
+    <value>Guardar</value>
+  </data>
+  <data name="Details_Saving" xml:space="preserve">
+    <value>Guardando…</value>
+  </data>
+  <data name="Details_Save_Tooltip" xml:space="preserve">
+    <value>Guarde estos datos</value>
+  </data>
+  <data name="Details_Saved" xml:space="preserve">
+    <value>Sus datos se guardaron.</value>
+  </data>
+  <data name="Details_SaveFailed" xml:space="preserve">
+    <value>No se pudieron guardar sus datos. Revíselos e inténtelo de nuevo.</value>
+  </data>
+  <data name="Details_RequestHeading" xml:space="preserve">
+    <value>Solicitar un cambio</value>
+  </data>
+  <data name="Details_RequestIntro" xml:space="preserve">
+    <value>Proponga nuevos valores y explique el motivo. Un administrador de la plataforma debe aprobar la solicitud antes de que surta efecto.</value>
+  </data>
+  <data name="Details_ProposedLegalName" xml:space="preserve">
+    <value>Nombre legal propuesto</value>
+  </data>
+  <data name="Details_ProposedTradingName" xml:space="preserve">
+    <value>Nombre comercial propuesto</value>
+  </data>
+  <data name="Details_RequestSummary" xml:space="preserve">
+    <value>Motivo del cambio</value>
+  </data>
+  <data name="Details_RequestSummary_Tooltip" xml:space="preserve">
+    <value>Explique por qué es necesario el cambio para que el revisor pueda aprobarlo</value>
+  </data>
+  <data name="Details_RequestSubmit" xml:space="preserve">
+    <value>Solicitar un cambio</value>
+  </data>
+  <data name="Details_RequestSubmit_Tooltip" xml:space="preserve">
+    <value>Envíe esta solicitud de cambio a la plataforma para su aprobación</value>
+  </data>
+  <data name="Details_RequestSubmitted" xml:space="preserve">
+    <value>Su solicitud de cambio se envió para su aprobación.</value>
+  </data>
+  <data name="Details_RequestFailed" xml:space="preserve">
+    <value>No se pudo enviar su solicitud de cambio. Revísela e inténtelo de nuevo.</value>
+  </data>
+  <data name="Details_Contacts" xml:space="preserve">
+    <value>Contactos</value>
+  </data>
+  <data name="Details_Addresses" xml:space="preserve">
+    <value>Direcciones</value>
+  </data>
+  <data name="Details_None" xml:space="preserve">
+    <value>Ninguno registrado.</value>
+  </data>
+  <data name="Details_MyRequests" xml:space="preserve">
+    <value>Mis solicitudes de cambio</value>
+  </data>
+  <data name="Details_NoRequests" xml:space="preserve">
+    <value>No tiene solicitudes de cambio.</value>
+  </data>
+  <data name="Details_Status_Pending" xml:space="preserve">
+    <value>Pendiente</value>
+  </data>
+  <data name="Details_Status_Approved" xml:space="preserve">
+    <value>Aprobada</value>
+  </data>
+  <data name="Details_Status_Rejected" xml:space="preserve">
+    <value>Rechazada</value>
+  </data>
+  <data name="Details_Validation_LegalName" xml:space="preserve">
+    <value>El nombre legal es obligatorio.</value>
+  </data>
+  <data name="Details_Validation_Summary" xml:space="preserve">
+    <value>Describa el cambio que solicita.</value>
+  </data>
+  <data name="Details_Identifiers" xml:space="preserve">
+    <value>Identificadores de registro</value>
+  </data>
+  <data name="Details_Identifiers_Intro" xml:space="preserve">
+    <value>Los números de registro de su empresa, como su ABN y ACN.</value>
+  </data>
+  <data name="Details_IdType_Abn" xml:space="preserve">
+    <value>ABN</value>
+  </data>
+  <data name="Details_IdType_Acn" xml:space="preserve">
+    <value>ACN</value>
+  </data>
+  <data name="Details_IdType_Gst" xml:space="preserve">
+    <value>GST</value>
+  </data>
+  <data name="Details_IdType_Other" xml:space="preserve">
+    <value>Otro</value>
+  </data>
+  <data name="Details_Ident_Verified" xml:space="preserve">
+    <value>Verificado</value>
+  </data>
+  <data name="Details_Ident_Unverified" xml:space="preserve">
+    <value>Pendiente de verificación</value>
+  </data>
+  <data name="Details_Ident_Type_Tooltip" xml:space="preserve">
+    <value>El tipo de identificador de registro que está añadiendo</value>
+  </data>
+  <data name="Details_Ident_Value" xml:space="preserve">
+    <value>Número de identificador</value>
+  </data>
+  <data name="Details_Ident_Value_Tooltip" xml:space="preserve">
+    <value>El valor del identificador, p. ej. un ABN de 11 dígitos</value>
+  </data>
+  <data name="Details_Ident_Add" xml:space="preserve">
+    <value>Añadir identificador</value>
+  </data>
+  <data name="Details_Ident_Add_Tooltip" xml:space="preserve">
+    <value>Añada este identificador de registro a su registro de proveedor</value>
+  </data>
+  <data name="Details_Ident_Added" xml:space="preserve">
+    <value>Identificador añadido. El soporte de la plataforma lo verifica antes de completar el alta.</value>
+  </data>
+  <data name="Details_Ident_Failed" xml:space="preserve">
+    <value>No se pudo añadir el identificador. Compruebe el valor e inténtelo de nuevo.</value>
+  </data>
+  <data name="Details_Ident_Validation_Value" xml:space="preserve">
+    <value>Introduzca el número de identificador.</value>
+  </data>
+  <data name="Details_Ident_LockedHint" xml:space="preserve">
+    <value>Los identificadores son de solo lectura ahora que su cuenta de proveedor está aprobada. Use «Solicitar un cambio» arriba para proponer una actualización que la plataforma debe aprobar.</value>
+  </data>
+  <data name="Nav_Warehouse" xml:space="preserve">
+    <value>Almacén</value>
+  </data>
+  <data name="Nav_Warehouse_Tooltip" xml:space="preserve">
+    <value>Consulte y gestione la dirección de su almacén.</value>
+  </data>
+  <data name="Nav_Orders" xml:space="preserve">
+    <value>Pedidos</value>
+  </data>
+  <data name="Nav_Orders_Tooltip" xml:space="preserve">
+    <value>Vea los pedidos que gestiona y márquelos como entregados.</value>
+  </data>
+  <data name="Warehouse_Title" xml:space="preserve">
+    <value>Almacén</value>
+  </data>
+  <data name="Warehouse_Intro" xml:space="preserve">
+    <value>La dirección desde la que se recoge su stock gestionado en almacén. Los compradores que eligen «Recoger en el almacén» recogen aquí su pedido.</value>
+  </data>
+  <data name="Warehouse_Loading" xml:space="preserve">
+    <value>Cargando su almacén…</value>
+  </data>
+  <data name="Warehouse_NotFound" xml:space="preserve">
+    <value>No pudimos encontrar su registro de proveedor.</value>
+  </data>
+  <data name="Warehouse_State" xml:space="preserve">
+    <value>Estado</value>
+  </data>
+  <data name="Warehouse_EditableHint" xml:space="preserve">
+    <value>Puede editar la dirección de su almacén directamente hasta que se apruebe su cuenta.</value>
+  </data>
+  <data name="Warehouse_LockedHint" xml:space="preserve">
+    <value>Su cuenta está aprobada, así que los cambios del almacén pasan ahora por una solicitud de cambio para su revisión.</value>
+  </data>
+  <data name="Warehouse_Current" xml:space="preserve">
+    <value>Dirección actual del almacén</value>
+  </data>
+  <data name="Warehouse_None" xml:space="preserve">
+    <value>Aún no hay ninguna dirección de almacén registrada.</value>
+  </data>
+  <data name="Warehouse_EditHeading" xml:space="preserve">
+    <value>Establecer la dirección del almacén</value>
+  </data>
+  <data name="Warehouse_RequestHeading" xml:space="preserve">
+    <value>Solicitar un cambio de dirección del almacén</value>
+  </data>
+  <data name="Warehouse_RequestIntro" xml:space="preserve">
+    <value>Proponga una nueva dirección de almacén. Un administrador de la plataforma la revisa y aprueba antes de que surta efecto.</value>
+  </data>
+  <data name="Warehouse_Line1" xml:space="preserve">
+    <value>Línea de dirección 1</value>
+  </data>
+  <data name="Warehouse_Line1_Tooltip" xml:space="preserve">
+    <value>Dirección postal de su almacén.</value>
+  </data>
+  <data name="Warehouse_Line2" xml:space="preserve">
+    <value>Línea de dirección 2 (opcional)</value>
+  </data>
+  <data name="Warehouse_Line2_Tooltip" xml:space="preserve">
+    <value>Unidad, oficina o edificio: opcional.</value>
+  </data>
+  <data name="Warehouse_City" xml:space="preserve">
+    <value>Ciudad</value>
+  </data>
+  <data name="Warehouse_City_Tooltip" xml:space="preserve">
+    <value>Ciudad o barrio de su almacén.</value>
+  </data>
+  <data name="Warehouse_Region" xml:space="preserve">
+    <value>Región / estado (opcional)</value>
+  </data>
+  <data name="Warehouse_Region_Tooltip" xml:space="preserve">
+    <value>Estado, provincia o región: opcional.</value>
+  </data>
+  <data name="Warehouse_Postcode" xml:space="preserve">
+    <value>Código postal</value>
+  </data>
+  <data name="Warehouse_Postcode_Tooltip" xml:space="preserve">
+    <value>Código postal o ZIP de su almacén.</value>
+  </data>
+  <data name="Warehouse_Country" xml:space="preserve">
+    <value>País (código de 2 letras)</value>
+  </data>
+  <data name="Warehouse_Country_Tooltip" xml:space="preserve">
+    <value>Código de país ISO 3166-1 alfa-2, p. ej. AU.</value>
+  </data>
+  <data name="Warehouse_RequestSummary" xml:space="preserve">
+    <value>Motivo del cambio</value>
+  </data>
+  <data name="Warehouse_RequestSummary_Tooltip" xml:space="preserve">
+    <value>Describa brevemente por qué cambia la dirección del almacén.</value>
+  </data>
+  <data name="Warehouse_Save" xml:space="preserve">
+    <value>Guardar la dirección del almacén</value>
+  </data>
+  <data name="Warehouse_Save_Tooltip" xml:space="preserve">
+    <value>Guarde la dirección de su almacén.</value>
+  </data>
+  <data name="Warehouse_Saving" xml:space="preserve">
+    <value>Guardando…</value>
+  </data>
+  <data name="Warehouse_Saved" xml:space="preserve">
+    <value>Dirección del almacén guardada.</value>
+  </data>
+  <data name="Warehouse_SaveFailed" xml:space="preserve">
+    <value>No se pudo guardar la dirección del almacén. Inténtelo de nuevo.</value>
+  </data>
+  <data name="Warehouse_RequestSubmit" xml:space="preserve">
+    <value>Enviar solicitud de cambio</value>
+  </data>
+  <data name="Warehouse_RequestSubmit_Tooltip" xml:space="preserve">
+    <value>Envíe este cambio de almacén para que lo revise un administrador.</value>
+  </data>
+  <data name="Warehouse_RequestSubmitted" xml:space="preserve">
+    <value>Solicitud de cambio enviada para su revisión.</value>
+  </data>
+  <data name="Warehouse_RequestFailed" xml:space="preserve">
+    <value>No se pudo enviar la solicitud de cambio. Inténtelo de nuevo.</value>
+  </data>
+  <data name="Warehouse_Validation_Address" xml:space="preserve">
+    <value>Introduzca una dirección completa, incluido un código de país de 2 letras.</value>
+  </data>
+  <data name="Warehouse_Validation_Summary" xml:space="preserve">
+    <value>Describa el cambio que solicita.</value>
+  </data>
+  <data name="Orders_Title" xml:space="preserve">
+    <value>Pedidos</value>
+  </data>
+  <data name="Orders_Intro" xml:space="preserve">
+    <value>Pedidos que incluyen artículos que usted gestiona. Marque un pedido como entregado cuando el comprador lo haya recibido o recogido.</value>
+  </data>
+  <data name="Orders_Loading" xml:space="preserve">
+    <value>Cargando sus pedidos…</value>
+  </data>
+  <data name="Orders_None" xml:space="preserve">
+    <value>Aún no hay pedidos que gestionar.</value>
+  </data>
+  <data name="Orders_Number" xml:space="preserve">
+    <value>Pedido</value>
+  </data>
+  <data name="Orders_Items" xml:space="preserve">
+    <value>Artículos</value>
+  </data>
+  <data name="Orders_Delivery" xml:space="preserve">
+    <value>Entrega</value>
+  </data>
+  <data name="Orders_Status" xml:space="preserve">
+    <value>Estado</value>
+  </data>
+  <data name="Orders_Collect" xml:space="preserve">
+    <value>Recoger en el almacén</value>
+  </data>
+  <data name="Orders_Shipped" xml:space="preserve">
+    <value>Enviado</value>
+  </data>
+  <data name="Orders_MarkDelivered" xml:space="preserve">
+    <value>Marcar como entregado</value>
+  </data>
+  <data name="Orders_MarkDelivered_Tooltip" xml:space="preserve">
+    <value>Registre este pedido como entregado al comprador.</value>
+  </data>
+  <data name="Orders_Marking" xml:space="preserve">
+    <value>Marcando…</value>
+  </data>
+  <data name="Orders_MarkedDelivered" xml:space="preserve">
+    <value>Pedido marcado como entregado.</value>
+  </data>
+  <data name="Orders_MarkFailed" xml:space="preserve">
+    <value>No se pudo marcar el pedido como entregado. Inténtelo de nuevo.</value>
+  </data>
+  <data name="Orders_Status_Confirmed" xml:space="preserve">
+    <value>Confirmado</value>
+  </data>
+  <data name="Orders_Status_Delivered" xml:space="preserve">
+    <value>Entregado</value>
+  </data>
+  <data name="Orders_Status_Cancelled" xml:space="preserve">
+    <value>Cancelado</value>
+  </data>
+  <data name="Orders_Status_Refunded" xml:space="preserve">
+    <value>Reembolsado</value>
   </data>
 
   <!-- Error -->

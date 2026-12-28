@@ -620,8 +620,8 @@
 #   A3zz24 Unit · admin UI safety (ADR-0104, audit E13; src/Admin/tests AdminPermissionsTests + ResxCompletenessTests): the
 #       operator is offered refunds / subscription renew+cancel / role management only with payment.refund /
 #       subscription.manage / rbac.role.manage (platform-only keys need platform staff; an unreadable answer denies and is
-#       re-asked; read once per circuit); every admin string key exists in all 6 locales except the shrink-only
-#       ResxKnownUntranslated.txt list; live: e2e-admin/destructive-confirm.spec.ts (Catalog Delete, Xero mapping Delete,
+#       re-asked; read once per circuit); every admin string key exists in all 6 locales (no allowlist since audit
+#       E19 — see A3zz28); live: e2e-admin/destructive-confirm.spec.ts (Catalog Delete, Xero mapping Delete,
 #       Subscriptions Cancel arm to a "Confirm?" and disarm on focus loss) runs with the L20 admin specs
 #   A3zz26 Static · test hygiene (audit E15; scripts/check-test-hygiene.sh, also run by the unit lane as TestHygieneTests):
 #       the GENERATED TEST INVENTORY at the end of this checklist names every *Tests.cs class (by project + the stage that
@@ -642,6 +642,14 @@
 #       EuDistanceRenewalConsumerTests (a cross-border renewal counts once + is announced), FulfillmentConsumerTests
 #       (OrderDelivered closes the order's shipments; a duplicated store gets the source's carriers once) and
 #       WorkflowProjectionConsumerTests (run upsert, one registry row per service job)
+#   A3zz28 Unit · portal i18n completeness (ADR-0104 amendment, audit E19; src/Admin/tests ResxCompletenessTests +
+#       src/SupplierPortal/tests SupplierResxCompletenessTests, rules shared in src/Admin/tests/ResxLocaleChecks.cs): in
+#       BOTH Blazor portals every English key is present and non-empty in de/es/fr/yue/zh, no locale keeps a dead key, the
+#       composite-format placeholders ({0}, {1:N0}) match the English text, the checked locales are exactly the shipped
+#       resx files, and the supplier portal's language switcher (Localization:SupportedCultures) offers every one of them;
+#       live: e2e-admin/i18n-locales.spec.ts (Suppliers, Orders + Ledger filters in de/fr/zh) and
+#       e2e-supplier/supplier-i18n-locales.spec.ts (switcher lists 6; My details, Warehouse, Orders in de/es/yue) run with
+#       the L20 specs — translated text from the resx, no English fallback, no horizontal overflow
 #   A4rt Integration · Valkey spans on StackExchange.Redis 3 (audit E17, ADR-0107; RedisTracingTests, real Redis): with
 #       Telemetry:Redis:Tracing on, a SET issued inside a trace through the production AddRedis + AddServiceTelemetry wiring
 #       yields one span from the beta instrumentation's source, in the issuing trace (the beta is built against 2.x)
@@ -1486,7 +1494,7 @@
 #   src/Services/Workflow/tests — A3 unit lane:
 #       WorkflowProjectionConsumerTests WorkflowRunTests
 #   src/SupplierPortal/tests — A3 unit lane:
-#       SupplierSessionTests
+#       SupplierResxCompletenessTests SupplierSessionTests
 #   src/Workers/Notifications/tests — A3 unit lane:
 #       AccountAndSupportEmailConsumerTests
 #   tests/3commerce.IntegrationTests — A3 unit lane + A4–A6 integration (Category=Integration):
@@ -1557,16 +1565,16 @@
 #       catalog-variant-spacing.spec.ts commerce-ops-discount.spec.ts commerce-ops-duplicated-from.spec.ts
 #       commerce-ops-publication.spec.ts currencies.spec.ts currency-coverage.spec.ts
 #       currency-variable-decimals.spec.ts dashboard-cash-breakdown.spec.ts destructive-confirm.spec.ts
-#       financials-chart.spec.ts financials.spec.ts ledger-filters.spec.ts ledger-storefront-column.spec.ts
-#       mission-control-run-now.spec.ts mission-control.spec.ts offer-form-dropdowns.spec.ts
-#       offer-storefront-pricing.spec.ts offers-product-search.spec.ts offers-storefront-window.spec.ts
-#       offers-title-modal.spec.ts operations.spec.ts orders-storefront-filters.spec.ts promotions-admin.spec.ts
-#       screenshots.spec.ts security-headers.spec.ts seller-identity.spec.ts step-up.spec.ts
-#       storefront-lifecycle.spec.ts subscription-charge-refund.spec.ts subscriptions.spec.ts supplier-console.spec.ts
-#       suppliers.spec.ts webhook-secrets.spec.ts xero-target.spec.ts
+#       financials-chart.spec.ts financials.spec.ts i18n-locales.spec.ts ledger-filters.spec.ts
+#       ledger-storefront-column.spec.ts mission-control-run-now.spec.ts mission-control.spec.ts
+#       offer-form-dropdowns.spec.ts offer-storefront-pricing.spec.ts offers-product-search.spec.ts
+#       offers-storefront-window.spec.ts offers-title-modal.spec.ts operations.spec.ts
+#       orders-storefront-filters.spec.ts promotions-admin.spec.ts screenshots.spec.ts security-headers.spec.ts
+#       seller-identity.spec.ts step-up.spec.ts storefront-lifecycle.spec.ts subscription-charge-refund.spec.ts
+#       subscriptions.spec.ts supplier-console.spec.ts suppliers.spec.ts webhook-secrets.spec.ts xero-target.spec.ts
 #   src/Storefront/e2e-supplier — L20 Playwright (project supplier):
-#       supplier-details.spec.ts supplier-identifiers.spec.ts supplier-orders-deliver.spec.ts
-#       supplier-warehouse.spec.ts supplier.spec.ts
+#       supplier-details.spec.ts supplier-i18n-locales.spec.ts supplier-identifiers.spec.ts
+#       supplier-orders-deliver.spec.ts supplier-warehouse.spec.ts supplier.spec.ts
 #   END GENERATED TEST INVENTORY
 # ─────────────────────────────────────────────────────────────────────────────
 
@@ -2044,6 +2052,14 @@ run_automated() {
     | grep -q 'Failed: *0' || e15=0
   if [ "$e15" = 1 ]; then pass "A3zz27 untested parts get tests"; else fail "A3zz27 untested parts get tests"; fi
 
+  stage "A3zz28 Portal i18n completeness (ADR-0104, audit E19) — Admin + SupplierPortal resx: every key, no dead keys, placeholders"
+  local e19=1
+  dotnet test "$ROOT/src/Admin/tests/3commerce.Admin.Tests.csproj" --no-build --filter 'FullyQualifiedName~ResxCompletenessTests' 2>&1 \
+    | grep -q 'Failed: *0' || e19=0
+  dotnet test "$ROOT/src/SupplierPortal/tests/3commerce.SupplierPortal.Tests.csproj" --no-build \
+    --filter 'FullyQualifiedName~SupplierResxCompletenessTests' 2>&1 | grep -q 'Failed: *0' || e19=0
+  if [ "$e19" = 1 ]; then pass "A3zz28 portal i18n completeness"; else fail "A3zz28 portal i18n completeness"; fi
+
   stage "A4–A6  Integration tests (Testcontainers — Docker required)"
   local out; out="$(dotnet test "$ROOT/tests/3commerce.IntegrationTests" --no-build --filter 'Category=Integration' 2>&1)"
   # The whole run is kept: a one-off failure must be diagnosable after the fact, not only by a rerun that passes.
@@ -2299,9 +2315,12 @@ run_live() {
   else
     echo "  WARNING: admin DLL not found at $admin_dll — admin E2E will be skipped"
   fi
+  # --contentRoot: the portal reads its appsettings.json from the content root, which defaults to the CURRENT directory
+  # ($ROOT) for `dotnet <dll>` — without it Localization:SupportedCultures is unset and the switcher offers only English
+  # (audit E19). `dotnet run` (run-all.sh) and the container (WORKDIR /app) already start in the right directory.
   local supplier_dll="$ROOT/src/SupplierPortal/bin/Debug/net10.0/3commerce.SupplierPortal.dll"
   if [[ -f "$supplier_dll" ]]; then
-    ( OTEL_EXPORTER_OTLP_ENDPOINT="${OTEL_EXPORTER_OTLP_ENDPOINT-http://localhost:4317}" SENTRY_DSN="${SENTRY_DSN-$(glitchtip_dsn backend)}" ASPNETCORE_URLS="http://localhost:5300" ASPNETCORE_ENVIRONMENT=Development dotnet "$supplier_dll" >"$ROOT/.run/supplier-portal.log" 2>&1 & )
+    ( OTEL_EXPORTER_OTLP_ENDPOINT="${OTEL_EXPORTER_OTLP_ENDPOINT-http://localhost:4317}" SENTRY_DSN="${SENTRY_DSN-$(glitchtip_dsn backend)}" ASPNETCORE_URLS="http://localhost:5300" ASPNETCORE_ENVIRONMENT=Development dotnet "$supplier_dll" --contentRoot "$ROOT/src/SupplierPortal" >"$ROOT/.run/supplier-portal.log" 2>&1 & )
   else
     echo "  WARNING: supplier portal DLL not found at $supplier_dll — supplier E2E will be skipped"
   fi

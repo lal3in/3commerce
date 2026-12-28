@@ -89,6 +89,12 @@
   <data name="Nav_Requests_Tooltip" xml:space="preserve">
     <value>申请供应商用户、联系人或银行账户变更</value>
   </data>
+  <data name="Nav_Details" xml:space="preserve">
+    <value>我的资料</value>
+  </data>
+  <data name="Nav_Details_Tooltip" xml:space="preserve">
+    <value>查看并维护您供应商的法定名称/商号、联系人和地址</value>
+  </data>
   <data name="Nav_Logout" xml:space="preserve">
     <value>退出登录</value>
   </data>
@@ -162,6 +168,51 @@
   </data>
   <data name="Login_Submit_Tooltip" xml:space="preserve">
     <value>登录供应商门户</value>
+  </data>
+  <data name="Login_Error_Expired" xml:space="preserve">
+    <value>密码修改已超时或会话已结束——请使用临时密码重新登录。</value>
+  </data>
+  <data name="ChangePassword_Title" xml:space="preserve">
+    <value>设置新密码</value>
+  </data>
+  <data name="ChangePassword_Intro" xml:space="preserve">
+    <value>您的密码已由运营人员重置。请设置新密码以完成登录——此账户的其他所有会话均已退出。</value>
+  </data>
+  <data name="ChangePassword_Error_Mismatch" xml:space="preserve">
+    <value>两次输入的新密码不一致。</value>
+  </data>
+  <data name="ChangePassword_Error_Rejected" xml:space="preserve">
+    <value>未通过：请检查临时密码，并设置至少 10 个字符且与临时密码不同的新密码。</value>
+  </data>
+  <data name="ChangePassword_Current" xml:space="preserve">
+    <value>临时密码</value>
+  </data>
+  <data name="ChangePassword_Current_Tooltip" xml:space="preserve">
+    <value>运营人员提供给您的一次性密码。</value>
+  </data>
+  <data name="ChangePassword_New" xml:space="preserve">
+    <value>新密码</value>
+  </data>
+  <data name="ChangePassword_New_Tooltip" xml:space="preserve">
+    <value>至少 10 个字符。较长的密码短语比简短的复杂密码更安全。</value>
+  </data>
+  <data name="ChangePassword_Confirm" xml:space="preserve">
+    <value>确认新密码</value>
+  </data>
+  <data name="ChangePassword_Confirm_Tooltip" xml:space="preserve">
+    <value>再次输入新密码。</value>
+  </data>
+  <data name="ChangePassword_Submit" xml:space="preserve">
+    <value>修改密码并登录</value>
+  </data>
+  <data name="ChangePassword_Submit_Tooltip" xml:space="preserve">
+    <value>保存新密码并完成登录。</value>
+  </data>
+  <data name="ChangePassword_Back" xml:space="preserve">
+    <value>返回登录</value>
+  </data>
+  <data name="ChangePassword_Back_Tooltip" xml:space="preserve">
+    <value>从登录表单重新开始。</value>
   </data>
 
   <!-- Overview -->
@@ -264,6 +315,351 @@
   </data>
   <data name="Requests_Submitted" xml:space="preserve">
     <value>变更申请已在本地记录。审批工作流持久化计划在第 6 阶段实现。</value>
+  </data>
+  <data name="Details_Title" xml:space="preserve">
+    <value>我的资料</value>
+  </data>
+  <data name="Details_Intro" xml:space="preserve">
+    <value>维护您的供应商资料。入驻期间您可以直接编辑；供应商账户获批后，修改需通过审批申请。</value>
+  </data>
+  <data name="Details_Loading" xml:space="preserve">
+    <value>加载中…</value>
+  </data>
+  <data name="Details_NotFound" xml:space="preserve">
+    <value>您的登录未关联任何供应商记录。请联系平台支持团队。</value>
+  </data>
+  <data name="Details_State" xml:space="preserve">
+    <value>入驻状态</value>
+  </data>
+  <data name="Details_EditableHint" xml:space="preserve">
+    <value>您的账户尚未获批，因此可以直接编辑这些资料。</value>
+  </data>
+  <data name="Details_LockedHint" xml:space="preserve">
+    <value>您的账户已获批，因此这些资料为只读。请使用“申请变更”提交更新，由平台审批。</value>
+  </data>
+  <data name="Details_EditHeading" xml:space="preserve">
+    <value>编辑资料</value>
+  </data>
+  <data name="Details_ReadOnlyHeading" xml:space="preserve">
+    <value>资料</value>
+  </data>
+  <data name="Details_LegalName" xml:space="preserve">
+    <value>法定名称</value>
+  </data>
+  <data name="Details_LegalName_Tooltip" xml:space="preserve">
+    <value>贵公司的注册法定名称</value>
+  </data>
+  <data name="Details_TradingName" xml:space="preserve">
+    <value>商号</value>
+  </data>
+  <data name="Details_TradingName_Tooltip" xml:space="preserve">
+    <value>经营名称（若与法定名称不同）</value>
+  </data>
+  <data name="Details_Save" xml:space="preserve">
+    <value>保存</value>
+  </data>
+  <data name="Details_Saving" xml:space="preserve">
+    <value>正在保存…</value>
+  </data>
+  <data name="Details_Save_Tooltip" xml:space="preserve">
+    <value>保存这些资料</value>
+  </data>
+  <data name="Details_Saved" xml:space="preserve">
+    <value>您的资料已保存。</value>
+  </data>
+  <data name="Details_SaveFailed" xml:space="preserve">
+    <value>无法保存您的资料。请检查后重试。</value>
+  </data>
+  <data name="Details_RequestHeading" xml:space="preserve">
+    <value>申请变更</value>
+  </data>
+  <data name="Details_RequestIntro" xml:space="preserve">
+    <value>提出新的值并说明原因。申请须经平台管理员批准后才会生效。</value>
+  </data>
+  <data name="Details_ProposedLegalName" xml:space="preserve">
+    <value>拟用法定名称</value>
+  </data>
+  <data name="Details_ProposedTradingName" xml:space="preserve">
+    <value>拟用商号</value>
+  </data>
+  <data name="Details_RequestSummary" xml:space="preserve">
+    <value>变更原因</value>
+  </data>
+  <data name="Details_RequestSummary_Tooltip" xml:space="preserve">
+    <value>说明为何需要此变更，以便审核人批准</value>
+  </data>
+  <data name="Details_RequestSubmit" xml:space="preserve">
+    <value>申请变更</value>
+  </data>
+  <data name="Details_RequestSubmit_Tooltip" xml:space="preserve">
+    <value>将此变更申请发送至平台审批</value>
+  </data>
+  <data name="Details_RequestSubmitted" xml:space="preserve">
+    <value>您的变更申请已提交审批。</value>
+  </data>
+  <data name="Details_RequestFailed" xml:space="preserve">
+    <value>无法提交您的变更申请。请检查后重试。</value>
+  </data>
+  <data name="Details_Contacts" xml:space="preserve">
+    <value>联系人</value>
+  </data>
+  <data name="Details_Addresses" xml:space="preserve">
+    <value>地址</value>
+  </data>
+  <data name="Details_None" xml:space="preserve">
+    <value>暂无记录。</value>
+  </data>
+  <data name="Details_MyRequests" xml:space="preserve">
+    <value>我的变更申请</value>
+  </data>
+  <data name="Details_NoRequests" xml:space="preserve">
+    <value>您没有变更申请。</value>
+  </data>
+  <data name="Details_Status_Pending" xml:space="preserve">
+    <value>待处理</value>
+  </data>
+  <data name="Details_Status_Approved" xml:space="preserve">
+    <value>已批准</value>
+  </data>
+  <data name="Details_Status_Rejected" xml:space="preserve">
+    <value>已拒绝</value>
+  </data>
+  <data name="Details_Validation_LegalName" xml:space="preserve">
+    <value>法定名称为必填项。</value>
+  </data>
+  <data name="Details_Validation_Summary" xml:space="preserve">
+    <value>请描述您申请的变更。</value>
+  </data>
+  <data name="Details_Identifiers" xml:space="preserve">
+    <value>注册标识</value>
+  </data>
+  <data name="Details_Identifiers_Intro" xml:space="preserve">
+    <value>贵公司的注册号码，例如 ABN 和 ACN。</value>
+  </data>
+  <data name="Details_IdType_Abn" xml:space="preserve">
+    <value>ABN</value>
+  </data>
+  <data name="Details_IdType_Acn" xml:space="preserve">
+    <value>ACN</value>
+  </data>
+  <data name="Details_IdType_Gst" xml:space="preserve">
+    <value>GST</value>
+  </data>
+  <data name="Details_IdType_Other" xml:space="preserve">
+    <value>其他</value>
+  </data>
+  <data name="Details_Ident_Verified" xml:space="preserve">
+    <value>已验证</value>
+  </data>
+  <data name="Details_Ident_Unverified" xml:space="preserve">
+    <value>待验证</value>
+  </data>
+  <data name="Details_Ident_Type_Tooltip" xml:space="preserve">
+    <value>您要添加的注册标识类型</value>
+  </data>
+  <data name="Details_Ident_Value" xml:space="preserve">
+    <value>标识号码</value>
+  </data>
+  <data name="Details_Ident_Value_Tooltip" xml:space="preserve">
+    <value>标识的值，例如 11 位的 ABN</value>
+  </data>
+  <data name="Details_Ident_Add" xml:space="preserve">
+    <value>添加标识</value>
+  </data>
+  <data name="Details_Ident_Add_Tooltip" xml:space="preserve">
+    <value>将此注册标识添加到您的供应商记录</value>
+  </data>
+  <data name="Details_Ident_Added" xml:space="preserve">
+    <value>标识已添加。平台支持团队会在入驻完成前进行验证。</value>
+  </data>
+  <data name="Details_Ident_Failed" xml:space="preserve">
+    <value>无法添加标识。请检查该值后重试。</value>
+  </data>
+  <data name="Details_Ident_Validation_Value" xml:space="preserve">
+    <value>请输入标识号码。</value>
+  </data>
+  <data name="Details_Ident_LockedHint" xml:space="preserve">
+    <value>您的供应商账户已获批，标识现为只读。请使用上方的“申请变更”提交更新，由平台审批。</value>
+  </data>
+  <data name="Nav_Warehouse" xml:space="preserve">
+    <value>仓库</value>
+  </data>
+  <data name="Nav_Warehouse_Tooltip" xml:space="preserve">
+    <value>查看并管理您的仓库地址。</value>
+  </data>
+  <data name="Nav_Orders" xml:space="preserve">
+    <value>订单</value>
+  </data>
+  <data name="Nav_Orders_Tooltip" xml:space="preserve">
+    <value>查看由您履约的订单并将其标记为已送达。</value>
+  </data>
+  <data name="Warehouse_Title" xml:space="preserve">
+    <value>仓库</value>
+  </data>
+  <data name="Warehouse_Intro" xml:space="preserve">
+    <value>您仓库履约库存的取货地址。选择“仓库自提”的顾客会在此处提取订单。</value>
+  </data>
+  <data name="Warehouse_Loading" xml:space="preserve">
+    <value>正在加载您的仓库…</value>
+  </data>
+  <data name="Warehouse_NotFound" xml:space="preserve">
+    <value>找不到您的供应商记录。</value>
+  </data>
+  <data name="Warehouse_State" xml:space="preserve">
+    <value>状态</value>
+  </data>
+  <data name="Warehouse_EditableHint" xml:space="preserve">
+    <value>在账户获批之前，您可以直接编辑仓库地址。</value>
+  </data>
+  <data name="Warehouse_LockedHint" xml:space="preserve">
+    <value>您的账户已获批，因此仓库变更现在需通过变更申请进行审核。</value>
+  </data>
+  <data name="Warehouse_Current" xml:space="preserve">
+    <value>当前仓库地址</value>
+  </data>
+  <data name="Warehouse_None" xml:space="preserve">
+    <value>尚未登记仓库地址。</value>
+  </data>
+  <data name="Warehouse_EditHeading" xml:space="preserve">
+    <value>设置仓库地址</value>
+  </data>
+  <data name="Warehouse_RequestHeading" xml:space="preserve">
+    <value>申请变更仓库地址</value>
+  </data>
+  <data name="Warehouse_RequestIntro" xml:space="preserve">
+    <value>提出新的仓库地址。平台管理员审核并批准后才会生效。</value>
+  </data>
+  <data name="Warehouse_Line1" xml:space="preserve">
+    <value>地址第 1 行</value>
+  </data>
+  <data name="Warehouse_Line1_Tooltip" xml:space="preserve">
+    <value>您仓库的街道地址。</value>
+  </data>
+  <data name="Warehouse_Line2" xml:space="preserve">
+    <value>地址第 2 行（可选）</value>
+  </data>
+  <data name="Warehouse_Line2_Tooltip" xml:space="preserve">
+    <value>单元、套房或楼宇——可选。</value>
+  </data>
+  <data name="Warehouse_City" xml:space="preserve">
+    <value>城市</value>
+  </data>
+  <data name="Warehouse_City_Tooltip" xml:space="preserve">
+    <value>您仓库所在的城市或区域。</value>
+  </data>
+  <data name="Warehouse_Region" xml:space="preserve">
+    <value>地区 / 州（可选）</value>
+  </data>
+  <data name="Warehouse_Region_Tooltip" xml:space="preserve">
+    <value>州、省或地区——可选。</value>
+  </data>
+  <data name="Warehouse_Postcode" xml:space="preserve">
+    <value>邮政编码</value>
+  </data>
+  <data name="Warehouse_Postcode_Tooltip" xml:space="preserve">
+    <value>您仓库的邮政编码或 ZIP 码。</value>
+  </data>
+  <data name="Warehouse_Country" xml:space="preserve">
+    <value>国家/地区（2 位代码）</value>
+  </data>
+  <data name="Warehouse_Country_Tooltip" xml:space="preserve">
+    <value>ISO 3166-1 alpha-2 国家/地区代码，例如 AU。</value>
+  </data>
+  <data name="Warehouse_RequestSummary" xml:space="preserve">
+    <value>变更原因</value>
+  </data>
+  <data name="Warehouse_RequestSummary_Tooltip" xml:space="preserve">
+    <value>简要说明仓库地址变更的原因。</value>
+  </data>
+  <data name="Warehouse_Save" xml:space="preserve">
+    <value>保存仓库地址</value>
+  </data>
+  <data name="Warehouse_Save_Tooltip" xml:space="preserve">
+    <value>保存您的仓库地址。</value>
+  </data>
+  <data name="Warehouse_Saving" xml:space="preserve">
+    <value>正在保存…</value>
+  </data>
+  <data name="Warehouse_Saved" xml:space="preserve">
+    <value>仓库地址已保存。</value>
+  </data>
+  <data name="Warehouse_SaveFailed" xml:space="preserve">
+    <value>无法保存仓库地址。请重试。</value>
+  </data>
+  <data name="Warehouse_RequestSubmit" xml:space="preserve">
+    <value>提交变更申请</value>
+  </data>
+  <data name="Warehouse_RequestSubmit_Tooltip" xml:space="preserve">
+    <value>将此仓库变更发送给管理员审核。</value>
+  </data>
+  <data name="Warehouse_RequestSubmitted" xml:space="preserve">
+    <value>变更申请已提交审核。</value>
+  </data>
+  <data name="Warehouse_RequestFailed" xml:space="preserve">
+    <value>无法提交变更申请。请重试。</value>
+  </data>
+  <data name="Warehouse_Validation_Address" xml:space="preserve">
+    <value>请输入完整地址，包括 2 位国家/地区代码。</value>
+  </data>
+  <data name="Warehouse_Validation_Summary" xml:space="preserve">
+    <value>请描述您申请的变更。</value>
+  </data>
+  <data name="Orders_Title" xml:space="preserve">
+    <value>订单</value>
+  </data>
+  <data name="Orders_Intro" xml:space="preserve">
+    <value>包含由您履约商品的订单。顾客收到或提取订单后，请将其标记为已送达。</value>
+  </data>
+  <data name="Orders_Loading" xml:space="preserve">
+    <value>正在加载您的订单…</value>
+  </data>
+  <data name="Orders_None" xml:space="preserve">
+    <value>暂无需要履约的订单。</value>
+  </data>
+  <data name="Orders_Number" xml:space="preserve">
+    <value>订单</value>
+  </data>
+  <data name="Orders_Items" xml:space="preserve">
+    <value>商品</value>
+  </data>
+  <data name="Orders_Delivery" xml:space="preserve">
+    <value>配送</value>
+  </data>
+  <data name="Orders_Status" xml:space="preserve">
+    <value>状态</value>
+  </data>
+  <data name="Orders_Collect" xml:space="preserve">
+    <value>仓库自提</value>
+  </data>
+  <data name="Orders_Shipped" xml:space="preserve">
+    <value>已发货</value>
+  </data>
+  <data name="Orders_MarkDelivered" xml:space="preserve">
+    <value>标记为已送达</value>
+  </data>
+  <data name="Orders_MarkDelivered_Tooltip" xml:space="preserve">
+    <value>将此订单记录为已送达顾客。</value>
+  </data>
+  <data name="Orders_Marking" xml:space="preserve">
+    <value>正在标记…</value>
+  </data>
+  <data name="Orders_MarkedDelivered" xml:space="preserve">
+    <value>订单已标记为已送达。</value>
+  </data>
+  <data name="Orders_MarkFailed" xml:space="preserve">
+    <value>无法将订单标记为已送达。请重试。</value>
+  </data>
+  <data name="Orders_Status_Confirmed" xml:space="preserve">
+    <value>已确认</value>
+  </data>
+  <data name="Orders_Status_Delivered" xml:space="preserve">
+    <value>已送达</value>
+  </data>
+  <data name="Orders_Status_Cancelled" xml:space="preserve">
+    <value>已取消</value>
+  </data>
+  <data name="Orders_Status_Refunded" xml:space="preserve">
+    <value>已退款</value>
   </data>
 
   <!-- Error -->

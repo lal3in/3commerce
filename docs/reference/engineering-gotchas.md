@@ -379,6 +379,12 @@ you are touching before you push.
 
 ## Browser E2E (Playwright)
 
+- **`dotnet <dll>` takes the CURRENT directory as its content root, so it skips the app's `appsettings.json` (audit E19).**
+  `e2e-verify.sh` starts the Admin and Supplier Portal DLLs from the repo root. Any setting that lives only in the portal's
+  `appsettings.json` is unset there. CI's Supplier Portal offered only English because `Localization:SupportedCultures`
+  was never read, while locally (`dotnet run`, content root = the project) every locale showed. Pass
+  `--contentRoot <project dir>` when a spec depends on the portal's config. The Admin discovers its cultures from the
+  satellite assemblies, so it is unaffected.
 - **Read a big table in ONE `page.evaluate`, not row by row through locators (audit E18).** Every locator call is a
   round trip. `currency-coverage`'s `feedRows` walked the Ledger page's 200 entries with a count plus two `innerText` calls
   per row: one poll took 19 s on a quiet machine, so under load a single poll used up the `expect.poll` budget and it

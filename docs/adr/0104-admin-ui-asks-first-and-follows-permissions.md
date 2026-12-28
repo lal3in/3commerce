@@ -13,3 +13,10 @@ Several admin buttons ran a destructive call on the first click (product delete,
 
 ## Consequences
 SupplierPortal pages stay `[Authorize]` and scoped by the supplier-entity claim server-side; not changed.
+
+## Amendment (audit E19, 2026-12): no English fallback in either portal
+- All 177 keys on the E13 list are translated into de/es/fr/yue/zh, and `ResxKnownUntranslated.txt` is deleted: the Admin rule is now strict (every key, non-empty, in every locale) with no allowlist.
+- The Supplier Portal gets the same rule (`SupplierResxCompletenessTests`); its 132 missing keys per locale are translated. Both test classes share `src/Admin/tests/ResxLocaleChecks.cs`, which also fails on dead locale keys (six orphaned `Offers.Field.*Id` keys were removed), on placeholder sets that differ from the English text, and on a resx file the tests don't check.
+- The Supplier Portal's `Localization:SupportedCultures` listed only `en` and `fr`, so its de/es/yue/zh files could not be selected. It now lists all six, and a test pins it to the shipped resx files.
+- Nine translations that no longer matched a changed English text were redone (e.g. `Users.Reset.Tip`, `Sec.Webhooks.Intro`, `Subs.Renew.Tip`).
+- The translations are machine-made. A native-speaker review is recommended before launch, yue and zh first.
