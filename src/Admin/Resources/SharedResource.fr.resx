@@ -78,6 +78,7 @@
   <data name="Common.Saving" xml:space="preserve"><value>Enregistrement…</value></data>
   <data name="Common.Cancel" xml:space="preserve"><value>Annuler</value></data>
   <data name="Common.Cancel.Tip" xml:space="preserve"><value>Abandonnez vos modifications et revenez en arrière.</value></data>
+  <data name="Common.Close.Tip" xml:space="preserve"><value>Fermez cette boîte de dialogue.</value></data>
   <data name="Common.Edit" xml:space="preserve"><value>Modifier</value></data>
   <data name="Common.Delete" xml:space="preserve"><value>Supprimer</value></data>
   <data name="Common.Create" xml:space="preserve"><value>Créer</value></data>
@@ -130,6 +131,8 @@
   <data name="Nav.Users.Tip" xml:space="preserve"><value>Les comptes qui se connectent à un locataire : réinitialisez les mots de passe, changez les e-mails.</value></data>
   <data name="Nav.Entities" xml:space="preserve"><value>Entités et fournisseurs</value></data>
   <data name="Nav.Entities.Tip" xml:space="preserve"><value>Données de référence des tiers, intégration des fournisseurs et file des demandes de modification maker-checker.</value></data>
+  <data name="Nav.Suppliers" xml:space="preserve"><value>Fournisseurs</value></data>
+  <data name="Nav.Suppliers.Tip" xml:space="preserve"><value>Gérez les fournisseurs : coordonnées, approbation et coût fournisseur par variante de ce qu'ils fournissent.</value></data>
   <data name="Nav.CommerceOps" xml:space="preserve"><value>Opérations commerciales</value></data>
   <data name="Nav.CommerceOps.Tip" xml:space="preserve"><value>Vitrines, domaines, publication, régime fiscal et les surfaces de politique associées.</value></data>
   <data name="Nav.PaymentAccounts" xml:space="preserve"><value>Comptes de paiement</value></data>
@@ -159,6 +162,21 @@
   <data name="Login.Code.Tip" xml:space="preserve"><value>Nécessaire uniquement lorsque la MFA est activée sur votre compte (page Sécurité). Laissez vide sinon. Les codes de récupération fonctionnent aussi ici.</value></data>
   <data name="Login.SignIn" xml:space="preserve"><value>Se connecter</value></data>
   <data name="Login.SignIn.Tip" xml:space="preserve"><value>Connectez-vous à la console admin.</value></data>
+  <data name="Login.Error.Expired" xml:space="preserve"><value>Le changement de mot de passe a expiré ou la session s'est terminée — reconnectez-vous avec le mot de passe temporaire.</value></data>
+  <data name="ChangePassword.Title" xml:space="preserve"><value>Choisissez un nouveau mot de passe</value></data>
+  <data name="ChangePassword.Intro" xml:space="preserve"><value>Votre mot de passe a été réinitialisé par un opérateur. Choisissez-en un nouveau pour terminer la connexion — toutes les autres sessions de ce compte ont été déconnectées.</value></data>
+  <data name="ChangePassword.Error.Mismatch" xml:space="preserve"><value>Les nouveaux mots de passe ne correspondent pas.</value></data>
+  <data name="ChangePassword.Error.Rejected" xml:space="preserve"><value>Refusé : vérifiez le mot de passe temporaire et choisissez un nouveau mot de passe d'au moins 10 caractères, différent de celui-ci.</value></data>
+  <data name="ChangePassword.Current" xml:space="preserve"><value>Mot de passe temporaire</value></data>
+  <data name="ChangePassword.Current.Tip" xml:space="preserve"><value>Le mot de passe à usage unique que l'opérateur vous a remis.</value></data>
+  <data name="ChangePassword.New" xml:space="preserve"><value>Nouveau mot de passe</value></data>
+  <data name="ChangePassword.New.Tip" xml:space="preserve"><value>Au moins 10 caractères. Une longue phrase secrète est plus sûre qu'un mot de passe court et complexe.</value></data>
+  <data name="ChangePassword.Confirm" xml:space="preserve"><value>Confirmer le nouveau mot de passe</value></data>
+  <data name="ChangePassword.Confirm.Tip" xml:space="preserve"><value>Saisissez à nouveau le nouveau mot de passe.</value></data>
+  <data name="ChangePassword.Submit" xml:space="preserve"><value>Changer le mot de passe et se connecter</value></data>
+  <data name="ChangePassword.Submit.Tip" xml:space="preserve"><value>Enregistre le nouveau mot de passe et termine la connexion.</value></data>
+  <data name="ChangePassword.Back" xml:space="preserve"><value>Retour à la connexion</value></data>
+  <data name="ChangePassword.Back.Tip" xml:space="preserve"><value>Recommencez depuis le formulaire de connexion.</value></data>
 
   <!-- ===== Dashboard (Home) ===== -->
   <data name="Home.Title" xml:space="preserve"><value>Tableau de bord</value></data>
@@ -267,6 +285,26 @@
   <data name="Catalog.Attr.Remove.Tip" xml:space="preserve"><value>Supprimez cet attribut.</value></data>
   <data name="Catalog.Attr.Add" xml:space="preserve"><value>+ Ajouter un attribut</value></data>
   <data name="Catalog.Attr.Add.Tip" xml:space="preserve"><value>Ajoutez un autre attribut clé/valeur.</value></data>
+  <data name="Catalog.ShipRules" xml:space="preserve"><value>Règles d'expédition (par pays)</value></data>
+  <data name="Catalog.ShipRules.Tip" xml:space="preserve"><value>Dérogations de taxe et d'expédition par destination pour ce produit. Un pays précis l'emporte sur la règle mondiale par défaut (*).</value></data>
+  <data name="Catalog.ShipRules.Hint" xml:space="preserve"><value>Indiquez, par pays, si la taxe de la destination est appliquée et si l'expédition est déjà couverte.</value></data>
+  <data name="Catalog.ShipRules.Required" xml:space="preserve"><value>Au moins une règle d'expédition est requise pour cette vitrine.</value></data>
+  <data name="Catalog.ShipRules.Required.Tip" xml:space="preserve"><value>Cette vitrine exige que chaque produit déclare au moins une règle d'expédition par pays avant de pouvoir être enregistré.</value></data>
+  <data name="Catalog.ShipRule.Country" xml:space="preserve"><value>Pays</value></data>
+  <data name="Catalog.ShipRule.Country.Tip" xml:space="preserve"><value>Destination à laquelle s'applique cette règle. Choisissez « Tous les pays (*) » pour la règle mondiale par défaut.</value></data>
+  <data name="Catalog.ShipRule.AllCountries" xml:space="preserve"><value>Tous les pays (*)</value></data>
+  <data name="Catalog.ShipRule.ChargeTax" xml:space="preserve"><value>Appliquer la taxe de la destination</value></data>
+  <data name="Catalog.ShipRule.ChargeTax.Tip" xml:space="preserve"><value>Décochez pour exonérer ce produit de la taxe de la destination pour ce pays (par ex. coursier/zone couverte).</value></data>
+  <data name="Catalog.ShipRule.ShippingCovered" xml:space="preserve"><value>Expédition déjà couverte</value></data>
+  <data name="Catalog.ShipRule.ShippingCovered.Tip" xml:space="preserve"><value>Cochez lorsque l'expédition est déjà couverte pour ce pays — les frais de port sont offerts lorsque chaque ligne est couverte.</value></data>
+  <data name="Catalog.ShipRule.Add" xml:space="preserve"><value>+ Ajouter une règle d'expédition</value></data>
+  <data name="Catalog.ShipRule.Add.Tip" xml:space="preserve"><value>Ajoutez une règle de taxe/d'expédition par pays.</value></data>
+  <data name="Catalog.ShipRule.Remove.Tip" xml:space="preserve"><value>Supprimez cette règle d'expédition.</value></data>
+  <data name="Catalog.Settings.RequireShipRules" xml:space="preserve"><value>Exiger des règles d'expédition par pays sur les produits</value></data>
+  <data name="Catalog.Settings.RequireShipRules.Tip" xml:space="preserve"><value>Si activé, chaque création/modification de produit doit déclarer au moins une règle d'expédition par pays.</value></data>
+  <data name="Catalog.Settings.Save" xml:space="preserve"><value>Enregistrer le paramètre</value></data>
+  <data name="Catalog.Settings.Save.Tip" xml:space="preserve"><value>Enregistrez les options du catalogue pour cette vitrine.</value></data>
+  <data name="Catalog.Settings.Saved" xml:space="preserve"><value>Paramètres du catalogue enregistrés.</value></data>
   <data name="Catalog.Save.Tip" xml:space="preserve"><value>Enregistrez ce produit et revenez à la liste.</value></data>
   <data name="Catalog.Status.NotFound" xml:space="preserve"><value>Produit introuvable.</value></data>
   <data name="Catalog.Status.Deleted" xml:space="preserve"><value>Produit supprimé.</value></data>
@@ -282,22 +320,45 @@
   <data name="Offers.ProductFilter" xml:space="preserve"><value>Produit (ID ou titre)</value></data>
   <data name="Offers.ProductFilter.Tip" xml:space="preserve"><value>Filtre facultatif par ID de produit (GUID) ou fragment de titre — laissez vide pour toutes les offres du locataire.</value></data>
   <data name="Offers.Col.Product" xml:space="preserve"><value>Produit</value></data>
+  <data name="Offers.Col.Title" xml:space="preserve"><value>Titre</value></data>
   <data name="Offers.Col.Variant" xml:space="preserve"><value>Variante</value></data>
   <data name="Offers.Col.Supplier" xml:space="preserve"><value>Fournisseur</value></data>
   <data name="Offers.Col.Supply" xml:space="preserve"><value>Approvisionnement</value></data>
   <data name="Offers.Col.Pricing" xml:space="preserve"><value>Tarification</value></data>
   <data name="Offers.Col.Price" xml:space="preserve"><value>Prix</value></data>
+  <data name="Offers.Col.Storefront" xml:space="preserve"><value>Vitrine</value></data>
+  <data name="Offers.Col.Window" xml:space="preserve"><value>Période de validité</value></data>
   <data name="Offers.Col.Priority" xml:space="preserve"><value>Priorité</value></data>
+  <data name="Offers.Scope.Legend" xml:space="preserve"><value>Vitrine et période de validité</value></data>
+  <data name="Offers.Field.Storefront" xml:space="preserve"><value>Vitrine</value></data>
+  <data name="Offers.Field.Storefront.Tip" xml:space="preserve"><value>Limitez le prix de cette offre à une vitrine. Laissez « Toutes les vitrines » pour l'appliquer à toutes les vitrines dans la devise de l'offre.</value></data>
+  <data name="Offers.Storefront.All" xml:space="preserve"><value>Toutes les vitrines</value></data>
+  <data name="Offers.Field.ActiveFrom" xml:space="preserve"><value>Valable à partir du</value></data>
+  <data name="Offers.Field.ActiveFrom.Tip" xml:space="preserve"><value>Le prix de l'offre s'applique à partir de cette date (UTC). Laissez vide pour aucune date de début.</value></data>
+  <data name="Offers.Field.ActiveUntil" xml:space="preserve"><value>Valable jusqu'au</value></data>
+  <data name="Offers.Field.ActiveUntil.Tip" xml:space="preserve"><value>Le prix de l'offre s'applique jusqu'à la fin de cette date (UTC). Laissez vide pour aucune date de fin.</value></data>
+  <data name="Offers.Window.Always" xml:space="preserve"><value>Toujours</value></data>
   <data name="Offers.Empty" xml:space="preserve"><value>Aucune offre trouvée.</value></data>
-  <data name="Offers.Edit.Tip" xml:space="preserve"><value>Chargez cette offre dans le formulaire ci-dessous.</value></data>
+  <data name="Offers.Edit.Tip" xml:space="preserve"><value>Ouvrez cette offre dans la boîte de dialogue de modification.</value></data>
   <data name="Offers.New" xml:space="preserve"><value>Nouvelle offre</value></data>
+  <data name="Offers.NewButton" xml:space="preserve"><value>＋ Nouvelle offre</value></data>
+  <data name="Offers.New.Tip" xml:space="preserve"><value>Ouvrez le formulaire pour créer une nouvelle offre.</value></data>
   <data name="Offers.EditHeading" xml:space="preserve"><value>Modifier l'offre</value></data>
-  <data name="Offers.Field.ProductId" xml:space="preserve"><value>ID du produit</value></data>
-  <data name="Offers.Field.ProductId.Tip" xml:space="preserve"><value>GUID du produit approvisionné par cette offre.</value></data>
-  <data name="Offers.Field.VariantId" xml:space="preserve"><value>ID de la variante</value></data>
-  <data name="Offers.Field.VariantId.Tip" xml:space="preserve"><value>GUID de variante facultatif. Vide s'applique au produit.</value></data>
-  <data name="Offers.Field.SupplierId" xml:space="preserve"><value>ID du fournisseur</value></data>
-  <data name="Offers.Field.SupplierId.Tip" xml:space="preserve"><value>GUID de l'entité fournisseur.</value></data>
+  <data name="Offers.Field.Title" xml:space="preserve"><value>Produit</value></data>
+  <data name="Offers.Field.Product" xml:space="preserve"><value>Produit</value></data>
+  <data name="Offers.Field.Product.Tip" xml:space="preserve"><value>Le produit du catalogue fourni par cette offre. Non modifiable après la création.</value></data>
+  <data name="Offers.Field.ProductSearch" xml:space="preserve"><value>Filtrer les produits…</value></data>
+  <data name="Offers.Field.ProductSearch.Tip" xml:space="preserve"><value>Saisissez du texte pour restreindre la liste des produits par titre.</value></data>
+  <data name="Offers.Field.Variant" xml:space="preserve"><value>Variante</value></data>
+  <data name="Offers.Field.Variant.Tip" xml:space="preserve"><value>Variante facultative. Laissez « (toutes les variantes) » pour une offre au niveau du produit. Non modifiable après la création.</value></data>
+  <data name="Offers.Field.Supplier" xml:space="preserve"><value>Fournisseur</value></data>
+  <data name="Offers.Field.Supplier.Tip" xml:space="preserve"><value>L'entité fournisseur qui propose cette offre. Non modifiable après la création.</value></data>
+  <data name="Offers.Product.Choose" xml:space="preserve"><value>Choisissez un produit…</value></data>
+  <data name="Offers.Product.Empty" xml:space="preserve"><value>Aucun produit trouvé</value></data>
+  <data name="Offers.Variant.All" xml:space="preserve"><value>(toutes les variantes)</value></data>
+  <data name="Offers.Supplier.Choose" xml:space="preserve"><value>Choisissez un fournisseur…</value></data>
+  <data name="Offers.Supplier.Empty" xml:space="preserve"><value>Aucun fournisseur trouvé</value></data>
+  <data name="Offers.Loading" xml:space="preserve"><value>Chargement…</value></data>
   <data name="Offers.Field.SupplyCategory" xml:space="preserve"><value>Catégorie d'approvisionnement</value></data>
   <data name="Offers.Field.SupplyCategory.Tip" xml:space="preserve"><value>La compatibilité Physique/Numérique/Service est appliquée par Catalog.</value></data>
   <data name="Offers.Field.FulfilmentType" xml:space="preserve"><value>Type d'exécution</value></data>
@@ -412,13 +473,33 @@
   <data name="Promotions.Error.TenantGuid" xml:space="preserve"><value>L’identifiant de locataire doit être un GUID.</value></data>
   <data name="Promotions.Error.Name" xml:space="preserve"><value>Un nom de promotion est requis.</value></data>
   <data name="Promotions.Error.Product" xml:space="preserve"><value>Choisissez un produit pour une promotion à portée produit.</value></data>
+  <data name="Catalog.SupplierCost" xml:space="preserve"><value>Coût fournisseur</value></data>
+  <data name="Catalog.SupplierCost.Product" xml:space="preserve"><value>Coût fournisseur (offre au niveau du produit)</value></data>
+  <data name="Catalog.SupplierCost.Tip" xml:space="preserve"><value>Coût fournisseur issu des offres de ce produit, en unités mineures. Modifiable uniquement sur la page Fournisseurs.</value></data>
 
   <!-- ===== Orders ===== -->
   <data name="Orders.Title" xml:space="preserve"><value>Commandes</value></data>
   <data name="Orders.Intro" xml:space="preserve"><value>Annulez une commande non payée (En attente/En attente de paiement), ou remboursez une commande confirmée (payée). Les remboursements contre-passent le grand livre ; le statut de la commande reste Confirmé.</value></data>
   <data name="Orders.Empty" xml:space="preserve"><value>Aucune commande pour l'instant.</value></data>
   <data name="Orders.Col.Order" xml:space="preserve"><value>Commande</value></data>
+  <data name="Orders.Col.Storefront" xml:space="preserve"><value>Vitrine</value></data>
   <data name="Orders.Col.Total" xml:space="preserve"><value>Total</value></data>
+  <data name="Orders.Filter.From" xml:space="preserve"><value>Date de début</value></data>
+  <data name="Orders.Filter.From.Tip" xml:space="preserve"><value>Uniquement les commandes passées à cette date ou après (incluse).</value></data>
+  <data name="Orders.Filter.To" xml:space="preserve"><value>Date de fin</value></data>
+  <data name="Orders.Filter.To.Tip" xml:space="preserve"><value>Uniquement les commandes passées à cette date ou avant (incluse).</value></data>
+  <data name="Orders.Filter.Storefront" xml:space="preserve"><value>Vitrine</value></data>
+  <data name="Orders.Filter.Storefront.Tip" xml:space="preserve"><value>Uniquement les commandes passées sur cette vitrine.</value></data>
+  <data name="Orders.Filter.AllStorefronts" xml:space="preserve"><value>Toutes les vitrines</value></data>
+  <data name="Orders.Filter.Status" xml:space="preserve"><value>Statut</value></data>
+  <data name="Orders.Filter.Status.Tip" xml:space="preserve"><value>Uniquement les commandes dans ce statut.</value></data>
+  <data name="Orders.Filter.AllStatuses" xml:space="preserve"><value>Tous les statuts</value></data>
+  <data name="Orders.Filter.Product" xml:space="preserve"><value>Produit</value></data>
+  <data name="Orders.Filter.Product.Tip" xml:space="preserve"><value>Uniquement les commandes contenant ce produit. Saisissez un ID de produit (GUID) pour une correspondance exacte, ou un texte quelconque pour rechercher dans le titre du produit.</value></data>
+  <data name="Orders.Filter.Product.Placeholder" xml:space="preserve"><value>ID ou titre du produit</value></data>
+  <data name="Orders.Filter.Apply" xml:space="preserve"><value>Appliquer</value></data>
+  <data name="Orders.Filter.Clear" xml:space="preserve"><value>Effacer</value></data>
+  <data name="Orders.Filter.Clear.Tip" xml:space="preserve"><value>Réinitialisez tous les filtres et rechargez.</value></data>
   <data name="Orders.Col.Placed" xml:space="preserve"><value>Passée le</value></data>
   <data name="Orders.Details.Tip" xml:space="preserve"><value>Afficher/masquer les détails complets de la commande</value></data>
   <data name="Orders.Details.Unavailable" xml:space="preserve"><value>Détails de la commande indisponibles.</value></data>
@@ -500,11 +581,25 @@
   <!-- ===== Ledger ===== -->
   <data name="Ledger.Title" xml:space="preserve"><value>Grand livre</value></data>
   <data name="Ledger.Col.Description" xml:space="preserve"><value>Description</value></data>
+  <data name="Ledger.Col.Storefront" xml:space="preserve"><value>Vitrine</value></data>
   <data name="Ledger.Col.Reference" xml:space="preserve"><value>Référence</value></data>
   <data name="Ledger.Col.Lines" xml:space="preserve"><value>Lignes</value></data>
   <data name="Ledger.Col.Amount" xml:space="preserve"><value>Montant</value></data>
   <data name="Ledger.Entry.Breakdown.Tip" xml:space="preserve"><value>Afficher le détail ligne par ligne de cette écriture, y compris les montants remboursés.</value></data>
-  <data name="Ledger.Col.When" xml:space="preserve"><value>Quand</value></data>
+  <data name="Ledger.Col.When" xml:space="preserve"><value>Date/heure</value></data>
+  <data name="Ledger.Filter.From" xml:space="preserve"><value>Date de début</value></data>
+  <data name="Ledger.Filter.From.Tip" xml:space="preserve"><value>Uniquement les écritures à cette date ou après (incluse).</value></data>
+  <data name="Ledger.Filter.To" xml:space="preserve"><value>Date de fin</value></data>
+  <data name="Ledger.Filter.To.Tip" xml:space="preserve"><value>Uniquement les écritures à cette date ou avant (incluse).</value></data>
+  <data name="Ledger.Filter.Storefront" xml:space="preserve"><value>Vitrine</value></data>
+  <data name="Ledger.Filter.Storefront.Tip" xml:space="preserve"><value>Uniquement les écritures comptabilisées sur les comptes de cette vitrine.</value></data>
+  <data name="Ledger.Filter.AllStorefronts" xml:space="preserve"><value>Toutes les vitrines</value></data>
+  <data name="Ledger.Filter.Currency" xml:space="preserve"><value>Devise</value></data>
+  <data name="Ledger.Filter.Currency.Tip" xml:space="preserve"><value>Uniquement les écritures dans cette devise.</value></data>
+  <data name="Ledger.Filter.AllCurrencies" xml:space="preserve"><value>Toutes les devises</value></data>
+  <data name="Ledger.Filter.Apply" xml:space="preserve"><value>Appliquer</value></data>
+  <data name="Ledger.Filter.Clear" xml:space="preserve"><value>Effacer</value></data>
+  <data name="Ledger.Filter.Clear.Tip" xml:space="preserve"><value>Réinitialisez tous les filtres et rechargez.</value></data>
   <data name="Ledger.Col.Currency" xml:space="preserve"><value>Devise</value></data>
 
   <!-- ===== Xero sync ===== -->
@@ -625,14 +720,14 @@
   <data name="Users.Col.Verified" xml:space="preserve"><value>Vérifié</value></data>
   <data name="Users.Col.Created" xml:space="preserve"><value>Créé le</value></data>
   <data name="Users.Reset" xml:space="preserve"><value>Réinitialiser le mot de passe</value></data>
-  <data name="Users.Reset.Tip" xml:space="preserve"><value>Émettez un mot de passe temporaire à usage unique.</value></data>
+  <data name="Users.Reset.Tip" xml:space="preserve"><value>Émettez un mot de passe temporaire à usage unique. Déconnecte l'utilisateur partout, lève un verrouillage et l'oblige à choisir un nouveau mot de passe à sa prochaine connexion.</value></data>
   <data name="Users.Verify" xml:space="preserve"><value>Vérifier l’e-mail</value></data>
   <data name="Users.Verify.Tip" xml:space="preserve"><value>Marque manuellement l’e-mail de cet utilisateur comme vérifié (rattache les commandes invité antérieures).</value></data>
   <data name="Users.Status.Verified" xml:space="preserve"><value>E-mail vérifié — les commandes invité antérieures sont désormais rattachées.</value></data>
   <data name="Users.Error.VerifyFailed" xml:space="preserve"><value>Échec de la vérification ({0}).</value></data>
   <data name="Users.ChangeEmail" xml:space="preserve"><value>Changer l'e-mail</value></data>
   <data name="Users.ChangeEmail.Tip" xml:space="preserve"><value>Changez l'e-mail de connexion de cet utilisateur.</value></data>
-  <data name="Users.TempPassword" xml:space="preserve"><value>Mot de passe temporaire (communiqué une seule fois) :</value></data>
+  <data name="Users.TempPassword" xml:space="preserve"><value>Mot de passe temporaire (communiqué une seule fois — l'utilisateur doit le changer à la connexion) :</value></data>
   <data name="Users.NewEmail" xml:space="preserve"><value>nouveau@email.com</value></data>
   <data name="Users.NewEmail.Tip" xml:space="preserve"><value>Le nouvel e-mail de connexion (doit être unique dans le locataire).</value></data>
   <data name="Users.SaveEmail.Tip" xml:space="preserve"><value>Enregistrez le nouvel e-mail de connexion — l'utilisateur doit le vérifier de nouveau.</value></data>
@@ -705,6 +800,7 @@
   <data name="Entities.ChangeType.UserAccess" xml:space="preserve"><value>Accès utilisateur</value></data>
   <data name="Entities.ChangeType.Contact" xml:space="preserve"><value>Contact</value></data>
   <data name="Entities.ChangeType.BankAccount" xml:space="preserve"><value>Compte bancaire</value></data>
+  <data name="Entities.ChangeType.EntityDetails" xml:space="preserve"><value>Raison sociale / nom commercial</value></data>
   <data name="Entities.ChangeType.Other" xml:space="preserve"><value>Type {0}</value></data>
   <data name="Entities.Error.TenantGuid" xml:space="preserve"><value>L'ID du locataire doit être un GUID.</value></data>
   <data name="Entities.Error.SuspendReason" xml:space="preserve"><value>Le motif de suspension doit comporter au moins 8 caractères.</value></data>
@@ -807,6 +903,10 @@
   <data name="Ops.Field.TaxBps.Tip" xml:space="preserve"><value>Taux de taxe en points de base, par ex. 1000 = 10 %. Pour AU GST / EU VAT, c'est le taux CONTENU dans les prix de vente ; pour US, il est AJOUTÉ au paiement (ADR-0038).</value></data>
   <data name="Ops.Field.Discount" xml:space="preserve"><value>Remise %</value></data>
   <data name="Ops.Field.Discount.Tip" xml:space="preserve"><value>Remise applicable à toute la boutique en pourcentage (p. ex. 10 = 10 %). Déduite uniquement du sous-total des articles au paiement — jamais des frais de port ni des taxes — et appliquée en plus de toute offre ou de tout prix catalogue en vigueur. 0 = aucune remise.</value></data>
+  <data name="Ops.Field.ShipTo" xml:space="preserve"><value>Livre vers</value></data>
+  <data name="Ops.Field.ShipTo.Tip" xml:space="preserve"><value>Ctrl/Cmd-clic pour choisir les pays vers lesquels cette vitrine livre. Ne sélectionnez rien pour livrer dans le monde entier. Le paiement refuse une destination hors de cette liste et le sélecteur de pays de la vitrine y est limité.</value></data>
+  <data name="Ops.ShipTo.Hint" xml:space="preserve"><value>aucune sélection = livraison dans le monde entier</value></data>
+  <data name="Ops.ShipTo.Selected" xml:space="preserve"><value>Autorisés :</value></data>
   <data name="Ops.Field.Visibility" xml:space="preserve"><value>Visibilité</value></data>
   <data name="Ops.Field.Visibility.Tip" xml:space="preserve"><value>Qui peut voir la vitrine et y acheter. Publique : tout le monde. Mot de passe : qui saisit le mot de passe d'accès. Privée et Sur invitation : personne (404) — ouvrez-la avec un lien d'aperçu. Une vitrine à l'état Aperçu n'est visible que par un lien d'aperçu.</value></data>
   <data name="Ops.CreateStorefront" xml:space="preserve"><value>Créer la vitrine</value></data>
@@ -879,8 +979,9 @@
   <data name="Ops.Ready" xml:space="preserve"><value>Prête</value></data>
   <data name="Ops.NotReady" xml:space="preserve"><value>Non prête</value></data>
   <data name="Ops.Publication" xml:space="preserve"><value>Publication de produits</value></data>
-  <data name="Ops.Field.ProductId" xml:space="preserve"><value>ID du produit</value></data>
-  <data name="Ops.Field.ProductId.Tip" xml:space="preserve"><value>Le produit du locataire (GUID) à publier sur cette vitrine.</value></data>
+  <data name="Ops.Field.ProductId" xml:space="preserve"><value>Produit</value></data>
+  <data name="Ops.Field.ProductId.Tip" xml:space="preserve"><value>Choisissez un produit du catalogue à affecter ou publier sur cette vitrine.</value></data>
+  <data name="Ops.Field.ProductId.Placeholder" xml:space="preserve"><value>— Sélectionnez un produit —</value></data>
   <data name="Ops.Field.SeoTitle" xml:space="preserve"><value>Titre SEO</value></data>
   <data name="Ops.Field.SeoTitle.Tip" xml:space="preserve"><value>Remplacement facultatif du titre SEO pour ce produit sur cette vitrine.</value></data>
   <data name="Ops.Field.Fulfillment" xml:space="preserve"><value>Exécution</value></data>
@@ -1086,9 +1187,23 @@
   <data name="Mc.Col.Action" xml:space="preserve"><value>Action</value></data>
   <data name="Mc.Col.Outcome" xml:space="preserve"><value>Résultat</value></data>
   <data name="Mc.Jobs" xml:space="preserve"><value>Tâches planifiées</value></data>
-  <data name="Mc.NoJobs" xml:space="preserve"><value>Aucune exécution de tâche enregistrée pour l'instant (la tâche de journal quotidien Payments rapporte ici).</value></data>
+  <data name="Mc.NoJobs" xml:space="preserve"><value>Aucune tâche planifiée enregistrée pour l'instant.</value></data>
   <data name="Mc.Col.Job" xml:space="preserve"><value>Tâche</value></data>
   <data name="Mc.Col.Started" xml:space="preserve"><value>Démarrée</value></data>
+  <data name="Mc.Col.Service" xml:space="preserve"><value>Service</value></data>
+  <data name="Mc.Col.Schedule" xml:space="preserve"><value>Planification (cron)</value></data>
+  <data name="Mc.Col.NextFire" xml:space="preserve"><value>Prochaine exécution</value></data>
+  <data name="Mc.Col.LastRun" xml:space="preserve"><value>Dernière exécution</value></data>
+  <data name="Mc.Col.State" xml:space="preserve"><value>État</value></data>
+  <data name="Mc.Col.Actions" xml:space="preserve"><value>Actions</value></data>
+  <data name="Mc.Job.Run" xml:space="preserve"><value>Exécuter maintenant</value></data>
+  <data name="Mc.Job.Pause" xml:space="preserve"><value>Suspendre</value></data>
+  <data name="Mc.Job.Resume" xml:space="preserve"><value>Reprendre</value></data>
+  <data name="Mc.Job.Edit" xml:space="preserve"><value>Modifier</value></data>
+  <data name="Mc.Job.Save" xml:space="preserve"><value>Enregistrer</value></data>
+  <data name="Mc.Job.Cancel" xml:space="preserve"><value>Annuler</value></data>
+  <data name="Mc.Job.Paused" xml:space="preserve"><value>Suspendue</value></data>
+  <data name="Mc.Job.Active" xml:space="preserve"><value>Active</value></data>
   <data name="Mc.Bus" xml:space="preserve"><value>Bus de messages</value></data>
   <data name="Mc.Bus.Subtitle" xml:space="preserve"><value>en direct · API de gestion RabbitMQ · lecture seule</value></data>
   <data name="Mc.Bus.Unreachable" xml:space="preserve"><value>API de gestion inaccessible (config &lt;code&gt;MessageBus:ManagementUrl&lt;/code&gt;, valeur par défaut de dev &lt;code&gt;http://localhost:15672&lt;/code&gt;). Les statistiques de file apparaissent lorsque le plugin de gestion du broker est actif.</value></data>
@@ -1166,13 +1281,20 @@
   <data name="Sec.Policy.Name.Privileged" xml:space="preserve"><value>Requis pour les privilégiés</value></data>
   <data name="Sec.Policy.Name.All" xml:space="preserve"><value>Requis pour tous</value></data>
   <data name="Sec.Webhooks" xml:space="preserve"><value>Secrets de signature des webhooks</value></data>
-  <data name="Sec.Webhooks.Intro" xml:space="preserve"><value>Secrets de webhook des prestataires (par ex. le &lt;code&gt;whsec_…&lt;/code&gt; de Stripe). Les valeurs sont stockées côté serveur et ne sont jamais affichées que masquées. Pour effectuer une rotation : ajoutez le nouveau secret (les deux vérifient), basculez le prestataire, puis désactivez l'ancien.</value></data>
+  <data name="Sec.Webhooks.Intro" xml:space="preserve"><value>Secrets de webhook des prestataires (par ex. le &lt;code&gt;whsec_…&lt;/code&gt; de Stripe). Les valeurs sont stockées côté serveur et ne sont jamais affichées qu'en masqué. Pour faire une rotation : ajoutez le nouveau secret (les deux vérifient), basculez le prestataire, puis désactivez l'ancien. Personnel de la plateforme uniquement : un secret lié à un compte de paiement ne s'applique qu'aux paiements de ce compte ; l'activation d'un compte enregistre le sien.</value></data>
   <data name="Sec.Col.Provider" xml:space="preserve"><value>Prestataire</value></data>
   <data name="Sec.Col.Secret" xml:space="preserve"><value>Secret</value></data>
   <data name="Sec.Col.Label" xml:space="preserve"><value>Libellé</value></data>
   <data name="Sec.Secret.Active" xml:space="preserve"><value>actif</value></data>
   <data name="Sec.Secret.Deactivated" xml:space="preserve"><value>désactivé</value></data>
   <data name="Sec.Deactivate" xml:space="preserve"><value>Désactiver</value></data>
+  <data name="Sec.Deactivate.Confirm" xml:space="preserve"><value>Confirmer la désactivation</value></data>
+  <data name="Sec.Col.Account" xml:space="preserve"><value>Compte</value></data>
+  <data name="Sec.Col.Account.Tip" xml:space="preserve"><value>Le compte de paiement dont ce secret signe le point de terminaison du prestataire. Un secret ne vérifie que les paiements de ce compte ; un secret de plateforme vérifie ceux de la plateforme elle-même (renouvellements, frais d'usage, vitrines sans compte) et ceux d'un compte uniquement tant que celui-ci n'a pas son propre secret.</value></data>
+  <data name="Sec.Account.Platform" xml:space="preserve"><value>plateforme</value></data>
+  <data name="Sec.NewSecret.Account" xml:space="preserve"><value>ID du compte de paiement (facultatif)</value></data>
+  <data name="Sec.NewSecret.Account.Tip" xml:space="preserve"><value>Liez le secret à un compte de paiement (son ID dans Comptes de paiement) ; laissez vide pour un secret de plateforme.</value></data>
+  <data name="Sec.Error.SecretAccount" xml:space="preserve"><value>L'ID du compte de paiement n'est pas un ID valide.</value></data>
   <data name="Sec.Deactivate.Tip" xml:space="preserve"><value>Cessez d'accepter les webhooks signés avec ce secret. Ne le faites qu'après que le prestataire est passé à un plus récent.</value></data>
   <data name="Sec.NewSecret.Provider.Tip" xml:space="preserve"><value>Le prestataire dont ce secret signe le webhook — correspond à la route /webhooks/{provider}.</value></data>
   <data name="Sec.NewSecret.Value" xml:space="preserve"><value>whsec_…</value></data>
@@ -1274,7 +1396,7 @@
   <data name="Subs.Col.Created" xml:space="preserve"><value>Créée</value></data>
   <data name="Subs.Expand.Tip" xml:space="preserve"><value>Afficher l'abonné, l'abonnement et l'historique des renouvellements.</value></data>
   <data name="Subs.Renew" xml:space="preserve"><value>Renouveler</value></data>
-  <data name="Subs.Renew.Tip" xml:space="preserve"><value>Débiter la période suivante via le circuit de paiement et faire avancer l'abonnement.</value></data>
+  <data name="Subs.Renew.Tip" xml:space="preserve"><value>Débitez la période en cours via le circuit de paiement et faites avancer l'abonnement. Une période non terminée n'est facturée qu'après votre confirmation de la facturation anticipée.</value></data>
   <data name="Subs.Renew.Early" xml:space="preserve"><value>Confirmer : facturer en avance ({0})</value></data>
   <data name="Subs.Renew.Early.Tip" xml:space="preserve"><value>La période en cours se termine le {0}. Confirmer débite la carte maintenant pour cette période, avant son échéance.</value></data>
   <data name="Subs.Renew.Early.Back" xml:space="preserve"><value>Pas maintenant</value></data>
@@ -1461,6 +1583,7 @@
   <data name="Home.Cash.Breakdown" xml:space="preserve">
     <value>Décomposition</value>
   </data>
+  <data name="Home.Cash.Shipping" xml:space="preserve"><value>Revenus d'expédition</value></data>
   <data name="Home.Cash.TaxCollected" xml:space="preserve">
     <value>Taxe collectée</value>
   </data>
@@ -1826,6 +1949,54 @@
   <data name="Nav.Currencies.Tip" xml:space="preserve">
     <value>Gérer les devises prises en charge</value>
   </data>
+  <data name="Suppliers.Title" xml:space="preserve"><value>Fournisseurs</value></data>
+  <data name="Suppliers.Intro" xml:space="preserve"><value>Gérez les fournisseurs : modifiez leurs coordonnées, approuvez leur intégration et définissez le coût fournisseur de chaque produit/variante qu'ils fournissent.</value></data>
+  <data name="Suppliers.Tenant" xml:space="preserve"><value>Locataire</value></data>
+  <data name="Suppliers.Tenant.Tip" xml:space="preserve"><value>Le locataire (GUID) dont vous gérez les fournisseurs.</value></data>
+  <data name="Suppliers.List" xml:space="preserve"><value>Fournisseurs</value></data>
+  <data name="Suppliers.Empty" xml:space="preserve"><value>Aucun fournisseur trouvé pour ce locataire. Intégrez d'abord un fournisseur depuis la page Entités.</value></data>
+  <data name="Suppliers.Status" xml:space="preserve"><value>Statut</value></data>
+  <data name="Suppliers.Manage" xml:space="preserve"><value>Gérer</value></data>
+  <data name="Suppliers.Manage.Tip" xml:space="preserve"><value>Ouvrez ce fournisseur pour modifier ses coordonnées, l'approuver et définir les coûts fournisseur.</value></data>
+  <data name="Suppliers.Approve" xml:space="preserve"><value>Approuver</value></data>
+  <data name="Suppliers.Approve.Tip" xml:space="preserve"><value>Activez ce fournisseur (approuvez son intégration). Disponible uniquement lorsqu'il est en attente d'approbation.</value></data>
+  <data name="Suppliers.Details.Heading" xml:space="preserve"><value>Détails</value></data>
+  <data name="Suppliers.Field.LegalName" xml:space="preserve"><value>Raison sociale</value></data>
+  <data name="Suppliers.Field.LegalName.Tip" xml:space="preserve"><value>La raison sociale enregistrée du fournisseur.</value></data>
+  <data name="Suppliers.Field.TradingName" xml:space="preserve"><value>Nom commercial</value></data>
+  <data name="Suppliers.Field.TradingName.Tip" xml:space="preserve"><value>Le nom sous lequel le fournisseur exerce, s'il diffère de la raison sociale.</value></data>
+  <data name="Suppliers.Offers.Heading" xml:space="preserve"><value>Produits et variantes fournis</value></data>
+  <data name="Suppliers.Offers.Intro" xml:space="preserve"><value>Les offres assurées par ce fournisseur. Définissez le coût fournisseur (unités mineures) par variante — c'est le seul endroit où il se modifie.</value></data>
+  <data name="Suppliers.Offers.Empty" xml:space="preserve"><value>Ce fournisseur ne fournit encore aucun produit.</value></data>
+  <data name="Suppliers.Offers.Col.Product" xml:space="preserve"><value>Produit</value></data>
+  <data name="Suppliers.Offers.Col.Sku" xml:space="preserve"><value>SKU de la variante</value></data>
+  <data name="Suppliers.Offers.Col.Currency" xml:space="preserve"><value>Devise</value></data>
+  <data name="Suppliers.Offers.Col.Cost" xml:space="preserve"><value>Coût fournisseur (mineur)</value></data>
+  <data name="Suppliers.Offers.Col.Cost.Tip" xml:space="preserve"><value>Ce que ce fournisseur facture pour la variante, en unités mineures (par ex. centimes).</value></data>
+  <data name="Suppliers.Offers.Save.Tip" xml:space="preserve"><value>Enregistrez le coût fournisseur de cette ligne.</value></data>
+  <data name="Suppliers.Offer.AllVariants" xml:space="preserve"><value>(toutes les variantes)</value></data>
+  <data name="Suppliers.State.Draft" xml:space="preserve"><value>Brouillon</value></data>
+  <data name="Suppliers.State.PendingVerification" xml:space="preserve"><value>Vérification en attente</value></data>
+  <data name="Suppliers.State.PendingApproval" xml:space="preserve"><value>Approbation en attente</value></data>
+  <data name="Suppliers.State.Active" xml:space="preserve"><value>Actif</value></data>
+  <data name="Suppliers.State.Suspended" xml:space="preserve"><value>Suspendu</value></data>
+  <data name="Suppliers.State.Archived" xml:space="preserve"><value>Archivé</value></data>
+  <data name="Suppliers.State.None" xml:space="preserve"><value>Non intégré</value></data>
+  <data name="Suppliers.Error.TenantGuid" xml:space="preserve"><value>Le locataire doit être un GUID valide.</value></data>
+  <data name="Suppliers.Info.Updated" xml:space="preserve"><value>Coordonnées du fournisseur mises à jour.</value></data>
+  <data name="Suppliers.Error.UpdateFailed" xml:space="preserve"><value>Impossible de mettre à jour le fournisseur : {0}</value></data>
+  <data name="Suppliers.Info.Approved" xml:space="preserve"><value>Fournisseur approuvé et activé.</value></data>
+  <data name="Suppliers.Error.ApproveFailed" xml:space="preserve"><value>Impossible d'approuver le fournisseur : {0}</value></data>
+  <data name="Suppliers.Info.CostSaved" xml:space="preserve"><value>Coût fournisseur enregistré pour « {0} ».</value></data>
+  <data name="Suppliers.Error.CostFailed" xml:space="preserve"><value>Impossible d'enregistrer le coût fournisseur : {0}</value></data>
+  <data name="Suppliers.Lifecycle.Heading" xml:space="preserve"><value>Cycle de vie de l'intégration</value></data>
+  <data name="Suppliers.Addr.WarehouseHint" xml:space="preserve"><value>L'adresse de l'entrepôt permet le paiement avec « Retrait à l'entrepôt » et l'exécution des commandes par le fournisseur. Ajoutez-la ici.</value></data>
+  <data name="Suppliers.Requests.Heading" xml:space="preserve"><value>Demandes de modification</value></data>
+  <data name="Suppliers.Requests.Empty" xml:space="preserve"><value>Aucune demande de modification en attente pour ce fournisseur.</value></data>
+  <data name="Suppliers.Offers.Count" xml:space="preserve"><value>{0} produits / variantes</value></data>
+  <data name="Suppliers.Info.Approved.Request" xml:space="preserve"><value>Demande de modification approuvée.</value></data>
+  <data name="Offers.Field.SupplierCost" xml:space="preserve"><value>Coût fournisseur (mineur)</value></data>
+  <data name="Offers.Field.SupplierCost.Tip" xml:space="preserve"><value>Ce que facture le fournisseur, en unités mineures. Modifiable uniquement sur la page Fournisseurs.</value></data>
   <data name="Country.Tip" xml:space="preserve"><value>Pays (ISO 3166). Choisi dans la liste complète — jamais saisi librement.</value></data>
   <data name="Country.Group.Common" xml:space="preserve"><value>Fréquents</value></data>
   <data name="Country.Group.All" xml:space="preserve"><value>Tous les pays (ISO 3166)</value></data>
