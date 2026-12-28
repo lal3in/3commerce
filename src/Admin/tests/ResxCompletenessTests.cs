@@ -1,55 +1,44 @@
-using System.Xml.Linq;
+using ThreeCommerce.PortalTests;
 
 namespace ThreeCommerce.Admin.Tests;
 
 /// <summary>
-/// Every admin string key is translated in every locale (audit E13). Keys that predate the check and still fall back to
-/// English are pinned in <c>ResxKnownUntranslated.txt</c>: that list may only shrink, so a NEW key missing from any of
-/// de/es/fr/yue/zh fails the build.
+/// Every admin string is translated in every locale (audit E13, closed by E19): no key falls back to English, none is
+/// blank, no locale keeps a dead key, and the placeholders match the English text. There is no allowlist — the E13
+/// ratchet (<c>ResxKnownUntranslated.txt</c>) reached zero and was removed, so a new key ships in all six files or the
+/// build fails. Rules in <see cref="ResxLocaleChecks"/>, shared with the Supplier Portal.
 /// </summary>
 public class ResxCompletenessTests
 {
-    private static readonly string[] Locales = ["de", "es", "fr", "yue", "zh"];
+    private const string App = "Admin";
+
+    public static TheoryData<string> Locales() => [.. ResxLocaleChecks.Locales];
 
     [Fact]
-    public void New_keys_exist_in_every_locale()
+    public void The_checked_locales_are_exactly_the_shipped_resx_files() =>
+        Assert.Equal(ResxLocaleChecks.Locales.Order(StringComparer.Ordinal), ResxLocaleChecks.LocaleFiles(App));
+
+    [Theory]
+    [MemberData(nameof(Locales))]
+    public void Every_key_is_translated(string locale)
     {
-        var neutral = Keys(null);
-        var known = KnownUntranslated();
-        foreach (var locale in Locales)
-        {
-            var missing = neutral.Except(Keys(locale)).Except(known).OrderBy(k => k).ToList();
-            Assert.True(missing.Count == 0, $"SharedResource.{locale}.resx is missing: {string.Join(", ", missing)}");
-        }
+        var missing = ResxLocaleChecks.MissingOrEmpty(App, locale);
+        Assert.True(missing.Count == 0, $"SharedResource.{locale}.resx is missing or blank: {string.Join(", ", missing)}");
     }
 
-    [Fact]
-    public void The_known_gap_list_only_names_keys_that_are_still_missing_somewhere()
+    [Theory]
+    [MemberData(nameof(Locales))]
+    public void No_locale_keeps_a_key_the_english_file_dropped(string locale)
     {
-        var neutral = Keys(null);
-        var stillMissing = Locales.SelectMany(l => neutral.Except(Keys(l))).ToHashSet();
-        var stale = KnownUntranslated().Where(k => !stillMissing.Contains(k)).OrderBy(k => k).ToList();
-        Assert.True(stale.Count == 0, $"Translated now — delete from ResxKnownUntranslated.txt: {string.Join(", ", stale)}");
+        var orphans = ResxLocaleChecks.Orphans(App, locale);
+        Assert.True(orphans.Count == 0, $"SharedResource.{locale}.resx has dead keys: {string.Join(", ", orphans)}");
     }
 
-    private static string AdminDir()
+    [Theory]
+    [MemberData(nameof(Locales))]
+    public void Placeholders_match_the_english_text(string locale)
     {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "src", "Admin", "Resources", "SharedResource.resx")))
-        {
-            dir = dir.Parent;
-        }
-
-        return dir is null ? throw new InvalidOperationException("repo root not found") : Path.Combine(dir.FullName, "src", "Admin");
+        var bad = ResxLocaleChecks.PlaceholderMismatches(App, locale);
+        Assert.True(bad.Count == 0, $"SharedResource.{locale}.resx placeholders differ: {string.Join("; ", bad)}");
     }
-
-    private static HashSet<string> Keys(string? locale)
-    {
-        var file = Path.Combine(AdminDir(), "Resources", locale is null ? "SharedResource.resx" : $"SharedResource.{locale}.resx");
-        return XDocument.Load(file).Root!.Elements("data").Select(e => (string)e.Attribute("name")!).ToHashSet();
-    }
-
-    private static HashSet<string> KnownUntranslated() =>
-        File.ReadAllLines(Path.Combine(AdminDir(), "tests", "ResxKnownUntranslated.txt"))
-            .Where(l => l.Length > 0 && !l.StartsWith('#')).ToHashSet();
 }

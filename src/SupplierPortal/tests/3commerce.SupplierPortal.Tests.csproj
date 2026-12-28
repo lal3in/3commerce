@@ -16,6 +16,8 @@
   <ItemGroup>
     <!-- The fake gateway + form helpers, shared with the Admin tests (ADR-0084). -->
     <Compile Include="../../Admin/tests/PortalTestSupport.cs" Link="PortalTestSupport.cs" />
+    <!-- The resx completeness rules, shared with the Admin tests (ADR-0104, audit E19). -->
+    <Compile Include="../../Admin/tests/ResxLocaleChecks.cs" Link="ResxLocaleChecks.cs" />
   </ItemGroup>
   <ItemGroup>
     <Using Include="Xunit" />
