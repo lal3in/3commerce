@@ -2315,9 +2315,12 @@ run_live() {
   else
     echo "  WARNING: admin DLL not found at $admin_dll — admin E2E will be skipped"
   fi
+  # --contentRoot: the portal reads its appsettings.json from the content root, which defaults to the CURRENT directory
+  # ($ROOT) for `dotnet <dll>` — without it Localization:SupportedCultures is unset and the switcher offers only English
+  # (audit E19). `dotnet run` (run-all.sh) and the container (WORKDIR /app) already start in the right directory.
   local supplier_dll="$ROOT/src/SupplierPortal/bin/Debug/net10.0/3commerce.SupplierPortal.dll"
   if [[ -f "$supplier_dll" ]]; then
-    ( OTEL_EXPORTER_OTLP_ENDPOINT="${OTEL_EXPORTER_OTLP_ENDPOINT-http://localhost:4317}" SENTRY_DSN="${SENTRY_DSN-$(glitchtip_dsn backend)}" ASPNETCORE_URLS="http://localhost:5300" ASPNETCORE_ENVIRONMENT=Development dotnet "$supplier_dll" >"$ROOT/.run/supplier-portal.log" 2>&1 & )
+    ( OTEL_EXPORTER_OTLP_ENDPOINT="${OTEL_EXPORTER_OTLP_ENDPOINT-http://localhost:4317}" SENTRY_DSN="${SENTRY_DSN-$(glitchtip_dsn backend)}" ASPNETCORE_URLS="http://localhost:5300" ASPNETCORE_ENVIRONMENT=Development dotnet "$supplier_dll" --contentRoot "$ROOT/src/SupplierPortal" >"$ROOT/.run/supplier-portal.log" 2>&1 & )
   else
     echo "  WARNING: supplier portal DLL not found at $supplier_dll — supplier E2E will be skipped"
   fi
