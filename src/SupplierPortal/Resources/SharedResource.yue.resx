@@ -89,6 +89,12 @@
   <data name="Nav_Requests_Tooltip" xml:space="preserve">
     <value>申請變更供應商用戶、聯絡人或者銀行戶口</value>
   </data>
+  <data name="Nav_Details" xml:space="preserve">
+    <value>我嘅資料</value>
+  </data>
+  <data name="Nav_Details_Tooltip" xml:space="preserve">
+    <value>查看同維護你供應商嘅法定名稱/營業名稱、聯絡人同地址</value>
+  </data>
   <data name="Nav_Logout" xml:space="preserve">
     <value>登出</value>
   </data>
@@ -162,6 +168,51 @@
   </data>
   <data name="Login_Submit_Tooltip" xml:space="preserve">
     <value>登入供應商入口網站</value>
+  </data>
+  <data name="Login_Error_Expired" xml:space="preserve">
+    <value>你嘅密碼更改已經逾時，或者工作階段已經結束 — 請用臨時密碼再登入。</value>
+  </data>
+  <data name="ChangePassword_Title" xml:space="preserve">
+    <value>揀一個新密碼</value>
+  </data>
+  <data name="ChangePassword_Intro" xml:space="preserve">
+    <value>你嘅密碼已經俾操作員重設。揀一個新密碼完成登入 — 呢個賬戶嘅其他工作階段已經全部登出。</value>
+  </data>
+  <data name="ChangePassword_Error_Mismatch" xml:space="preserve">
+    <value>兩個新密碼唔一樣。</value>
+  </data>
+  <data name="ChangePassword_Error_Rejected" xml:space="preserve">
+    <value>唔接受：請檢查臨時密碼，再揀一個最少 10 個字元、而且同臨時密碼唔同嘅新密碼。</value>
+  </data>
+  <data name="ChangePassword_Current" xml:space="preserve">
+    <value>臨時密碼</value>
+  </data>
+  <data name="ChangePassword_Current_Tooltip" xml:space="preserve">
+    <value>操作員畀你嘅一次性密碼。</value>
+  </data>
+  <data name="ChangePassword_New" xml:space="preserve">
+    <value>新密碼</value>
+  </data>
+  <data name="ChangePassword_New_Tooltip" xml:space="preserve">
+    <value>最少 10 個字元。長嘅密碼短語比短嘅複雜密碼更安全。</value>
+  </data>
+  <data name="ChangePassword_Confirm" xml:space="preserve">
+    <value>確認新密碼</value>
+  </data>
+  <data name="ChangePassword_Confirm_Tooltip" xml:space="preserve">
+    <value>再輸入一次新密碼。</value>
+  </data>
+  <data name="ChangePassword_Submit" xml:space="preserve">
+    <value>更改密碼並登入</value>
+  </data>
+  <data name="ChangePassword_Submit_Tooltip" xml:space="preserve">
+    <value>儲存新密碼並完成登入。</value>
+  </data>
+  <data name="ChangePassword_Back" xml:space="preserve">
+    <value>返去登入</value>
+  </data>
+  <data name="ChangePassword_Back_Tooltip" xml:space="preserve">
+    <value>由登入表單重新開始。</value>
   </data>
 
   <!-- Overview -->
@@ -264,6 +315,351 @@
   </data>
   <data name="Requests_Submitted" xml:space="preserve">
     <value>變更申請已經喺本機記錄低。批准工作流程儲存安排喺第 6 階段推出。</value>
+  </data>
+  <data name="Details_Title" xml:space="preserve">
+    <value>我嘅資料</value>
+  </data>
+  <data name="Details_Intro" xml:space="preserve">
+    <value>維護你嘅供應商資料。入駐期間你可以直接編輯；供應商賬戶批咗之後，更改就要經審批申請。</value>
+  </data>
+  <data name="Details_Loading" xml:space="preserve">
+    <value>載入緊…</value>
+  </data>
+  <data name="Details_NotFound" xml:space="preserve">
+    <value>你嘅登入冇連結任何供應商記錄。請聯絡平台支援。</value>
+  </data>
+  <data name="Details_State" xml:space="preserve">
+    <value>入駐狀態</value>
+  </data>
+  <data name="Details_EditableHint" xml:space="preserve">
+    <value>你嘅賬戶未批，所以你可以直接編輯呢啲資料。</value>
+  </data>
+  <data name="Details_LockedHint" xml:space="preserve">
+    <value>你嘅賬戶已經批咗，所以呢啲資料係唯讀。用「申請變更」提出更新，等平台批准。</value>
+  </data>
+  <data name="Details_EditHeading" xml:space="preserve">
+    <value>編輯資料</value>
+  </data>
+  <data name="Details_ReadOnlyHeading" xml:space="preserve">
+    <value>資料</value>
+  </data>
+  <data name="Details_LegalName" xml:space="preserve">
+    <value>法定名稱</value>
+  </data>
+  <data name="Details_LegalName_Tooltip" xml:space="preserve">
+    <value>你公司嘅註冊法定名稱</value>
+  </data>
+  <data name="Details_TradingName" xml:space="preserve">
+    <value>營業名稱</value>
+  </data>
+  <data name="Details_TradingName_Tooltip" xml:space="preserve">
+    <value>營業用嘅名稱（「doing business as」），如果同法定名稱唔同</value>
+  </data>
+  <data name="Details_Save" xml:space="preserve">
+    <value>儲存</value>
+  </data>
+  <data name="Details_Saving" xml:space="preserve">
+    <value>儲存緊…</value>
+  </data>
+  <data name="Details_Save_Tooltip" xml:space="preserve">
+    <value>儲存呢啲資料</value>
+  </data>
+  <data name="Details_Saved" xml:space="preserve">
+    <value>你嘅資料已經儲存。</value>
+  </data>
+  <data name="Details_SaveFailed" xml:space="preserve">
+    <value>儲存唔到你嘅資料。請檢查一下再試。</value>
+  </data>
+  <data name="Details_RequestHeading" xml:space="preserve">
+    <value>申請變更</value>
+  </data>
+  <data name="Details_RequestIntro" xml:space="preserve">
+    <value>提出新嘅值同講明原因。申請要平台管理員批准之後先會生效。</value>
+  </data>
+  <data name="Details_ProposedLegalName" xml:space="preserve">
+    <value>建議法定名稱</value>
+  </data>
+  <data name="Details_ProposedTradingName" xml:space="preserve">
+    <value>建議營業名稱</value>
+  </data>
+  <data name="Details_RequestSummary" xml:space="preserve">
+    <value>變更原因</value>
+  </data>
+  <data name="Details_RequestSummary_Tooltip" xml:space="preserve">
+    <value>解釋點解需要呢個變更，等審核人可以批准</value>
+  </data>
+  <data name="Details_RequestSubmit" xml:space="preserve">
+    <value>申請變更</value>
+  </data>
+  <data name="Details_RequestSubmit_Tooltip" xml:space="preserve">
+    <value>將呢個變更申請交俾平台審批</value>
+  </data>
+  <data name="Details_RequestSubmitted" xml:space="preserve">
+    <value>你嘅變更申請已經提交審批。</value>
+  </data>
+  <data name="Details_RequestFailed" xml:space="preserve">
+    <value>提交唔到你嘅變更申請。請檢查一下再試。</value>
+  </data>
+  <data name="Details_Contacts" xml:space="preserve">
+    <value>聯絡人</value>
+  </data>
+  <data name="Details_Addresses" xml:space="preserve">
+    <value>地址</value>
+  </data>
+  <data name="Details_None" xml:space="preserve">
+    <value>未有記錄。</value>
+  </data>
+  <data name="Details_MyRequests" xml:space="preserve">
+    <value>我嘅變更申請</value>
+  </data>
+  <data name="Details_NoRequests" xml:space="preserve">
+    <value>你冇任何變更申請。</value>
+  </data>
+  <data name="Details_Status_Pending" xml:space="preserve">
+    <value>待處理</value>
+  </data>
+  <data name="Details_Status_Approved" xml:space="preserve">
+    <value>已批准</value>
+  </data>
+  <data name="Details_Status_Rejected" xml:space="preserve">
+    <value>已拒絕</value>
+  </data>
+  <data name="Details_Validation_LegalName" xml:space="preserve">
+    <value>法定名稱係必填。</value>
+  </data>
+  <data name="Details_Validation_Summary" xml:space="preserve">
+    <value>請描述你申請嘅變更。</value>
+  </data>
+  <data name="Details_Identifiers" xml:space="preserve">
+    <value>註冊識別碼</value>
+  </data>
+  <data name="Details_Identifiers_Intro" xml:space="preserve">
+    <value>你公司嘅註冊號碼，例如 ABN 同 ACN。</value>
+  </data>
+  <data name="Details_IdType_Abn" xml:space="preserve">
+    <value>ABN</value>
+  </data>
+  <data name="Details_IdType_Acn" xml:space="preserve">
+    <value>ACN</value>
+  </data>
+  <data name="Details_IdType_Gst" xml:space="preserve">
+    <value>GST</value>
+  </data>
+  <data name="Details_IdType_Other" xml:space="preserve">
+    <value>其他</value>
+  </data>
+  <data name="Details_Ident_Verified" xml:space="preserve">
+    <value>已驗證</value>
+  </data>
+  <data name="Details_Ident_Unverified" xml:space="preserve">
+    <value>等緊驗證</value>
+  </data>
+  <data name="Details_Ident_Type_Tooltip" xml:space="preserve">
+    <value>你要加嘅註冊識別碼類型</value>
+  </data>
+  <data name="Details_Ident_Value" xml:space="preserve">
+    <value>識別號碼</value>
+  </data>
+  <data name="Details_Ident_Value_Tooltip" xml:space="preserve">
+    <value>識別碼嘅值，例如 11 位數字嘅 ABN</value>
+  </data>
+  <data name="Details_Ident_Add" xml:space="preserve">
+    <value>加識別碼</value>
+  </data>
+  <data name="Details_Ident_Add_Tooltip" xml:space="preserve">
+    <value>將呢個註冊識別碼加入你嘅供應商記錄</value>
+  </data>
+  <data name="Details_Ident_Added" xml:space="preserve">
+    <value>已加識別碼。平台支援會喺入駐完成之前驗證。</value>
+  </data>
+  <data name="Details_Ident_Failed" xml:space="preserve">
+    <value>加唔到識別碼。請檢查個值再試。</value>
+  </data>
+  <data name="Details_Ident_Validation_Value" xml:space="preserve">
+    <value>請輸入識別號碼。</value>
+  </data>
+  <data name="Details_Ident_LockedHint" xml:space="preserve">
+    <value>你嘅供應商賬戶已經批咗，識別碼而家係唯讀。用上面嘅「申請變更」提出更新，等平台批准。</value>
+  </data>
+  <data name="Nav_Warehouse" xml:space="preserve">
+    <value>倉庫</value>
+  </data>
+  <data name="Nav_Warehouse_Tooltip" xml:space="preserve">
+    <value>查看同管理你嘅倉庫地址。</value>
+  </data>
+  <data name="Nav_Orders" xml:space="preserve">
+    <value>訂單</value>
+  </data>
+  <data name="Nav_Orders_Tooltip" xml:space="preserve">
+    <value>睇你負責履行嘅訂單，並標記為已送達。</value>
+  </data>
+  <data name="Warehouse_Title" xml:space="preserve">
+    <value>倉庫</value>
+  </data>
+  <data name="Warehouse_Intro" xml:space="preserve">
+    <value>你倉庫履行存貨嘅取貨地址。揀「倉庫自取」嘅顧客會喺呢度攞訂單。</value>
+  </data>
+  <data name="Warehouse_Loading" xml:space="preserve">
+    <value>載入緊你嘅倉庫…</value>
+  </data>
+  <data name="Warehouse_NotFound" xml:space="preserve">
+    <value>搵唔到你嘅供應商記錄。</value>
+  </data>
+  <data name="Warehouse_State" xml:space="preserve">
+    <value>狀態</value>
+  </data>
+  <data name="Warehouse_EditableHint" xml:space="preserve">
+    <value>你嘅賬戶批咗之前，你可以直接編輯倉庫地址。</value>
+  </data>
+  <data name="Warehouse_LockedHint" xml:space="preserve">
+    <value>你嘅賬戶已經批咗，所以倉庫變更而家要經變更申請審核。</value>
+  </data>
+  <data name="Warehouse_Current" xml:space="preserve">
+    <value>目前倉庫地址</value>
+  </data>
+  <data name="Warehouse_None" xml:space="preserve">
+    <value>暫時未有倉庫地址記錄。</value>
+  </data>
+  <data name="Warehouse_EditHeading" xml:space="preserve">
+    <value>設定倉庫地址</value>
+  </data>
+  <data name="Warehouse_RequestHeading" xml:space="preserve">
+    <value>申請變更倉庫地址</value>
+  </data>
+  <data name="Warehouse_RequestIntro" xml:space="preserve">
+    <value>提出新嘅倉庫地址。平台管理員審核同批准之後先會生效。</value>
+  </data>
+  <data name="Warehouse_Line1" xml:space="preserve">
+    <value>地址第 1 行</value>
+  </data>
+  <data name="Warehouse_Line1_Tooltip" xml:space="preserve">
+    <value>你倉庫嘅街道地址。</value>
+  </data>
+  <data name="Warehouse_Line2" xml:space="preserve">
+    <value>地址第 2 行（選填）</value>
+  </data>
+  <data name="Warehouse_Line2_Tooltip" xml:space="preserve">
+    <value>單位、室或大廈 — 選填。</value>
+  </data>
+  <data name="Warehouse_City" xml:space="preserve">
+    <value>城市</value>
+  </data>
+  <data name="Warehouse_City_Tooltip" xml:space="preserve">
+    <value>你倉庫所在嘅城市或者區域。</value>
+  </data>
+  <data name="Warehouse_Region" xml:space="preserve">
+    <value>地區 / 州（選填）</value>
+  </data>
+  <data name="Warehouse_Region_Tooltip" xml:space="preserve">
+    <value>州、省或者地區 — 選填。</value>
+  </data>
+  <data name="Warehouse_Postcode" xml:space="preserve">
+    <value>郵政編碼</value>
+  </data>
+  <data name="Warehouse_Postcode_Tooltip" xml:space="preserve">
+    <value>你倉庫嘅郵政編碼或者 ZIP 碼。</value>
+  </data>
+  <data name="Warehouse_Country" xml:space="preserve">
+    <value>國家/地區（2 個字母代碼）</value>
+  </data>
+  <data name="Warehouse_Country_Tooltip" xml:space="preserve">
+    <value>ISO 3166-1 alpha-2 國家/地區代碼，例如 AU。</value>
+  </data>
+  <data name="Warehouse_RequestSummary" xml:space="preserve">
+    <value>變更原因</value>
+  </data>
+  <data name="Warehouse_RequestSummary_Tooltip" xml:space="preserve">
+    <value>簡單講下點解要改倉庫地址。</value>
+  </data>
+  <data name="Warehouse_Save" xml:space="preserve">
+    <value>儲存倉庫地址</value>
+  </data>
+  <data name="Warehouse_Save_Tooltip" xml:space="preserve">
+    <value>儲存你嘅倉庫地址。</value>
+  </data>
+  <data name="Warehouse_Saving" xml:space="preserve">
+    <value>儲存緊…</value>
+  </data>
+  <data name="Warehouse_Saved" xml:space="preserve">
+    <value>倉庫地址已儲存。</value>
+  </data>
+  <data name="Warehouse_SaveFailed" xml:space="preserve">
+    <value>儲存唔到倉庫地址。請再試。</value>
+  </data>
+  <data name="Warehouse_RequestSubmit" xml:space="preserve">
+    <value>提交變更申請</value>
+  </data>
+  <data name="Warehouse_RequestSubmit_Tooltip" xml:space="preserve">
+    <value>將呢個倉庫變更交俾管理員審核。</value>
+  </data>
+  <data name="Warehouse_RequestSubmitted" xml:space="preserve">
+    <value>變更申請已提交審核。</value>
+  </data>
+  <data name="Warehouse_RequestFailed" xml:space="preserve">
+    <value>提交唔到變更申請。請再試。</value>
+  </data>
+  <data name="Warehouse_Validation_Address" xml:space="preserve">
+    <value>請輸入完整地址，包括 2 個字母嘅國家/地區代碼。</value>
+  </data>
+  <data name="Warehouse_Validation_Summary" xml:space="preserve">
+    <value>請描述你申請嘅變更。</value>
+  </data>
+  <data name="Orders_Title" xml:space="preserve">
+    <value>訂單</value>
+  </data>
+  <data name="Orders_Intro" xml:space="preserve">
+    <value>包含你負責履行貨品嘅訂單。顧客收到或者攞咗訂單之後，就標記為已送達。</value>
+  </data>
+  <data name="Orders_Loading" xml:space="preserve">
+    <value>載入緊你嘅訂單…</value>
+  </data>
+  <data name="Orders_None" xml:space="preserve">
+    <value>暫時未有要履行嘅訂單。</value>
+  </data>
+  <data name="Orders_Number" xml:space="preserve">
+    <value>訂單</value>
+  </data>
+  <data name="Orders_Items" xml:space="preserve">
+    <value>貨品</value>
+  </data>
+  <data name="Orders_Delivery" xml:space="preserve">
+    <value>送貨</value>
+  </data>
+  <data name="Orders_Status" xml:space="preserve">
+    <value>狀態</value>
+  </data>
+  <data name="Orders_Collect" xml:space="preserve">
+    <value>倉庫自取</value>
+  </data>
+  <data name="Orders_Shipped" xml:space="preserve">
+    <value>已發貨</value>
+  </data>
+  <data name="Orders_MarkDelivered" xml:space="preserve">
+    <value>標記為已送達</value>
+  </data>
+  <data name="Orders_MarkDelivered_Tooltip" xml:space="preserve">
+    <value>將呢張訂單記錄為已送達顧客。</value>
+  </data>
+  <data name="Orders_Marking" xml:space="preserve">
+    <value>標記緊…</value>
+  </data>
+  <data name="Orders_MarkedDelivered" xml:space="preserve">
+    <value>訂單已標記為已送達。</value>
+  </data>
+  <data name="Orders_MarkFailed" xml:space="preserve">
+    <value>標記唔到訂單為已送達。請再試。</value>
+  </data>
+  <data name="Orders_Status_Confirmed" xml:space="preserve">
+    <value>已確認</value>
+  </data>
+  <data name="Orders_Status_Delivered" xml:space="preserve">
+    <value>已送達</value>
+  </data>
+  <data name="Orders_Status_Cancelled" xml:space="preserve">
+    <value>已取消</value>
+  </data>
+  <data name="Orders_Status_Refunded" xml:space="preserve">
+    <value>已退款</value>
   </data>
 
   <!-- Error -->
