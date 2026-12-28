@@ -89,6 +89,12 @@
   <data name="Nav_Requests_Tooltip" xml:space="preserve">
     <value>Demander des modifications d'utilisateur fournisseur, de contact ou de compte bancaire</value>
   </data>
+  <data name="Nav_Details" xml:space="preserve">
+    <value>Mes informations</value>
+  </data>
+  <data name="Nav_Details_Tooltip" xml:space="preserve">
+    <value>Consulter et tenir à jour la raison sociale/le nom commercial, les contacts et les adresses de votre fournisseur</value>
+  </data>
   <data name="Nav_Logout" xml:space="preserve">
     <value>Se déconnecter</value>
   </data>
@@ -162,6 +168,51 @@
   </data>
   <data name="Login_Submit_Tooltip" xml:space="preserve">
     <value>Se connecter au portail fournisseur</value>
+  </data>
+  <data name="Login_Error_Expired" xml:space="preserve">
+    <value>Le changement de mot de passe a expiré ou la session s'est terminée — reconnectez-vous avec le mot de passe temporaire.</value>
+  </data>
+  <data name="ChangePassword_Title" xml:space="preserve">
+    <value>Choisissez un nouveau mot de passe</value>
+  </data>
+  <data name="ChangePassword_Intro" xml:space="preserve">
+    <value>Votre mot de passe a été réinitialisé par un opérateur. Choisissez-en un nouveau pour terminer la connexion — toutes les autres sessions de ce compte ont été déconnectées.</value>
+  </data>
+  <data name="ChangePassword_Error_Mismatch" xml:space="preserve">
+    <value>Les nouveaux mots de passe ne correspondent pas.</value>
+  </data>
+  <data name="ChangePassword_Error_Rejected" xml:space="preserve">
+    <value>Refusé : vérifiez le mot de passe temporaire et choisissez un nouveau mot de passe d'au moins 10 caractères, différent de celui-ci.</value>
+  </data>
+  <data name="ChangePassword_Current" xml:space="preserve">
+    <value>Mot de passe temporaire</value>
+  </data>
+  <data name="ChangePassword_Current_Tooltip" xml:space="preserve">
+    <value>Le mot de passe à usage unique que l'opérateur vous a remis.</value>
+  </data>
+  <data name="ChangePassword_New" xml:space="preserve">
+    <value>Nouveau mot de passe</value>
+  </data>
+  <data name="ChangePassword_New_Tooltip" xml:space="preserve">
+    <value>Au moins 10 caractères. Une longue phrase secrète est plus sûre qu'un mot de passe court et complexe.</value>
+  </data>
+  <data name="ChangePassword_Confirm" xml:space="preserve">
+    <value>Confirmer le nouveau mot de passe</value>
+  </data>
+  <data name="ChangePassword_Confirm_Tooltip" xml:space="preserve">
+    <value>Saisissez à nouveau le nouveau mot de passe.</value>
+  </data>
+  <data name="ChangePassword_Submit" xml:space="preserve">
+    <value>Changer le mot de passe et se connecter</value>
+  </data>
+  <data name="ChangePassword_Submit_Tooltip" xml:space="preserve">
+    <value>Enregistre le nouveau mot de passe et termine la connexion.</value>
+  </data>
+  <data name="ChangePassword_Back" xml:space="preserve">
+    <value>Retour à la connexion</value>
+  </data>
+  <data name="ChangePassword_Back_Tooltip" xml:space="preserve">
+    <value>Recommencez depuis le formulaire de connexion.</value>
   </data>
 
   <!-- Overview -->
@@ -264,6 +315,351 @@
   </data>
   <data name="Requests_Submitted" xml:space="preserve">
     <value>Demande de modification enregistrée localement. La persistance du flux de travail d'approbation est prévue pour la Phase 6.</value>
+  </data>
+  <data name="Details_Title" xml:space="preserve">
+    <value>Mes informations</value>
+  </data>
+  <data name="Details_Intro" xml:space="preserve">
+    <value>Tenez à jour les informations de votre fournisseur. Pendant l'intégration, vous pouvez les modifier directement ; une fois votre compte fournisseur approuvé, les modifications passent par une demande d'approbation.</value>
+  </data>
+  <data name="Details_Loading" xml:space="preserve">
+    <value>Chargement…</value>
+  </data>
+  <data name="Details_NotFound" xml:space="preserve">
+    <value>Aucun dossier fournisseur n'est lié à votre identifiant. Contactez le support de la plateforme.</value>
+  </data>
+  <data name="Details_State" xml:space="preserve">
+    <value>État d'intégration</value>
+  </data>
+  <data name="Details_EditableHint" xml:space="preserve">
+    <value>Votre compte n'est pas encore approuvé : vous pouvez donc modifier ces informations directement.</value>
+  </data>
+  <data name="Details_LockedHint" xml:space="preserve">
+    <value>Votre compte est approuvé : ces informations sont donc en lecture seule. Utilisez « Demander une modification » pour proposer une mise à jour soumise à l'approbation de la plateforme.</value>
+  </data>
+  <data name="Details_EditHeading" xml:space="preserve">
+    <value>Modifier les informations</value>
+  </data>
+  <data name="Details_ReadOnlyHeading" xml:space="preserve">
+    <value>Informations</value>
+  </data>
+  <data name="Details_LegalName" xml:space="preserve">
+    <value>Raison sociale</value>
+  </data>
+  <data name="Details_LegalName_Tooltip" xml:space="preserve">
+    <value>La raison sociale enregistrée de votre entreprise</value>
+  </data>
+  <data name="Details_TradingName" xml:space="preserve">
+    <value>Nom commercial</value>
+  </data>
+  <data name="Details_TradingName_Tooltip" xml:space="preserve">
+    <value>Le nom commercial (« exerçant sous »), s'il diffère de la raison sociale</value>
+  </data>
+  <data name="Details_Save" xml:space="preserve">
+    <value>Enregistrer</value>
+  </data>
+  <data name="Details_Saving" xml:space="preserve">
+    <value>Enregistrement…</value>
+  </data>
+  <data name="Details_Save_Tooltip" xml:space="preserve">
+    <value>Enregistrer ces informations</value>
+  </data>
+  <data name="Details_Saved" xml:space="preserve">
+    <value>Vos informations ont été enregistrées.</value>
+  </data>
+  <data name="Details_SaveFailed" xml:space="preserve">
+    <value>Impossible d'enregistrer vos informations. Vérifiez-les et réessayez.</value>
+  </data>
+  <data name="Details_RequestHeading" xml:space="preserve">
+    <value>Demander une modification</value>
+  </data>
+  <data name="Details_RequestIntro" xml:space="preserve">
+    <value>Proposez de nouvelles valeurs et expliquez pourquoi. Un administrateur de la plateforme doit approuver la demande avant qu'elle prenne effet.</value>
+  </data>
+  <data name="Details_ProposedLegalName" xml:space="preserve">
+    <value>Raison sociale proposée</value>
+  </data>
+  <data name="Details_ProposedTradingName" xml:space="preserve">
+    <value>Nom commercial proposé</value>
+  </data>
+  <data name="Details_RequestSummary" xml:space="preserve">
+    <value>Motif de la modification</value>
+  </data>
+  <data name="Details_RequestSummary_Tooltip" xml:space="preserve">
+    <value>Expliquez pourquoi la modification est nécessaire afin que le réviseur puisse l'approuver</value>
+  </data>
+  <data name="Details_RequestSubmit" xml:space="preserve">
+    <value>Demander une modification</value>
+  </data>
+  <data name="Details_RequestSubmit_Tooltip" xml:space="preserve">
+    <value>Envoyer cette demande de modification à la plateforme pour approbation</value>
+  </data>
+  <data name="Details_RequestSubmitted" xml:space="preserve">
+    <value>Votre demande de modification a été soumise pour approbation.</value>
+  </data>
+  <data name="Details_RequestFailed" xml:space="preserve">
+    <value>Impossible de soumettre votre demande de modification. Vérifiez-la et réessayez.</value>
+  </data>
+  <data name="Details_Contacts" xml:space="preserve">
+    <value>Contacts</value>
+  </data>
+  <data name="Details_Addresses" xml:space="preserve">
+    <value>Adresses</value>
+  </data>
+  <data name="Details_None" xml:space="preserve">
+    <value>Aucun enregistrement.</value>
+  </data>
+  <data name="Details_MyRequests" xml:space="preserve">
+    <value>Mes demandes de modification</value>
+  </data>
+  <data name="Details_NoRequests" xml:space="preserve">
+    <value>Vous n'avez aucune demande de modification.</value>
+  </data>
+  <data name="Details_Status_Pending" xml:space="preserve">
+    <value>En attente</value>
+  </data>
+  <data name="Details_Status_Approved" xml:space="preserve">
+    <value>Approuvée</value>
+  </data>
+  <data name="Details_Status_Rejected" xml:space="preserve">
+    <value>Refusée</value>
+  </data>
+  <data name="Details_Validation_LegalName" xml:space="preserve">
+    <value>La raison sociale est requise.</value>
+  </data>
+  <data name="Details_Validation_Summary" xml:space="preserve">
+    <value>Veuillez décrire la modification demandée.</value>
+  </data>
+  <data name="Details_Identifiers" xml:space="preserve">
+    <value>Identifiants d'enregistrement</value>
+  </data>
+  <data name="Details_Identifiers_Intro" xml:space="preserve">
+    <value>Les numéros d'enregistrement de votre entreprise, tels que votre ABN et votre ACN.</value>
+  </data>
+  <data name="Details_IdType_Abn" xml:space="preserve">
+    <value>ABN</value>
+  </data>
+  <data name="Details_IdType_Acn" xml:space="preserve">
+    <value>ACN</value>
+  </data>
+  <data name="Details_IdType_Gst" xml:space="preserve">
+    <value>GST</value>
+  </data>
+  <data name="Details_IdType_Other" xml:space="preserve">
+    <value>Autre</value>
+  </data>
+  <data name="Details_Ident_Verified" xml:space="preserve">
+    <value>Vérifié</value>
+  </data>
+  <data name="Details_Ident_Unverified" xml:space="preserve">
+    <value>Vérification en attente</value>
+  </data>
+  <data name="Details_Ident_Type_Tooltip" xml:space="preserve">
+    <value>Le type d'identifiant d'enregistrement que vous ajoutez</value>
+  </data>
+  <data name="Details_Ident_Value" xml:space="preserve">
+    <value>Numéro d'identifiant</value>
+  </data>
+  <data name="Details_Ident_Value_Tooltip" xml:space="preserve">
+    <value>La valeur de l'identifiant, par ex. un ABN à 11 chiffres</value>
+  </data>
+  <data name="Details_Ident_Add" xml:space="preserve">
+    <value>Ajouter un identifiant</value>
+  </data>
+  <data name="Details_Ident_Add_Tooltip" xml:space="preserve">
+    <value>Ajouter cet identifiant d'enregistrement à votre dossier fournisseur</value>
+  </data>
+  <data name="Details_Ident_Added" xml:space="preserve">
+    <value>Identifiant ajouté. Le support de la plateforme le vérifie avant la fin de l'intégration.</value>
+  </data>
+  <data name="Details_Ident_Failed" xml:space="preserve">
+    <value>Impossible d'ajouter l'identifiant. Vérifiez la valeur et réessayez.</value>
+  </data>
+  <data name="Details_Ident_Validation_Value" xml:space="preserve">
+    <value>Saisissez le numéro d'identifiant.</value>
+  </data>
+  <data name="Details_Ident_LockedHint" xml:space="preserve">
+    <value>Les identifiants sont en lecture seule maintenant que votre compte fournisseur est approuvé. Utilisez « Demander une modification » ci-dessus pour proposer une mise à jour soumise à l'approbation de la plateforme.</value>
+  </data>
+  <data name="Nav_Warehouse" xml:space="preserve">
+    <value>Entrepôt</value>
+  </data>
+  <data name="Nav_Warehouse_Tooltip" xml:space="preserve">
+    <value>Consultez et gérez l'adresse de votre entrepôt.</value>
+  </data>
+  <data name="Nav_Orders" xml:space="preserve">
+    <value>Commandes</value>
+  </data>
+  <data name="Nav_Orders_Tooltip" xml:space="preserve">
+    <value>Consultez les commandes que vous exécutez et marquez-les comme livrées.</value>
+  </data>
+  <data name="Warehouse_Title" xml:space="preserve">
+    <value>Entrepôt</value>
+  </data>
+  <data name="Warehouse_Intro" xml:space="preserve">
+    <value>L'adresse où est retiré votre stock exécuté depuis l'entrepôt. Les clients qui choisissent « Retrait à l'entrepôt » viennent y chercher leur commande.</value>
+  </data>
+  <data name="Warehouse_Loading" xml:space="preserve">
+    <value>Chargement de votre entrepôt…</value>
+  </data>
+  <data name="Warehouse_NotFound" xml:space="preserve">
+    <value>Nous n'avons pas trouvé votre dossier fournisseur.</value>
+  </data>
+  <data name="Warehouse_State" xml:space="preserve">
+    <value>Statut</value>
+  </data>
+  <data name="Warehouse_EditableHint" xml:space="preserve">
+    <value>Vous pouvez modifier l'adresse de votre entrepôt directement jusqu'à l'approbation de votre compte.</value>
+  </data>
+  <data name="Warehouse_LockedHint" xml:space="preserve">
+    <value>Votre compte est approuvé : les modifications de l'entrepôt passent désormais par une demande de modification soumise à examen.</value>
+  </data>
+  <data name="Warehouse_Current" xml:space="preserve">
+    <value>Adresse actuelle de l'entrepôt</value>
+  </data>
+  <data name="Warehouse_None" xml:space="preserve">
+    <value>Aucune adresse d'entrepôt enregistrée pour l'instant.</value>
+  </data>
+  <data name="Warehouse_EditHeading" xml:space="preserve">
+    <value>Définir l'adresse de l'entrepôt</value>
+  </data>
+  <data name="Warehouse_RequestHeading" xml:space="preserve">
+    <value>Demander un changement d'adresse de l'entrepôt</value>
+  </data>
+  <data name="Warehouse_RequestIntro" xml:space="preserve">
+    <value>Proposez une nouvelle adresse d'entrepôt. Un administrateur de la plateforme l'examine et l'approuve avant qu'elle prenne effet.</value>
+  </data>
+  <data name="Warehouse_Line1" xml:space="preserve">
+    <value>Adresse, ligne 1</value>
+  </data>
+  <data name="Warehouse_Line1_Tooltip" xml:space="preserve">
+    <value>Adresse postale de votre entrepôt.</value>
+  </data>
+  <data name="Warehouse_Line2" xml:space="preserve">
+    <value>Adresse, ligne 2 (facultatif)</value>
+  </data>
+  <data name="Warehouse_Line2_Tooltip" xml:space="preserve">
+    <value>Unité, bureau ou bâtiment — facultatif.</value>
+  </data>
+  <data name="Warehouse_City" xml:space="preserve">
+    <value>Ville</value>
+  </data>
+  <data name="Warehouse_City_Tooltip" xml:space="preserve">
+    <value>Ville ou quartier de votre entrepôt.</value>
+  </data>
+  <data name="Warehouse_Region" xml:space="preserve">
+    <value>Région / État (facultatif)</value>
+  </data>
+  <data name="Warehouse_Region_Tooltip" xml:space="preserve">
+    <value>État, province ou région — facultatif.</value>
+  </data>
+  <data name="Warehouse_Postcode" xml:space="preserve">
+    <value>Code postal</value>
+  </data>
+  <data name="Warehouse_Postcode_Tooltip" xml:space="preserve">
+    <value>Code postal ou ZIP de votre entrepôt.</value>
+  </data>
+  <data name="Warehouse_Country" xml:space="preserve">
+    <value>Pays (code à 2 lettres)</value>
+  </data>
+  <data name="Warehouse_Country_Tooltip" xml:space="preserve">
+    <value>Code pays ISO 3166-1 alpha-2, par ex. AU.</value>
+  </data>
+  <data name="Warehouse_RequestSummary" xml:space="preserve">
+    <value>Motif de la modification</value>
+  </data>
+  <data name="Warehouse_RequestSummary_Tooltip" xml:space="preserve">
+    <value>Décrivez brièvement pourquoi l'adresse de l'entrepôt change.</value>
+  </data>
+  <data name="Warehouse_Save" xml:space="preserve">
+    <value>Enregistrer l'adresse de l'entrepôt</value>
+  </data>
+  <data name="Warehouse_Save_Tooltip" xml:space="preserve">
+    <value>Enregistrez l'adresse de votre entrepôt.</value>
+  </data>
+  <data name="Warehouse_Saving" xml:space="preserve">
+    <value>Enregistrement…</value>
+  </data>
+  <data name="Warehouse_Saved" xml:space="preserve">
+    <value>Adresse de l'entrepôt enregistrée.</value>
+  </data>
+  <data name="Warehouse_SaveFailed" xml:space="preserve">
+    <value>Impossible d'enregistrer l'adresse de l'entrepôt. Réessayez.</value>
+  </data>
+  <data name="Warehouse_RequestSubmit" xml:space="preserve">
+    <value>Soumettre la demande de modification</value>
+  </data>
+  <data name="Warehouse_RequestSubmit_Tooltip" xml:space="preserve">
+    <value>Envoyez cette modification d'entrepôt pour examen par un administrateur.</value>
+  </data>
+  <data name="Warehouse_RequestSubmitted" xml:space="preserve">
+    <value>Demande de modification soumise pour examen.</value>
+  </data>
+  <data name="Warehouse_RequestFailed" xml:space="preserve">
+    <value>Impossible de soumettre la demande de modification. Réessayez.</value>
+  </data>
+  <data name="Warehouse_Validation_Address" xml:space="preserve">
+    <value>Saisissez une adresse complète, y compris un code pays à 2 lettres.</value>
+  </data>
+  <data name="Warehouse_Validation_Summary" xml:space="preserve">
+    <value>Veuillez décrire la modification demandée.</value>
+  </data>
+  <data name="Orders_Title" xml:space="preserve">
+    <value>Commandes</value>
+  </data>
+  <data name="Orders_Intro" xml:space="preserve">
+    <value>Les commandes comprenant des articles que vous exécutez. Marquez une commande comme livrée dès que le client l'a reçue ou retirée.</value>
+  </data>
+  <data name="Orders_Loading" xml:space="preserve">
+    <value>Chargement de vos commandes…</value>
+  </data>
+  <data name="Orders_None" xml:space="preserve">
+    <value>Aucune commande à exécuter pour l'instant.</value>
+  </data>
+  <data name="Orders_Number" xml:space="preserve">
+    <value>Commande</value>
+  </data>
+  <data name="Orders_Items" xml:space="preserve">
+    <value>Articles</value>
+  </data>
+  <data name="Orders_Delivery" xml:space="preserve">
+    <value>Livraison</value>
+  </data>
+  <data name="Orders_Status" xml:space="preserve">
+    <value>Statut</value>
+  </data>
+  <data name="Orders_Collect" xml:space="preserve">
+    <value>Retrait à l'entrepôt</value>
+  </data>
+  <data name="Orders_Shipped" xml:space="preserve">
+    <value>Expédiée</value>
+  </data>
+  <data name="Orders_MarkDelivered" xml:space="preserve">
+    <value>Marquer comme livrée</value>
+  </data>
+  <data name="Orders_MarkDelivered_Tooltip" xml:space="preserve">
+    <value>Enregistrez cette commande comme livrée au client.</value>
+  </data>
+  <data name="Orders_Marking" xml:space="preserve">
+    <value>Marquage…</value>
+  </data>
+  <data name="Orders_MarkedDelivered" xml:space="preserve">
+    <value>Commande marquée comme livrée.</value>
+  </data>
+  <data name="Orders_MarkFailed" xml:space="preserve">
+    <value>Impossible de marquer la commande comme livrée. Réessayez.</value>
+  </data>
+  <data name="Orders_Status_Confirmed" xml:space="preserve">
+    <value>Confirmée</value>
+  </data>
+  <data name="Orders_Status_Delivered" xml:space="preserve">
+    <value>Livrée</value>
+  </data>
+  <data name="Orders_Status_Cancelled" xml:space="preserve">
+    <value>Annulée</value>
+  </data>
+  <data name="Orders_Status_Refunded" xml:space="preserve">
+    <value>Remboursée</value>
   </data>
 
   <!-- Error -->
